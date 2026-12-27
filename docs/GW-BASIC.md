@@ -1,8 +1,10 @@
 # GW-BASIC compatibility notes
 
-The proposed target is **Microsoft GW-BASIC 3.23 for DOS** with the usual
-single-precision defaults. This study covers numbered text programs, scalar
-assignment, expressions, console output and the control flow needed to test them.
+The target is **Microsoft GW-BASIC 3.23 for DOS in text mode only** with
+the usual single-precision defaults. The Lean specification and Kraken
+implementation share this scope. Graphics modes and drawing commands are
+out of scope. This study covers numbered text programs, scalar assignment,
+expressions, console output and the control flow needed to test them.
 
 The first mismatch already occurs in a program accepted by both backends.
 

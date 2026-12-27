@@ -4,6 +4,7 @@ import Tests.Kraken
 import Tests.Parser
 import Tests.PCBasic
 import Tests.Representation
+import Tests.Session
 import Tests.Tokenizer
 
 open GWBasic

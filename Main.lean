@@ -1,4 +1,5 @@
 import GWBasic
+import GWBasic.Session.Terminal
 
 open GWBasic
 
@@ -10,7 +11,7 @@ private inductive Backend where
 
 private structure RunOptions where
   backend : Backend := .lean
-  steps : Nat := defaultSteps
+  steps : Option Nat := none
   trace : Bool := false
 
 private inductive Command where
@@ -19,13 +20,14 @@ private inductive Command where
   | tokens
 
 private def usage := String.intercalate "\n" [
-  "lake exe gwbasic [--kraken] [--steps N] [--trace] FILE",
+  "lake exe gwbasic [--kraken] [--steps N] [--trace] [FILE]",
   "lake exe gwbasic --dump FILE",
   "lake exe gwbasic --tokens FILE",
-  "  FILE       Read a numbered BASIC listing from a file or - for stdin.",
+  "  No FILE    Start an interactive session. CLS clears the screen. Ctrl-D exits.",
+  "  FILE       Run a numbered BASIC listing from a file or - for stdin.",
   "  --kraken   Execute the AArch64 interpreter through Kraken.",
-  s!"  --steps N  Execute at most N statements (default {defaultSteps}).",
-  "  --trace    Show step, printInt, and the final outcome.",
+  s!"  --steps N  Limit prompt/key cycles or file statements (file default {defaultSteps}).",
+  "  --trace    Show interpreter events.",
   "  --dump     Inspect the AArch64 listing records without running the program.",
   "  --tokens   Inspect the GW-BASIC tokens and source columns before parsing.",
   "  --help     Show this help."
@@ -35,7 +37,7 @@ private def usage := String.intercalate "\n" [
 Even an explicit default such as `--steps 1000` conflicts with `--dump`. -/
 private def parseArgs (args : List String) (file : Option String := none)
     (command : Option Command := none) :
-    Except String (String × Command) := do
+    Except String (Option String × Command) := do
   let opts := match command with
     | some (.run opts) => opts
     | _ => {}
@@ -45,8 +47,7 @@ private def parseArgs (args : List String) (file : Option String := none)
     | _ => false
   match args with
   | [] =>
-    let some name := file | throw "Missing BASIC file"
-    return (name, command.getD (.run {}))
+    return (file, command.getD (.run {}))
   | "--dump" :: rest =>
     if command.isSome then throw conflict
     parseArgs rest file (some .dump)
@@ -62,7 +63,7 @@ private def parseArgs (args : List String) (file : Option String := none)
   | "--steps" :: arg :: rest =>
     if inspecting then throw conflict
     let some n := arg.toNat? | throw "--steps needs a nonnegative integer"
-    parseArgs rest file (some (.run { opts with steps := n }))
+    parseArgs rest file (some (.run { opts with steps := some n }))
   | ["--steps"] => throw "Missing number after --steps"
   | arg :: rest =>
     if arg != "-" && arg.startsWith "-" then throw s!"Unknown option '{arg}'"
@@ -168,6 +169,7 @@ private def runFile (file : String) (command : Command) : IO UInt32 := do
     dumpListing (← IO.ofExcept ((parseLines lines).mapError atFile))
     return 0
   | .run ⟨backend, steps, trace⟩ =>
+    let steps := steps.getD defaultSteps
     let listing ← IO.ofExcept ((parseLines lines).mapError atFile)
     match backend with
     | .lean => handle trace ((Except.ok <$> interpretListing listing).run steps)
@@ -187,7 +189,16 @@ def main (args : List String) : IO UInt32 := do
     IO.eprintln usage
     return 2
   | .ok (file, command) =>
-    try runFile file command
+    try
+      match file, command with
+      | some name, cmd => runFile name cmd
+      | none, .run ⟨.lean, steps, trace⟩ =>
+        Session.Terminal.run Session.cycle Session.boot steps trace
+      | none, .run ⟨.kraken, steps, trace⟩ =>
+        Session.Terminal.run Session.AArch64.cycle Session.AArch64.initial steps trace
+      | none, .dump | none, .tokens =>
+        IO.eprintln "Missing BASIC file"
+        return 2
     catch err =>
       IO.eprintln (toString err)
       return 1

@@ -1,8 +1,12 @@
 # GW-BASIC in Lean
 
-Run numbered GW-BASIC programs with `LET`, `PRINT`, `GOTO`, and `END` through either the
-Lean interpreter or an AArch64 interpreter evaluated by Kraken. Both read
-the BASIC listing at runtime.
+The project targets **GW-BASIC 3.23 for DOS in text mode only**. Graphics
+modes, drawing commands and graphics viewports are outside the project scope.
+
+The project has two entry points. With no file, start an interactive
+session at the `Ok` prompt. With a file, run a numbered GW-BASIC listing
+using `LET`, `PRINT`, `GOTO` and `END`. Each entry point has a Lean
+specification and an AArch64 implementation evaluated by Kraken.
 
 The proof covers the subset defined here. The [GW-BASIC compatibility notes](docs/GW-BASIC.md)
 compare it with Microsoft GW-BASIC and include BASIC listings with recorded
@@ -13,6 +17,67 @@ PC-BASIC output for syntax, numeric precision and error handling.
 Use Lean 4.37.1 and Lake. The first build fetches
 [Kraken](https://github.com/AeneasVerif/kraken/tree/0ed346cb96b11324208bfecc55392edd8e5a25c7)
 at the revision pinned in [lakefile.toml](lakefile.toml).
+
+### Interactive session
+
+Start either backend in a terminal.
+
+```sh
+lake exe gwbasic
+lake exe gwbasic --kraken
+```
+
+The session clears the screen, draws the function-key captions along the
+bottom and prints a startup banner with the actual line buffer capacity.
+
+```text
+GW-BASIC for Lean  0.1.0
+255 Bytes free in line buffer
+Ok
+```
+
+Type `CLS` and press Enter. The banner and typed line disappear. The
+captions stay in place and `Ok` appears at the upper left. Use Ctrl-D to
+close the session and return to the shell.
+
+**`CLS` is the first direct command.** The text display accepts mixed
+case and surrounding spaces. `CLS 0` and `CLS 2` also clear the text.
+`CLS 1` is a valid no-op in text mode, following
+[PC-BASIC's display logic](https://github.com/robhagemans/pcbasic/blob/v2.0.8/pcbasic/basic/display/display.py#L508-L540).
+See the GW-BASIC reference for the [startup screen](https://bitsavers.trailing-edge.com/pdf/microsoft/gw-basic/Microsoft_GW-BASIC_Users_Guide_and_Reference_1989.pdf#page=17),
+[`CLS` modes](https://bitsavers.trailing-edge.com/pdf/microsoft/gw-basic/Microsoft_GW-BASIC_Users_Guide_and_Reference_1989.pdf#page=95)
+and [key captions](https://bitsavers.trailing-edge.com/pdf/microsoft/gw-basic/Microsoft_GW-BASIC_Users_Guide_and_Reference_1989.pdf#page=175).
+
+This session recognises standalone `CLS` with an optional single literal
+argument. Other input, including `CLS1`, just returns to the prompt.
+Function-key captions are visual only. Command diagnostics, expressions,
+compound commands and storage of numbered lines are pending. To run a
+listing, supply a file or `-` as shown below.
+
+Replay a corrected typo (`CLX`, Backspace, `S`, Enter) and inspect the
+requests on both sides. Each trace contains two `clearScreen` requests.
+
+```sh
+printf 'CLX\010S\r\n' | lake exe gwbasic --trace
+printf 'CLX\010S\r\n' | lake exe gwbasic --kraken --trace
+```
+
+Each prompt and each key, including EOF, costs one `step`. Clearing and
+writing bytes cost no additional fuel. This example takes nine steps.
+With `--steps 7` the run ends just after Enter, while the submitted bytes
+are still in memory. Live sessions have no default step limit.
+
+The [terminal handler](GWBasic/Session/Terminal.lean) reads one byte at a
+time. On an ANSI terminal it uses the alternate screen and reserves the
+last row for as many complete eight-column captions as fit. It uses
+`stty` to disable line buffering and local echo, then restores the settings
+on exit. Piped input bypasses terminal configuration. Redirected output
+represents each clear with a form feed (byte 12). Printable ASCII adds
+one byte. BS and DEL both mean Backspace. CR, LF and CRLF each mean one
+Enter. Ctrl-D, Ctrl-C and end of input close the session. Full-screen
+editing and DOS extended keys are outside this milestone.
+
+### Run a numbered listing
 
 ```sh
 lake exe gwbasic examples/hello.bas
@@ -118,6 +183,58 @@ ends a bounded run with exit status 0. In normal mode the limit notice goes
 to stderr, leaving stdout for the printed integers. File, syntax, encoding,
 machine, and missing target errors exit with status 1. Invalid command
 arguments exit with status 2.
+
+## How the interactive proof works
+
+The [session specification](GWBasic/Session/Spec.lean) starts at
+`⟨.startup, []⟩`. Startup issues `clearScreen`, writes the banner and
+prints `Ok\r\n`. An editing cycle issues `readKey`. A printable key
+appends a byte and echoes it. Backspace removes the last byte and echoes
+BS, space, BS, or does nothing on an empty line. The buffer holds 255
+bytes. Further characters ring the bell until space is available. Enter
+writes CRLF and transfers the complete line to the ready phase. That phase
+interprets the line, issues `clearScreen` if needed and prints a fresh
+prompt with an empty editor.
+
+The [AArch64 editor](GWBasic/Session/AArch64/Code.lean) has its own entry
+point and memory. It stores accepted keys with `strb`. A shared subroutine
+reads the banner at `0x700` and submitted bytes at `0x600` using `ldrb`.
+It scans from X20 to the limit in X19. The machine folds ASCII case
+and checks the argument itself. The [Kraken runner](GWBasic/Session/AArch64/Runner.lean)
+exposes the `read_key`, `put_byte` and `clear_screen` device calls.
+Kraken executes each `bl` and `ret`. The instruction limit depends on
+the phase, allowing 20 instructions per key and a bounded scan for startup
+and command dispatch.
+
+The [invariant](GWBasic/Session/AArch64/Invariant.lean) relates the phase
+to the machine PC. At startup the reader covers the banner. During editing
+and dispatch, X19 equals `0x600 + line.length` and every active byte in
+memory matches the Lean line. Bytes after the cursor remain allocated
+and may hold discarded text. The [reader](GWBasic/Session/AArch64/Reader.lean)
+and [dispatch](GWBasic/Session/AArch64/Dispatch.lean) proofs cover both
+scans, including empty input and the end-of-input sentinel.
+
+1. [cycle_spec](GWBasic/Session/AArch64/Correctness.lean) matches each
+   request and proves that **every possible keyboard reply** closes normally
+   or leads to related states, including the submitted line at Enter.
+2. [loop_correspond](GWBasic/Session/Simulation.lean) lifts that result
+   through `Program.fix`. At depth `n`, independent fuel budgets of at
+   least `n` suffice for complete and equal prefixes.
+3. `boot_correct` proves agreement from startup. `runKraken_eq` gives
+   equality of the whole event tree at equal fuel, including exhaustion.
+
+```lean
+import GWBasic
+open GWBasic GWBasic.Session
+
+example : Agree (session boot).run
+    (Session.AArch64.runKraken Session.AArch64.initial).run :=
+  Session.AArch64.boot_correct
+```
+
+The proof covers requests and replies at the device boundary. The OS
+terminal adapter is outside it. [Session tests](Tests/Session.lean) also
+inspect the submitted bytes in both states and exercise a failed store.
 
 ## Supported source
 
@@ -306,7 +423,7 @@ matches. Adding a constructor requires handling it in both places.
   missing line or statement error, or signal an invalid opcode. At `.emit` and `.internal`,
   the runner continues to the next instruction.
 
-`--steps` counts BASIC statements in both backends. A separate guard allows
+In file mode, `--steps` counts BASIC statements in both backends. A separate guard allows
 up to `24 + 7 * recordCount` AArch64 instructions per statement. A variable
 copy takes 24 instructions. The guard also covers a full scan for a missing
 jump target.
