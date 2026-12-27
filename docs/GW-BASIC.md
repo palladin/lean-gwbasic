@@ -3,8 +3,8 @@
 The target is **Microsoft GW-BASIC 3.23 for DOS in text mode only** with
 the usual single-precision defaults. The Lean specification and Kraken
 implementation share this scope. Graphics modes and drawing commands are
-out of scope. This study covers numbered text programs, scalar assignment,
-expressions, console output and the control flow needed to test them.
+out of scope. This study covers the interactive environment, numbered text
+programs, scalar assignment, expressions, console output and control flow.
 
 The first mismatch already occurs in a program accepted by both backends.
 
@@ -40,10 +40,11 @@ PC-BASIC output `" 16777216 \r\n"`
   targets 3.23. The examples below record the port's behavior. Where sources
   disagree, check the program on the DOS 3.23 executable before deciding compatibility.
 
-Run both checks from the repository root with Lean and Lake.
+Run these checks from the repository root with Lean and Lake.
 
 ```sh
 lake test
+lake exe compare_session
 lake exe compare_pcbasic
 ```
 
@@ -55,13 +56,58 @@ The [Lean comparison script](../ComparePCBasic.lean) runs both project
 backends on 108 programs and checks them against [recorded PC-BASIC
 results](../Tests/PCBasic.lean). It checks integer output, diagnostic text,
 line numbers and exit status. The fixtures omit numeric padding and the
-diagnostic marker. The runner normalises line endings. Both commands work
+diagnostic marker. The runner normalises line endings. These commands work
 offline once Lake has fetched the project dependencies.
 
 The reference captures used fresh PC-BASIC 2.0.8 sessions with GW-BASIC
 syntax, double-precision math mode disabled and an 80-column display.
 The quoted output here preserves spaces, CRLF (`\r\n`) and the `\xff`
 marker PC-BASIC emits after a line number in a diagnostic.
+
+## Interactive text sessions
+
+Start with `lake exe gwbasic` or `lake exe gwbasic --kraken`. Both accept
+the same keys. See the [walkthrough](../README.md#interactive-session)
+and the [sample session](../examples/session.txt). These are the reference
+behaviors behind the current commands.
+
+| Topic | What the session implements |
+|---|---|
+| [Startup](https://bitsavers.trailing-edge.com/pdf/microsoft/gw-basic/Microsoft_GW-BASIC_Users_Guide_and_Reference_1989.pdf#page=17) and [key captions](https://bitsavers.trailing-edge.com/pdf/microsoft/gw-basic/Microsoft_GW-BASIC_Users_Guide_and_Reference_1989.pdf#page=175) | Clear the screen, show available program space and display `Ok`. The banner identifies this port. F1 and F2 expand to the default `LIST ` and `RUN` keystrokes. |
+| [CLS](https://bitsavers.trailing-edge.com/pdf/microsoft/gw-basic/Microsoft_GW-BASIC_Users_Guide_and_Reference_1989.pdf#page=95) | In text mode, a missing argument, 0 or 2 clears the text area. A 1 leaves the text unchanged, as in [PC-BASIC's display logic](https://github.com/robhagemans/pcbasic/blob/v2.0.8/pcbasic/basic/display/display.py#L508-L540). |
+| [PRINT](https://bitsavers.trailing-edge.com/pdf/microsoft/gw-basic/Microsoft_GW-BASIC_Users_Guide_and_Reference_1989.pdf#page=256) | `?` expands to `PRINT`. Quoted strings preserve case. A nonnegative number gets a leading blank and all numbers get a trailing blank. Semicolons continue the row. Commas advance to 14-column zones. A value that would cross the 80-column margin starts on a new row. |
+| [Line entry](https://bitsavers.trailing-edge.com/pdf/microsoft/gw-basic/Microsoft_GW-BASIC_Users_Guide_and_Reference_1989.pdf#page=25) and [EDIT](https://bitsavers.trailing-edge.com/pdf/microsoft/gw-basic/Microsoft_GW-BASIC_Users_Guide_and_Reference_1989.pdf#page=126) | Enter a numbered line to insert or replace it. A number alone deletes a line. Successful edits omit the prompt. `EDIT n` or `EDIT .` recalls a line. |
+| [LIST](https://bitsavers.trailing-edge.com/pdf/microsoft/gw-basic/Microsoft_GW-BASIC_Users_Guide_and_Reference_1989.pdf#page=192) | Expand tokens for display. Show all lines, a single line or an inclusive range. Either endpoint can be omitted or written as a period for the current line. |
+| [NEW](https://bitsavers.trailing-edge.com/pdf/microsoft/gw-basic/Microsoft_GW-BASIC_Users_Guide_and_Reference_1989.pdf#page=212) and [RUN](https://bitsavers.trailing-edge.com/pdf/microsoft/gw-basic/Microsoft_GW-BASIC_Users_Guide_and_Reference_1989.pdf#page=286) | `NEW` discards the program and clears variables. `RUN` clears variables and starts at the lowest line or at the specified line. An empty program returns to the prompt. |
+| [Syntax error](https://bitsavers.trailing-edge.com/pdf/microsoft/gw-basic/Microsoft_GW-BASIC_Users_Guide_and_Reference_1989.pdf#page=345) | Unreached invalid statements stay in storage. A reached syntax error reports the line and opens it for correction. The current editor puts the cursor at the end and supports Backspace and Esc. DOS supports moving the cursor within the line. |
+
+The editor holds 255 ASCII bytes. Expanding a short token can make an
+editable line longer than the original. Only the first 255 expanded bytes
+fit when recalling it. The session uses a private packed record format and
+a 60,300-byte program area. DOS token sizes and free-space accounting can
+differ. The session supports text output and an in-memory program. Disk
+commands, graphics, full-screen cursor movement, and resuming a stopped
+program with `CONT` are outside the implemented commands.
+
+[CompareSession.lean](../CompareSession.lean) checks both CLI backends
+against [the same eight transcripts](../Tests/Transcripts.lean). It preserves
+echoed input, prompt placement, CRLF and numeric spaces. It skips each
+implementation's startup branding and memory lines, the initial screen
+clear and the PC-BASIC prompt and diagnostic marker. The recorded cases
+cover 128 typed lines. An optional live run sends them to an installed
+PC-BASIC executable with the GW-BASIC preset.
+
+```sh
+lake exe compare_session --pcbasic /absolute/path/to/pcbasic
+lake exe compare_session --capacity
+```
+
+The capacity check uses the project's own record sizes. It fills the
+program area and checks that a failed insertion and an oversized
+replacement preserve the final line. It then deletes that line and runs
+a new line in the freed space.
+[Device tests](../Tests/Session.lean) separately exercise screen clears,
+Backspace correction, `EDIT`, interrupted execution and fuel exhaustion.
 
 ## Reading and executing lines
 
@@ -70,7 +116,8 @@ allows numbers 0 through 65529 in text and up to 255 characters per line.
 Lines are ordered numerically. Entering a line again replaces it, and a bare
 number deletes an existing line. The [tokenised file format](https://robhagemans.github.io/pcbasic/doc/2.0/#tokenised-file-format)
 has a 16-bit line field, a link to the next line and variable-length contents.
-Our 24-byte Kraken record is a private representation.
+The file interpreter uses its own 24-byte statement record. The interactive
+interpreter uses variable-length records for numbered lines.
 
 Microsoft's [CRUNCH](https://github.com/microsoft/GW-BASIC/blob/edf82c2ebf6bfe099c2054e0ae125c3efe5769c4/GWMAIN.ASM#L930-L1017)
 tokenises keywords, constants and jump targets. Strings, comments and `DATA`
@@ -486,9 +533,9 @@ PC-BASIC output `"N? x\r\n?Redo from start\r\nN? 2.5\r\n 3 \r\n"`
    keeps one entry per statement. A jump targets the first entry on a line,
    while fall-through advances one entry. Errors 2 and 22 can be stored in
    the listing until reached. Unimplemented language features still result
-   in a reader diagnostic. See the [executable subset](../README.md#supported-source).
-4. Keep `step` for our statement-level proofs. Compare the projected console
-   byte stream and BASIC errors with the reference. The current
-   [`printInt` effect](../GWBasic/Language/Effects.lean) loses spacing,
-   strings and cursor state. Keep BASIC errors distinct from Kraken faults
-   and fuel exhaustion.
+   in a reader diagnostic. See the [executable subset](../README.md#supported-file-source).
+4. The [interactive proof](../GWBasic/Session/AArch64/Correctness.lean)
+   covers key replies, break checks, screen clears, byte output and `step`.
+   The [file interpreter](../GWBasic/Language/Effects.lean) still emits
+   `printInt` and omits spacing and cursor state. Both distinguish BASIC
+   errors from Kraken faults and fuel exhaustion.

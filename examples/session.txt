@@ -1,0 +1,14 @@
+? "Direct mode"
+30 END
+10 ? "Answer";
+20 PRINT 42
+LIST
+RUN
+20 PRINT 7
+LIST 20-
+RUN 20
+20
+RUN
+NEW
+LIST
+SYSTEM

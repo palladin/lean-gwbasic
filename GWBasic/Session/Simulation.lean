@@ -1,4 +1,4 @@
-import GWBasic.Session.Spec
+import GWBasic.Session.Protocol
 import GWBasic.Semantics.TreePrefixes
 
 namespace GWBasic.Session

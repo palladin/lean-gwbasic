@@ -22,3 +22,8 @@ root = "Main"
 name = "compare_pcbasic"
 root = "ComparePCBasic"
 needs = ["gwbasic"]
+
+[[lean_exe]]
+name = "compare_session"
+root = "CompareSession"
+needs = ["gwbasic"]

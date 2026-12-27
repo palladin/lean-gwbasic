@@ -5,7 +5,7 @@ public import Kraken.AArch64.Semantics
 
 @[expose] public section
 
-namespace GWBasic.Session.AArch64
+namespace GWBasic.Session.AArch64.Input
 
 open Kraken.AArch64 Kraken.AArch64.Parser
 
@@ -71,48 +71,7 @@ put_byte:
 closed:
   nop
 ready:
-  mov x20, #0x600
-leading:
-  bl next_char
-  cmp x0, #32
-  b.eq leading
-  orr x0, x0, #32
-  cmp x0, #99
-  b.ne prompt
-  bl next_char
-  orr x0, x0, #32
-  cmp x0, #108
-  b.ne prompt
-  bl next_char
-  orr x0, x0, #32
-  cmp x0, #115
-  b.ne prompt
-  bl next_char
-  cmp x0, #256
-  b.eq clear
-  cmp x0, #32
-  b.ne prompt
-mode:
-  bl next_char
-  cmp x0, #32
-  b.eq mode
-  cmp x0, #256
-  b.eq clear
-  cmp x0, #48
-  b.eq trailing
-  cmp x0, #49
-  b.eq prompt
-  cmp x0, #50
-  b.ne prompt
-trailing:
-  bl next_char
-  cmp x0, #32
-  b.eq trailing
-  cmp x0, #256
-  b.ne prompt
-clear:
-  bl clear_screen
-  b prompt
+  nop
 next_char:
   cmp x20, x19
   b.eq at_end
@@ -156,10 +115,10 @@ def PC.decode (addr : Int64) : PC :=
 theorem decode_eq (addr : Int64) :
     PC.decode addr =
       ([(0x3e8, PC.startup), (0x4a4, .ready), (0x424, .editing), (0x498, .readKey),
-        (0x49c, .putByte), (0x558, .clearScreen),
+        (0x49c, .putByte), (0x4c4, .clearScreen),
         (0x4a0, .closed)].lookup addr).getD .internal := by
   unfold PC.decode Kraken.Labels.label! Kraken.Executable.labels
   rw [Kraken.Executable.withAddresses_eq_mapIdx]
   rfl
 
-end GWBasic.Session.AArch64
+end GWBasic.Session.AArch64.Input

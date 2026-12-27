@@ -1,7 +1,9 @@
 import GWBasic.AArch64.Memory
-import GWBasic.Session.AArch64.Runner
+import GWBasic.Session.AArch64.Input.Runner
 
-namespace GWBasic.Session.AArch64
+namespace GWBasic.Session.AArch64.Input
+
+open GWBasic.Session.Keyboard
 
 open Kraken.AArch64 (MachineData MachineState)
 open GWBasic.AArch64 (Word loadBytes_written loadBytes_disjoint)
@@ -31,10 +33,22 @@ theorem Buffer.initial : Buffer [] initial.data.dmem := by
 
 variable {line : List UInt8} {m : DataMem}
 
-theorem Buffer.reset (h : Buffer line m) : Buffer [] m := by
+theorem Buffer.prefill (bound : line.length ≤ capacity) :
+    Buffer line (Mem.storeBytes Input.initial.data.dmem 0x600 line) := by
   intro i hi
-  obtain ⟨b, read, _⟩ := h i hi
-  exact ⟨b, read, by simp⟩
+  by_cases inside : i < line.length
+  · refine ⟨line[i], ?_, fun _ => rfl⟩
+    have read := loadBytes_written Input.initial.data.dmem line 0x600 i 1
+      (by omega) (by unfold capacity at bound; omega)
+    rw [List.drop_eq_getElem_cons inside] at read
+    exact read
+  · obtain ⟨b, read, _⟩ := Buffer.initial i hi
+    refine ⟨b, ?_, fun h => (inside h).elim⟩
+    rw [loadBytes_disjoint, read]
+    all_goals
+      simp only [address_nat (Nat.le_of_lt hi), show (0x600 : Word).toNat = 1536 by decide]
+      unfold capacity at *
+      omega
 
 theorem Buffer.erase (h : Buffer line m) : Buffer line.dropLast m := by
   intro i hi
@@ -67,8 +81,8 @@ structure Editor (line : List UInt8) (d : MachineData) : Prop where
   cursor : d.regs.X19.toNat = 0x600 + line.length
   buffer : Buffer line d.dmem
 
-/-- The banner and submitted text use the same byte reader. X20 points
-at the first unread byte and X19 points one past the end. -/
+/-- For the startup banner, X20 points at the first unread byte and X19
+points one past the end. -/
 structure Reader (bytes : List UInt8) (d : MachineData) : Prop where
   bound : d.regs.X19.toNat = d.regs.X20.toNat + bytes.length
   read : ∀ i, (h : i < bytes.length) →
@@ -94,11 +108,6 @@ theorem Reader.initial : Reader banner initial.data := by
     exact Nat.le_trans (show (0x600 : Word).toNat + capacity ≤ 0x700 by decide)
       (Nat.le_add_right _ _)
 
-def phasePC : Phase → Int64
-  | .startup => 0x3e8
-  | .ready => 0x4a4
-  | .editing => 0x424
-
 structure Represents (s : State) (t : MachineState) : Prop where
   pc : t.pc = phasePC s.phase
   memory : match s.phase with
@@ -113,4 +122,4 @@ theorem Editor.pointer {d : MachineData} (h : Editor line d) :
   rw [← BitVec.toNat_inj, address_nat h.bound]
   exact h.cursor
 
-end GWBasic.Session.AArch64
+end GWBasic.Session.AArch64.Input
