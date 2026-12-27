@@ -29,7 +29,7 @@ def submitted (t : MachineState) : Option (List UInt8) :=
     Mem.loadBytes t.data.dmem 0x600 (endPos - 0x600)
   else none
 
-def execute := Engine.advance (Engine.Machine.transition Engine.Machine.image)
+def execute := Engine.advance (Engine.Machine.transition .terminal Engine.program)
   accept State.running (fun t => { t with pc := Engine.offset 1 }) Engine.slice
 
 def cycle : State → Cycle State

@@ -1,6 +1,7 @@
 import GWBasic
 import Tests.Interpreter
 import Tests.Kraken
+import Tests.Native
 import Tests.Parser
 import Tests.PCBasic
 import Tests.Representation

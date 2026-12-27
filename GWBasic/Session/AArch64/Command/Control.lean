@@ -1,0 +1,306 @@
+module
+
+import Kraken.AArch64.Parser
+public import GWBasic.Session.AArch64.Command.Keywords
+
+@[expose] public section
+
+namespace GWBasic.Session.AArch64.Command
+
+open Kraken.AArch64 Kraken.AArch64.Parser
+
+set_option maxRecDepth 8192
+set_option maxHeartbeats 2000000
+
+/-- Skip empty separators and dispatch the current token in X1. -/
+def dispatch : Kraken.AArch64.Program := ⸨prog|
+statement:
+  cmp x1, #0
+  b.eq endLine
+  cmp x1, #39
+  b.eq endLine
+  cmp x1, #58
+  b.ne dispatchToken
+  add x4, x4, #1
+statementSpace:
+  add x27, x25, w4, uxth
+  ldrb w1, [x27]
+  cmp x1, #32
+  b.ne statement
+  add x4, x4, #1
+  b statementSpace
+dispatchToken:⸩ ++ dispatchKeywords
+
+/-- Advance to the next statement or stored line. Each statement polls once. -/
+def nextStatement : Kraken.AArch64.Program := ⸨prog|
+  cmp x1, #65
+  b.cc syntax
+  cmp x1, #91
+  b.cc assign
+  b syntax
+afterStatement:
+  cmp x1, #0
+  b.eq endLine
+  cmp x1, #39
+  b.eq nextStatement
+  cmp x1, #58
+  b.ne syntax
+skipSeparator:
+  add x4, x4, #1
+separatorSpace:
+  add x27, x25, w4, uxth
+  ldrb w1, [x27]
+  cmp x1, #32
+  b.ne afterSeparator
+  add x4, x4, #1
+  b separatorSpace
+afterSeparator:
+  cmp x1, #58
+  b.eq skipSeparator
+  cmp x1, #0
+  b.eq endLine
+nextStatement:
+  bl device_tick
+  b statement
+endLine:
+  cmp x24, #0
+  b.eq ok
+skipTail:
+  add x27, x25, w4, uxth
+  ldrb w1, [x27]
+  add x4, x4, #1
+  cmp x1, #0
+  b.ne skipTail
+  mov x10, x4
+beginLine:
+  cmp x10, x11
+  b.cs ok
+  add x27, x25, w10, uxth
+  ldrb w5, [x27]
+  add x20, x10, #1
+  add x27, x25, w20, uxth
+  ldrb w20, [x27]
+  add x5, x5, x20, lsl #8
+enterRecord:
+  mov x12, x5
+  movz x24, #1
+restartLine:
+  add x4, x10, #2
+storedSpace:
+  add x27, x25, w4, uxth
+  ldrb w1, [x27]
+  cmp x1, #32
+  b.ne nextStatement
+  add x4, x4, #1
+  b storedSpace⸩
+
+/-- RUN clears variables after checking its argument. GOTO preserves them. -/
+def runCommand : Kraken.AArch64.Program := ⸨prog|
+run:
+  add x4, x4, #1
+runSpace:
+  add x27, x25, w4, uxth
+  ldrb w1, [x27]
+  cmp x1, #32
+  b.ne runArgument
+  add x4, x4, #1
+  b runSpace
+runArgument:
+  cmp x1, #0
+  b.eq runAll
+  cmp x1, #39
+  b.eq runAll
+  cmp x1, #58
+  b.eq runAll
+  cmp x1, #34
+  b.eq fileError
+  cmp x1, #46
+  b.eq syntax
+  cmp x1, #48
+  b.cc runType
+  cmp x1, #58
+  b.cc runFrom
+runType:
+  bl atom
+  b typeMismatch
+runFrom:
+  bl readLineNumber
+  bl clearVariables
+  b seekLine
+runAll:
+  bl clearVariables
+  movz x10, #1024
+  b beginLine
+goto:
+  add x4, x4, #1
+gotoSpace:
+  add x27, x25, w4, uxth
+  ldrb w1, [x27]
+  cmp x1, #32
+  b.ne gotoArgument
+  add x4, x4, #1
+  b gotoSpace
+gotoArgument:
+  cmp x1, #48
+  b.cc syntax
+  cmp x1, #58
+  b.cs syntax
+  bl readLineNumber⸩
+
+/-- Re-enter a self-loop at its current record. Otherwise search for the
+first record numbered at least X7. LIST, EDIT and insertion use this
+same search. It returns the record address in X10 and its number in X5. -/
+def seekLine : Kraken.AArch64.Program := ⸨prog|
+seekLine:
+  cmp x24, #1
+  b.ne seekTarget
+  cmp x17, x12
+  b.eq restartLine
+seekTarget:
+  mov x7, x17
+  bl findLine
+  cmp x7, x5
+  b.ne undefinedLine
+  b enterRecord
+findLine:
+  movz x10, #1024
+seekRecord:
+  cmp x10, x11
+  b.cs noRecord
+  add x27, x25, w10, uxth
+  ldrb w5, [x27]
+  add x20, x10, #1
+  add x27, x25, w20, uxth
+  ldrb w20, [x27]
+  add x5, x5, x20, lsl #8
+  cmp x5, x7
+  b.cs foundRecord
+  add x10, x10, #2
+seekNext:
+  add x27, x25, w10, uxth
+  ldrb w20, [x27]
+  add x10, x10, #1
+  cmp x20, #0
+  b.ne seekNext
+  b seekRecord
+noRecord:
+  movz x5, #65535
+foundRecord:
+  ret⸩
+
+/-- Text mode CLS and DATA fields. -/
+def screenAndData : Kraken.AArch64.Program := ⸨prog|
+cls:
+  add x4, x4, #1
+clsSpace:
+  add x27, x25, w4, uxth
+  ldrb w1, [x27]
+  cmp x1, #32
+  b.ne clsArgument
+  add x4, x4, #1
+  b clsSpace
+clsArgument:
+  cmp x1, #0
+  b.eq clearText
+  cmp x1, #39
+  b.eq clearText
+  cmp x1, #58
+  b.eq clearText
+  bl atom
+  cmp x1, #0
+  b.eq clsMode
+  cmp x1, #39
+  b.eq clsMode
+  cmp x1, #58
+  b.eq clsMode
+  b syntax
+clsMode:
+  cmp x23, #0
+  b.ne illegal
+  cmp x17, #3
+  b.cs illegal
+  cmp x14, x15
+  b.ne illegal
+  cmp x17, #1
+  b.eq afterStatement
+clearText:
+  bl device_clear
+  movz x13, #0
+  b afterStatement
+data:
+  add x4, x4, #1
+  add x27, x25, w4, uxth
+  ldrb w1, [x27]
+  cmp x1, #0
+  b.eq endLine
+  cmp x1, #58
+  b.eq afterStatement
+  cmp x1, #34
+  b.ne data
+dataString:
+  add x4, x4, #1
+  add x27, x25, w4, uxth
+  ldrb w1, [x27]
+  cmp x1, #0
+  b.eq endLine
+  cmp x1, #34
+  b.ne dataString
+  b data⸩
+
+/-- END returns to the prompt, STOP reports a break and SYSTEM closes the session. -/
+def exits : Kraken.AArch64.Program := ⸨prog|
+end:
+  add x4, x4, #1
+endSpace:
+  add x27, x25, w4, uxth
+  ldrb w1, [x27]
+  cmp x1, #32
+  b.ne endArgument
+  add x4, x4, #1
+  b endSpace
+endArgument:
+  cmp x1, #0
+  b.eq ok
+  cmp x1, #39
+  b.eq ok
+  cmp x1, #58
+  b.eq ok
+  b syntax
+stop:
+  add x4, x4, #1
+stopSpace:
+  add x27, x25, w4, uxth
+  ldrb w1, [x27]
+  cmp x1, #32
+  b.ne stopArgument
+  add x4, x4, #1
+  b stopSpace
+stopArgument:
+  cmp x1, #0
+  b.eq break
+  cmp x1, #39
+  b.eq break
+  cmp x1, #58
+  b.eq break
+  b syntax
+system:
+  add x4, x4, #1
+systemSpace:
+  add x27, x25, w4, uxth
+  ldrb w1, [x27]
+  cmp x1, #32
+  b.ne systemArgument
+  add x4, x4, #1
+  b systemSpace
+systemArgument:
+  cmp x1, #0
+  b.eq exitSystem
+  cmp x1, #39
+  b.eq exitSystem
+  cmp x1, #58
+  b.eq exitSystem
+  b syntax
+exitSystem:
+  bl device_close⸩
+
+end GWBasic.Session.AArch64.Command

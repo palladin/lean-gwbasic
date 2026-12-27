@@ -3,16 +3,18 @@ import GWBasic.AArch64.Memory
 
 namespace GWBasic.Session.Engine.Machine
 
-open Kraken.AArch64 (MachineState MachineData Reg64s)
+open Kraken.AArch64 (MachineState MachineData Reg64s XReg)
 open GWBasic.AArch64 (loadBytes_written loadBytes_disjoint)
 
 /-- All 64 KiB are mapped even though the abstract workspace is sparse.
-Every named variable agrees with its assigned register. X29 and NZCV
-are private temporaries between blocks. -/
+The spec needs only the zero and carry flags for its comparisons. -/
 structure DataRep (s : State) (d : MachineData) : Prop where
-  vars : ∀ r, (d.regs.getXReg (reg r)).toBitVec = s.get r
+  vars : ∀ r, (d.regs.getXReg r).toBitVec = s.get r
   mem : ∀ a : Word, a.toNat < 65536 →
     Mem.loadBytes d.dmem a 1 = some [s.mem[a]?.getD 0]
+
+  equal : d.status.z = s.equal
+  ge : d.status.c = s.ge
 
 structure Represents (s : State) (t : MachineState) : Prop where
   pc : t.pc = s.pc
@@ -25,7 +27,7 @@ theorem mask_lt (a : Word) : (mask a).toNat < 65536 := by
   exact Nat.lt_succ_of_le Nat.and_le_right
 
 theorem initial_represents : Represents {} initial := by
-  refine ⟨rfl, ?_, ?_⟩
+  refine ⟨rfl, ?_, ?_, rfl, rfl⟩
   · intro r; simp [State.get]; cases r <;> rfl
   · intro a ha
     have read := loadBytes_written ∅ (List.replicate 65536 0) 0 a.toNat 1
@@ -34,11 +36,11 @@ theorem initial_represents : Represents {} initial := by
       Nat.min_eq_left (show 1 ≤ 65536 - a.toNat by omega)] using read
 
 theorem DataRep.pc (h : DataRep s d) (p : Int64) : DataRep { s with pc := p } d :=
-  ⟨h.vars, h.mem⟩
+  ⟨h.vars, h.mem, h.equal, h.ge⟩
 
 theorem DataRep.write (h : DataRep s d) (a : Word) (b : UInt8) :
     DataRep (s.write a b) (transfer d a b) := by
-  refine ⟨h.vars, ?_⟩
+  refine ⟨h.vars, ?_, h.equal, h.ge⟩
   intro i hi
   have ha := mask_lt a
   change Mem.loadBytes (Mem.storeBytes d.dmem (mask a) [b]) i 1 = _
@@ -72,29 +74,20 @@ theorem submit_represents (h : Represents s t) (line : List UInt8) :
     | cons p ps ih => intro w; exact ih (w.write _ _)
   · exact transfer_all (h.data.pc 0) _
 
-def assign (d : MachineData) (r : Var) (v : Word) : MachineData :=
-  { d with regs := d.regs.setXReg (reg r) v }
+def assign (d : MachineData) (r : XReg) (v : Word) : MachineData :=
+  { d with regs := d.regs.setXReg r v }
 
 set_option maxHeartbeats 1500000 in
-private theorem get_set (rs : Reg64s) (r q : Var) (v : Word) :
-    ((rs.setXReg (reg r) v).getXReg (reg q)).toBitVec =
-      if r = q then v else (rs.getXReg (reg q)).toBitVec := by
+private theorem get_set (rs : Reg64s) (r q : XReg) (v : Word) :
+    ((rs.setXReg r v).getXReg q).toBitVec =
+      if r = q then v else (rs.getXReg q).toBitVec := by
   cases r <;> cases q <;> rfl
 
-theorem DataRep.put (h : DataRep s d) (r : Var) (v : Word) :
+theorem DataRep.put (h : DataRep s d) (r : XReg) (v : Word) :
     DataRep (s.put r v) (assign d r v) := by
-  refine ⟨?_, h.mem⟩
+  refine ⟨?_, h.mem, h.equal, h.ge⟩
   intro q
   rw [assign, get_set, h.vars]
   by_cases same : r = q <;> simp [same, State.put, State.get, Std.ExtHashMap.getElem?_insert]
-
-def address (d : MachineData) (a : Word) : MachineData :=
-  { d with regs.X29 := UInt64.ofBitVec (mask a) }
-
-theorem DataRep.address (h : DataRep s d) (a : Word) :
-    DataRep s (Machine.address d a) := by
-  refine ⟨?_, h.mem⟩
-  intro r; rw [← h.vars r]
-  cases r <;> rfl
 
 end GWBasic.Session.Engine.Machine

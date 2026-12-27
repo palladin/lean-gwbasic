@@ -12,12 +12,18 @@ inductive Key where
   | eof
   deriving Repr, DecidableEq
 
+/-- File devices receive layout and diagnostic boundaries explicitly. -/
+inductive Notice where
+  | integer | diagnostic
+  deriving Repr, DecidableEq
+
 inductive Effect : Type → Type where
   | step : Effect Unit
   | readKey : Effect Key
   | checkBreak : Effect Bool
   | writeByte (byte : UInt8) : Effect Unit
   | clearScreen : Effect Unit
+  | notice (tag : Notice) : Effect Unit
 
 /-- The banner reports the program storage available at startup. -/
 def banner : List UInt8 :=

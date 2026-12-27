@@ -29,8 +29,8 @@ private def usage := String.intercalate "\n" [
   "  --kraken   Execute the AArch64 interpreter through Kraken.",
   s!"  --steps N  Limit session cycles or file statements (file default {defaultSteps}).",
   "  --trace    Show interpreter events.",
-  "  --dump     Inspect the AArch64 listing records without running the program.",
-  "  --tokens   Inspect the GW-BASIC tokens and source columns before parsing.",
+  "  --dump     Inspect the reference model’s 24-byte records (integer subset).",
+  "  --tokens   Inspect the reference tokenizer and source columns.",
   "  --help     Show this help."
 ]
 
@@ -126,31 +126,37 @@ private def dumpListing (listing : Listing) : IO Unit := do
     let words := s!"0x{r.line.toHex}  0x{r.opcode.toHex}  0x{r.operand.toHex}"
     IO.println s!"{address}{padding} {words}  {line} {showStatement stmt}"
 
-/-- Consume the interpreter's effect tree. Only PRINT contributes to normal output. -/
-private def handle (trace : Bool) (tree : AArch64.ExecutionTree)
-    (steps : Nat := 0) : IO UInt32 := do
+/-- File presentation consumes the same display bytes as the terminal.
+Only a tagged integer row loses the spaces reserved for its sign and suffix. -/
+private def handle (trace : Bool) (tree : Session.Tree)
+    (steps := 0) (integer := false) (diagnostic := false) : IO UInt32 := do
   match tree with
   | .impure .step k =>
     if trace then IO.println s!"step #{steps + 1}"
-    handle trace (k ()) (steps + 1)
-  | .impure (.printInt value) k =>
-    if trace then IO.println s!"printInt {value}" else IO.println value
-    handle trace (k ()) steps
-  | .pure (.done (.ok .halted)) =>
+    handle trace (k ()) (steps + 1) integer diagnostic
+  | .impure .checkBreak k => handle trace (k false) steps integer diagnostic
+  | .impure (.notice .diagnostic) k =>
+    (← IO.getStdout).flush
+    handle trace (k ()) steps false true
+  | .impure (.notice .integer) k =>
+    if trace then IO.print "printInt "
+    handle trace (k ()) steps true diagnostic
+  | .impure (.writeByte b) k =>
+    if b != 13 && !(integer && b == 32) then
+      if diagnostic then IO.eprint (Char.ofNat b.toNat)
+      else if trace && !integer then IO.println s!"writeByte {b}"
+      else IO.print (Char.ofNat b.toNat)
+    handle trace (k ()) steps (integer && b != 10) diagnostic
+  | .impure .clearScreen k =>
+    if trace then IO.println "clearScreen" else IO.print "\x0c"
+    handle trace (k ()) steps false diagnostic
+  | .impure .readKey _ => throw (IO.userError "Unexpected keyboard request in file mode")
+  | .pure (.done (.ok ())) =>
+    if diagnostic then return 1
     if trace then IO.println "halted"
     return 0
-  | .pure (.done (.ok (.undefinedLine _ line))) =>
-    (← IO.getStdout).flush
-    IO.eprintln s!"Undefined line number in {line}"
-    return 1
-  | .pure (.done (.ok (.statementError err line))) =>
-    (← IO.getStdout).flush
-    IO.eprintln s!"{err} in {line}"
-    return 1
   | .pure (.done (.error fault)) =>
-    (← IO.getStdout).flush
-    IO.eprintln s!"Kraken fault: {fault}"
-    return 1
+    throw (IO.userError s!"Interpreter fault: {repr fault}")
   | .pure .outOfFuel =>
     if trace then IO.println "outOfFuel"
     else
@@ -161,24 +167,19 @@ private def handle (trace : Bool) (tree : AArch64.ExecutionTree)
 private def runFile (file : String) (command : Command) : IO UInt32 := do
   let source ← if file == "-" then (← IO.getStdin).readToEnd else IO.FS.readFile file
   let atFile := fun msg : String => s!"{file}: {msg}"
-  let lines ← IO.ofExcept ((tokenizeListing source).mapError atFile)
   match command with
   | .tokens =>
-    showTokens lines
+    showTokens (← IO.ofExcept ((tokenizeListing source).mapError atFile))
     return 0
   | .dump =>
-    dumpListing (← IO.ofExcept ((parseLines lines).mapError atFile))
+    dumpListing (← IO.ofExcept ((parseListing source).mapError atFile))
     return 0
   | .run ⟨backend, steps, trace⟩ =>
-    let steps := steps.getD defaultSteps
-    let listing ← IO.ofExcept ((parseLines lines).mapError atFile)
-    match backend with
-    | .lean => handle trace ((Except.ok <$> interpretListing listing).run steps)
-    | .kraken =>
-      match AArch64.load listing with
-      | .error (.encoding err) => throw (IO.userError (encodingMessage err))
-      | .error .addressOverflow => throw (IO.userError "Listing exceeds AArch64 address space")
-      | .ok s => handle trace (AArch64.runKraken s steps)
+    let rows ← IO.ofExcept ((Session.Batch.read source).mapError atFile)
+    let execution := match backend with
+      | .lean => Session.Batch.run Session.Batch.lean rows
+      | .kraken => Session.Batch.run Session.Batch.kraken rows
+    handle trace (execution.run (steps.getD defaultSteps))
 
 def main (args : List String) : IO UInt32 := do
   if args == ["--help"] then

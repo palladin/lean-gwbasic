@@ -12,12 +12,12 @@ private def check (c : Case) (who got : String) : IO Unit := do
         throw <| IO.userError
           s!"{c.name}, {who}, row {i+1}. Expected {repr expected[i]?}, got {repr actual[i]?}."
 
-private def compareCli (exe : System.FilePath) (c : Case) (args : Array String) : IO Unit := do
+private def compareCli (who : String) (exe : System.FilePath) (c : Case) (args : Array String) : IO Unit := do
   let r ← IO.Process.output { cmd := exe.toString, args } (some c.input)
   let startup := "\x0c" ++ String.fromUTF8! (ByteArray.mk GWBasic.Session.banner.toArray)
   unless r.exitCode == 0 && r.stderr.isEmpty && r.stdout.startsWith startup do
     throw <| IO.userError s!"{c.name} failed with status {r.exitCode}, {repr r.stderr}"
-  check c (if args.isEmpty then "Lean" else "Kraken") (r.stdout.drop startup.length).copy
+  check c who (r.stdout.drop startup.length).copy
 
 /-- An optional external oracle. Run the installed PC-BASIC CLI without
 a display, in an isolated profile, typing the very same lines. The DOS
@@ -55,19 +55,25 @@ private def fullWorkspace : Case :=
 
 def main (args : List String) : IO Unit := do
   let exe := ((← IO.appDir) / "gwbasic").addExtension System.FilePath.exeExtension
-  if args == ["--capacity"] then
-    compareCli exe fullWorkspace #[]
-    compareCli exe fullWorkspace #["--kraken"]
-    IO.println "Both backends filled all 60300 bytes, rejected expansion and insertion, and reused freed space."
+  let (native, flags) := match args with
+    | "--native" :: path :: rest => (some (System.FilePath.mk path), rest)
+    | _ => (none, args)
+  let compareAll (c : Case) : IO Unit := do
+    compareCli "Lean" exe c #[]
+    compareCli "Kraken" exe c #["--kraken"]
+    if let some bin := native then compareCli "native" bin c #[]
+  let tested := if native.isSome then "Lean, Kraken and native arm64" else "Lean and Kraken"
+  if flags == ["--capacity"] then
+    compareAll fullWorkspace
+    IO.println s!"{tested} filled all 60300 bytes, rejected expansion and insertion, and reused freed space."
     return
-  let reference ← match args with
+  let reference ← match flags with
     | [] => pure none
     | ["--pcbasic", path] => pure (some path)
-    | _ => throw <| IO.userError "Usage: lake exe compare_session [--pcbasic /path/to/pcbasic | --capacity]"
+    | _ => throw <| IO.userError "Usage: lake exe compare_session [--native ./bin/gwbasic] [--pcbasic /path/to/pcbasic | --capacity]"
   for c in cases do
     if let some path := reference then compareReference path c
-    compareCli exe c #[]
-    compareCli exe c #["--kraken"]
+    compareAll c
   let total := (cases.map (·.lines.length)).sum
   let mode := if reference.isSome then "live PC-BASIC" else "recorded PC-BASIC"
-  IO.println s!"Lean and Kraken matched {mode} across {cases.length} sessions ({total} input lines)."
+  IO.println s!"{tested} matched {mode} across {cases.length} sessions ({total} input lines)."

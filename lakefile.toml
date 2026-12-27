@@ -19,6 +19,14 @@ name = "gwbasic"
 root = "Main"
 
 [[lean_exe]]
+name = "assembly"
+root = "Assembly"
+
+[[lean_exe]]
+name = "native"
+root = "Native"
+
+[[lean_exe]]
 name = "compare_pcbasic"
 root = "ComparePCBasic"
 needs = ["gwbasic"]

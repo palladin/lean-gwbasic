@@ -9,10 +9,22 @@ namespace GWBasic.Session.AArch64.Input
 
 open Kraken.AArch64 Kraken.AArch64.Parser
 
+/-- The neutral quotation uses model addresses and marker instructions.
+Darwin uses X21 and X22 as the bounds of the caller's line buffer. -/
+structure Devices where
+  reset : Directive
+  full : Directive
+  empty : Directive
+  read : Directive
+  put : Directive
+  closed : Directive
+  ready : Directive
+  clear : Directive
+
 /-- X19 is the end of the current text, X20 the next byte to read.
 Startup scans the banner, then the editor uses the buffer at 0x600.
 X0 carries one code and X30 holds the return address of each BL. -/
-def code : Kraken.AArch64.Program := ⸨prog|
+def mkEditor (devices : Devices) : Kraken.AArch64.Program := ⸨prog|
 startup:
   bl clear_screen
 banner_loop:
@@ -22,7 +34,7 @@ banner_loop:
   bl put_byte
   b banner_loop
 prompt:
-  mov x19, #0x600
+  ❰devices.reset❱
   mov x0, #79
   bl put_byte
   mov x0, #107
@@ -39,7 +51,7 @@ editing:
   b.eq enter_line
   cmp x0, #8
   b.eq backspace
-  cmp x19, #0x6ff
+  ❰devices.full❱
   b.eq full
   strb w0, [x19]
   add x19, x19, #1
@@ -50,7 +62,7 @@ full:
   bl put_byte
   b editing
 backspace:
-  cmp x19, #0x600
+  ❰devices.empty❱
   b.eq editing
   sub x19, x19, #1
   bl put_byte
@@ -65,13 +77,13 @@ enter_line:
   bl put_byte
   b ready
 read_key:
-  ret
+  ❰devices.read❱
 put_byte:
-  ret
+  ❰devices.put❱
 closed:
-  nop
+  ❰devices.closed❱
 ready:
-  nop
+  ❰devices.ready❱
 next_char:
   cmp x20, x19
   b.eq at_end
@@ -83,7 +95,29 @@ at_end:
   mov x0, #256
   b char_done
 clear_screen:
-  ret⸩
+  ❰devices.clear❱⸩
+
+def code := mkEditor {
+  reset := ⸨dir| mov x19, #0x600 ⸩
+  full := ⸨dir| cmp x19, #0x6ff ⸩
+  empty := ⸨dir| cmp x19, #0x600 ⸩
+  read := ⸨dir| ret ⸩
+  put := ⸨dir| ret ⸩
+  closed := ⸨dir| nop ⸩
+  ready := ⸨dir| nop ⸩
+  clear := ⸨dir| ret ⸩
+}
+
+def nativeCode := mkEditor {
+  reset := ⸨dir| mov x19, x21 ⸩
+  full := ⸨dir| cmp x19, x22 ⸩
+  empty := ⸨dir| cmp x19, x21 ⸩
+  read := ⸨dir| b _read_key ⸩
+  put := ⸨dir| b _put_byte ⸩
+  closed := ⸨dir| b Leditor_closed ⸩
+  ready := ⸨dir| b Leditor_ready ⸩
+  clear := ⸨dir| b _clear_screen ⸩
+}
 
 set_option maxRecDepth 4096
 

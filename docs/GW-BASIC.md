@@ -57,7 +57,9 @@ backends on 108 programs and checks them against [recorded PC-BASIC
 results](../Tests/PCBasic.lean). It checks integer output, diagnostic text,
 line numbers and exit status. The fixtures omit numeric padding and the
 diagnostic marker. The runner normalises line endings. These commands work
-offline once Lake has fetched the project dependencies.
+offline once Lake has fetched the project dependencies. On Apple Silicon,
+`lake exe native` builds a reusable interpreter. Pass `--native ./bin/gwbasic`
+to either comparison command to include it in the checks.
 
 The reference captures used fresh PC-BASIC 2.0.8 sessions with GW-BASIC
 syntax, double-precision math mode disabled and an 80-column display.
@@ -116,8 +118,9 @@ allows numbers 0 through 65529 in text and up to 255 characters per line.
 Lines are ordered numerically. Entering a line again replaces it, and a bare
 number deletes an existing line. The [tokenised file format](https://robhagemans.github.io/pcbasic/doc/2.0/#tokenised-file-format)
 has a 16-bit line field, a link to the next line and variable-length contents.
-The file interpreter uses its own 24-byte statement record. The interactive
-interpreter uses variable-length records for numbered lines.
+The prompt and file reader feed the same scanner and share a variable-length
+record format. The 24-byte statement format is retained in the integer
+reference model for `--dump` and proof examples.
 
 Microsoft's [CRUNCH](https://github.com/microsoft/GW-BASIC/blob/edf82c2ebf6bfe099c2054e0ae125c3efe5769c4/GWMAIN.ASM#L930-L1017)
 tokenises keywords, constants and jump targets. Strings, comments and `DATA`
@@ -528,14 +531,12 @@ PC-BASIC output `"N? x\r\n?Redo from start\r\nN? 2.5\r\n 3 \r\n"`
    MBF conversion and assignment. Test both the stored value and formatted
    output of the first program. Then add arithmetic with per-operation
    promotion and separate assignment conversion.
-3. The [tokenizer](../GWBasic/Language/Tokenizer.lean) now applies line edits
-   and records source columns. The [parser](../GWBasic/Language/Parser.lean)
-   keeps one entry per statement. A jump targets the first entry on a line,
-   while fall-through advances one entry. Errors 2 and 22 can be stored in
-   the listing until reached. Unimplemented language features still result
-   in a reader diagnostic. See the [executable subset](../README.md#supported-file-source).
-4. The [interactive proof](../GWBasic/Session/AArch64/Correctness.lean)
-   covers key replies, break checks, screen clears, byte output and `step`.
-   The [file interpreter](../GWBasic/Language/Effects.lean) still emits
-   `printInt` and omits spacing and cursor state. Both distinguish BASIC
-   errors from Kraken faults and fuel exhaustion.
+3. The [scanner](../GWBasic/Session/AArch64/Command/Scanner.lean) processes both
+   keyboard and file input. The [file driver](../GWBasic/Session/Batch.lean)
+   and the [native file reader](../GWBasic/Session/Native/Session.lean)
+   submit numbered lines and issue `RUN`. See the [executable subset](../README.md#supported-file-source).
+4. The [interactive proof](../GWBasic/Session/AArch64/Correctness.lean) covers
+   key replies, break checks, screen clears, byte output and `step`.
+   [File agreement](../GWBasic/Session/BatchCorrectness.lean) covers the same
+   command engine with the file device. Native linkage and terminal handling
+   are covered by executable comparisons outside those proofs.

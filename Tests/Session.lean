@@ -27,6 +27,7 @@ private def c : Key := .text 67 (by decide)
 private def replayWithBreak (stop : Bool) : Freer Effect α → List Key → Option (List UInt8 × α)
   | .pure result, [] => some ([], result)
   | .pure _, _ :: _ => none
+  | .impure (.notice _) _, _ => none
   | .impure .checkBreak k, keys => replayWithBreak false (k stop) keys
   | .impure .step k, keys => replayWithBreak stop (k ()) keys
   | .impure .clearScreen k, keys => do
@@ -53,9 +54,14 @@ private def check (keys : List Key) (fuel : Nat) (expected : List UInt8) (closed
     | some (bytes, .outOfFuel) => !closed && bytes == expected
     | _ => false
 
-#guard !(Engine.validGraph #[.jump 0, .jump 128])
-#guard !(Engine.validGraph #[.set .lr 1, .ret .lr])
-#guard !(Engine.validGraph #[.ret .src, .jump 0])
+-- The safety check looks at actual Kraken operands and label addresses.
+private def supported (ins : Kraken.AArch64.Instr) : Bool := Engine.supported Engine.program 0 ins
+#guard Engine.checkedProgram.isOk
+#guard !supported ⟨.W64, .B (.label "unknown_label")⟩
+#guard !supported ⟨.W64, .MOVZ .X30 (.int64 1) .LSL0⟩
+#guard !supported ⟨.W64, .RET .X2⟩
+#guard !supported ⟨.W64, .MOVZ .X25 (.int64 0) .LSL0⟩
+#guard supported ⟨.W64, .RET .X28⟩
 
 private def bytes (s : String) := s.toUTF8.data.toList
 private def syntaxError := bytes "Syntax error\r\n" ++ prompt

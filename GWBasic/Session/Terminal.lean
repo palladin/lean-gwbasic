@@ -141,6 +141,7 @@ private def clearDisplay : IO Unit := do
 private def handle (kb : KeyboardIO) (trace : Bool) :
     Freer Effect α → IO α
   | .pure result => pure result
+  | .impure (.notice _) k => handle kb trace (k ())
   | .impure .step k => do
     if trace then IO.println "step"
     handle kb trace (k ())

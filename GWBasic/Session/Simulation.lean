@@ -36,7 +36,7 @@ private theorem Correspond.request {f g : Nat} {α : Type} {k l : α → Tree}
       have branch := fun a => (h a).prefixes n (by omega) (by omega)
       exact ⟨fun a => (branch a).1, sameRequest op k l n (fun a => (branch a).2)⟩
 
-private theorem Matches.resume {R : S → T → Prop} {x : Cycle S} {y : Cycle T}
+theorem Matches.resume {R : S → T → Prop} {x : Cycle S} {y : Cycle T}
     {f g : Nat} {left : S → Execution} {right : T → Execution}
     (h : Matches R x y)
     (ih : ∀ s t, R s t → Correspond f g ((left s).run f) ((right t).run g)) :

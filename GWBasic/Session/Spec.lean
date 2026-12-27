@@ -21,7 +21,7 @@ def resumeInput (wrap : σ → τ) : Cycle σ → Cycle τ
   | .pure (.done r) => .pure (.done r)
   | .impure op k => .impure op fun a => resumeInput wrap (k a)
 
-def execute := Engine.advance (Engine.transition Engine.program) accept State.running
+def execute := Engine.advance (Engine.transition .terminal Engine.program) accept State.running
   (fun w => { w with pc := Engine.offset 1 }) Engine.slice
 
 def cycle : State → Cycle State
