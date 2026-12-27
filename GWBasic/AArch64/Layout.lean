@@ -1,7 +1,11 @@
-import Std.Tactic.BVDecide
+module
+
+public import Kraken.ToBytes
 
 /-! A listing occupies a contiguous array of little-endian 64-bit triples.
 The loader supplies the base address and record count separately. -/
+
+@[expose] public section
 
 namespace GWBasic.AArch64
 
@@ -15,37 +19,36 @@ structure Record where
 
 def Record.byteSize : Nat := 24
 
-private def bytesLE (w : Word) : List UInt8 :=
-  let byte := fun i => UInt8.ofBitVec (w.extractLsb' i 8)
-  [byte 0, byte 8, byte 16, byte 24, byte 32, byte 40, byte 48, byte 56]
-
-private def readLE? : List UInt8 → Option (Word × List UInt8)
-  | a :: b :: c :: d :: e :: f :: g :: h :: rest =>
-    some (h.toBitVec ++ g.toBitVec ++ f.toBitVec ++ e.toBitVec ++
-          d.toBitVec ++ c.toBitVec ++ b.toBitVec ++ a.toBitVec, rest)
-  | _ => none
-
-private theorem readLE?_bytesLE (w : Word) (rest : List UInt8) :
-    readLE? (bytesLE w ++ rest) = some (w, rest) := by
-  simp [bytesLE, readLE?]
-  bv_decide
-
+/-- Use the same little-endian word format as Kraken's LDR semantics. -/
 def Record.toBytes (r : Record) : List UInt8 :=
-  bytesLE r.line ++ bytesLE r.opcode ++ bytesLE r.operand
+  r.line.toBytes 8 ++ r.opcode.toBytes 8 ++ r.operand.toBytes 8
 
 /-- Decode the first 24 bytes, as supplied by a record-sized memory read. -/
-def Record.read? (bytes : List UInt8) : Option Record := do
-  let (line, rest) ← readLE? bytes
-  let (opcode, rest) ← readLE? rest
-  let (operand, _) ← readLE? rest
-  return ⟨line, opcode, operand⟩
+def Record.read? (bytes : List UInt8) : Option Record :=
+  if byteSize ≤ bytes.length then
+    some ⟨BitVec.ofBytes 64 (bytes.take 8),
+          BitVec.ofBytes 64 ((bytes.drop 8).take 8),
+          BitVec.ofBytes 64 ((bytes.drop 16).take 8)⟩
+  else none
 
-theorem Record.length_toBytes (r : Record) : r.toBytes.length = byteSize := rfl
+theorem Record.length_toBytes (r : Record) : r.toBytes.length = byteSize := by
+  simp [toBytes, BitVec.toBytes, Int.toBytes_length, byteSize]
+
+theorem Record.read?_words {xs ys zs : List UInt8}
+    (lx : xs.length = 8) (ly : ys.length = 8) (lz : zs.length = 8) :
+    Record.read? (xs ++ (ys ++ zs)) =
+      some ⟨BitVec.ofBytes 64 xs, BitVec.ofBytes 64 ys, BitVec.ofBytes 64 zs⟩ := by
+  rw [Record.read?, ite_eq_left (by simp [lx, ly, lz, Record.byteSize]),
+      List.take_left' lx, List.drop_left' lx, List.take_left' ly,
+      ← List.append_assoc, List.drop_left' (by simp [lx, ly]),
+      List.take_of_length_le (Nat.le_of_eq lz)]
 
 private theorem readRecord?_toBytes (r : Record) : Record.read? r.toBytes = some r := by
-  have last := readLE?_bytesLE r.operand []
-  rw [List.append_nil] at last
-  simp [Record.read?, Record.toBytes, List.append_assoc, readLE?_bytesLE, last]
+  have len (w : Word) : (w.toBytes 8).length = 8 := Int.toBytes_length _ _
+  have word (w : Word) : BitVec.ofBytes 64 (w.toBytes 8) = w :=
+    BitVec.ofInt_ofBytes_toBytes 64 8 rfl w
+  rw [Record.toBytes, List.append_assoc, Record.read?_words (len _) (len _) (len _)]
+  simp only [word]
 
 def pack (records : List Record) : ByteArray :=
   (records.flatMap Record.toBytes).toByteArray
@@ -63,7 +66,7 @@ theorem readAt?_pack (records : List Record) (i : Nat) :
   simp only [readAt?, ByteArray.data_extract, Array.toList_extract, List.extract_eq_take_drop,
     Nat.add_sub_cancel_left, pack, List.toList_data_toByteArray]
   induction records generalizing i with
-  | nil => simp [Record.read?, readLE?]
+  | nil => simp [Record.read?, Record.byteSize]
   | cons r rs ih =>
     cases i with
     | zero =>

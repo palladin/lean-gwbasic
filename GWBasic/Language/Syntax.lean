@@ -66,6 +66,32 @@ theorem next?_eq_min? (p : Listing) (line : LineNumber) :
   rw [List.min?_eq_head? (p.ordered_numbers.filter _), List.head?_filter, List.find?_map]
   rfl
 
+/-- The successor in storage order is exactly the BASIC fall-through line. -/
+theorem next?_getElem? {p : Listing} {i : Nat} {pc : LineNumber} {stmt : Statement}
+    (line : p.lines[i]? = some (pc, stmt)) :
+    p.next? pc = p.lines[i + 1]?.map Prod.fst := by
+  have order := p.ordered
+  unfold next?
+  generalize p.lines = xs at *
+  induction xs generalizing i with
+  | nil => simp at line
+  | cons x xs ih =>
+    obtain ⟨lt, rest⟩ := List.pairwise_cons.mp order
+    cases i with
+    | zero =>
+      simp only [List.getElem?_cons_zero, Option.some.injEq] at line
+      subst x
+      cases xs with
+      | nil => simp
+      | cons y ys =>
+        have hy : pc < y.1 := lt y (by simp)
+        simp [hy]
+    | succ i =>
+      rw [List.getElem?_cons_succ] at line
+      have hx : x.1 < pc := lt _ (List.mem_of_getElem? line)
+      rw [List.getElem?_cons_succ, ← ih line rest]
+      simp [Nat.not_lt_of_ge (Nat.le_of_lt hx)]
+
 end Listing
 
 end GWBasic

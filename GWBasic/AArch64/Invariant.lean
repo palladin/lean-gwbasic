@@ -89,8 +89,7 @@ theorem cpu_entry (d : MachineData) :
       .done ⟨d, _⟩ else .done ⟨d, _⟩)) = _
   have hz : d.regs.X22.toBitVec = 0#64 ↔ d.regs.X22 = 0 := UInt64.toBitVec_inj
   simp only [BitVec.take, BitVec.extractLsb'_eq_self, beq_iff_eq, hz]
-  unfold haltPC dispatchPC Kraken.Labels.label! Kraken.Executable.labels
-  rw [Kraken.Executable.withAddresses_eq_mapIdx]
+  rw [halt_addr, dispatch_addr]
   split <;> rfl
 
 theorem enter_spec {program : Listing} {s : MachineState} (h : load program = .ok s) :

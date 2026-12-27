@@ -1,6 +1,4 @@
-import GWBasic.AArch64.Invariant
-import GWBasic.AArch64.Runner
-import GWBasic.Interpreter.Interpret
+import GWBasic.AArch64.Correctness
 import Tests.Syntax
 
 namespace GWBasic.Tests
@@ -11,7 +9,7 @@ open AArch64
 -- fault fails the comparison even if the spec exhausted its statement budget.
 private def sameRun :
     Freer BasicEffect (RunResult Outcome) →
-    Freer BasicEffect (RunResult (Except String Outcome)) → Bool
+    ExecutionTree → Bool
   | .pure .outOfFuel, .pure .outOfFuel => true
   | .pure (.done a), .pure (.done (.ok b)) => decide (a = b)
   | .impure .step k, .impure .step l => sameRun (k ()) (l ())
@@ -53,9 +51,39 @@ private def detectsMissingMemory : Bool := Id.run do
   let .ok s := load printThenEnd | return false
   let broken := { s with data.dmem := ∅ }
   let .impure .step k := runKraken broken 1 | return false
-  let .pure (.done (.error _)) := k () | return false
+  let .pure (.done (.error (.cpu _))) := k () | return false
   return true
 
 #guard detectsMissingMemory
+
+-- A corrupt record must reach the bad_opcode label with X9 preserved.
+private def detectsBadOpcode : Bool := Id.run do
+  let .ok s := load selfJump | return false
+  let bytes := pack [⟨10, 99, 0⟩]
+  let broken := { s with data.dmem := bytes.data.toList.At listingBase.toBitVec }
+  let .impure .step k := runKraken broken 1 | return false
+  let .pure (.done (.error (.invalidOpcode op))) := k () | return false
+  return op == 99
+
+#guard detectsBadOpcode
+
+-- Exhausting the machine guard is distinct from reaching the BASIC statement limit.
+example (s : Kraken.AArch64.MachineState) (fuel : Nat) :
+    (advance fromDispatch 0 s).run fuel = .pure (.done (.error .instructionLimit)) := rfl
+
+-- Apply the general proofs to concrete loads, without sampling fuel budgets.
+example : ∃ s, load selfJump = .ok s ∧ Productive (runKraken s) := by
+  refine ⟨_, rfl, ?_⟩
+  have h := listing_correct (p := selfJump) rfl
+  exact h.1.productive_right h.2
+
+example : ∃ s, load printLoop = .ok s ∧ ∀ n : Nat,
+    takeEvents n ((Except.ok <$> interpretListing printLoop : Execution).run n) =
+      takeEvents n (runKraken s (n + 7)) := by
+  exact ⟨_, rfl, fun n => (listing_prefixes rfl n n (n + 7) (by omega) (by omega)).2⟩
+
+example : ∃ s, load printThenEnd = .ok s ∧ ∀ fuel,
+    runKraken s fuel = (Except.ok <$> interpretListing printThenEnd : Execution).run fuel :=
+  ⟨_, rfl, runKraken_eq rfl⟩
 
 end GWBasic.Tests

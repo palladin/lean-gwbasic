@@ -15,8 +15,11 @@ namespace GWBasic.Tests
 
 #guard !(parseListing "PRINT 42").isOk
 #guard !(parseListing "10").isOk
+#guard !(parseListing "10 PRINT").isOk
 #guard !(parseListing "10 PRINT 42 17").isOk
 #guard !(parseListing "10 PRINT x").isOk
+#guard !(parseListing "10 GOTO").isOk
+#guard !(parseListing "10 GOTO 10 20").isOk
 #guard !(parseListing "10 GOTO -1").isOk
 #guard !(parseListing "10 END 20").isOk
 #guard !(parseListing "10 UNKNOWN").isOk

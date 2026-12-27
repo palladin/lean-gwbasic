@@ -2,13 +2,20 @@ import GWBasic
 
 open GWBasic
 
-private structure Options where
-  steps : Option Nat := none
-  trace : Bool := false
-  kraken : Bool := false
-  dump : Bool := false
-
 private def defaultSteps := 1000
+
+private inductive Backend where
+  | lean
+  | kraken
+
+private structure RunOptions where
+  backend : Backend := .lean
+  steps : Nat := defaultSteps
+  trace : Bool := false
+
+private inductive Command where
+  | run (options : RunOptions)
+  | dump
 
 private def usage := String.intercalate "\n" [
   "lake exe gwbasic [--kraken] [--steps N] [--trace] FILE",
@@ -21,25 +28,31 @@ private def usage := String.intercalate "\n" [
   "  --help     Show this help."
 ]
 
-private def parseArgs (args : List String) (opts : Options := {}) (file : Option String := none) :
-    Except String (String × Options) := do
+/-- Keep track of explicit run flags until the whole command is parsed.
+Even an explicit default such as `--steps 1000` conflicts with `--dump`. -/
+private def parseArgs (args : List String) (file : Option String := none)
+    (run : Option RunOptions := none) (dump : Bool := false) :
+    Except String (String × Command) := do
+  let opts := run.getD {}
   match args with
   | [] =>
     let some name := file | throw "Missing BASIC file"
-    if opts.dump && (opts.trace || opts.steps.isSome || opts.kraken) then
-      throw "--dump cannot be combined with --kraken, --trace, or --steps"
-    return (name, opts)
-  | "--dump" :: rest => parseArgs rest { opts with dump := true } file
-  | "--trace" :: rest => parseArgs rest { opts with trace := true } file
-  | "--kraken" :: rest => parseArgs rest { opts with kraken := true } file
+    match dump, run with
+    | false, _ => return (name, .run opts)
+    | true, none => return (name, .dump)
+    | true, some _ => throw "--dump cannot be combined with --kraken, --trace, or --steps"
+  | "--dump" :: rest => parseArgs rest file run true
+  | "--trace" :: rest => parseArgs rest file (some { opts with trace := true }) dump
+  | "--kraken" :: rest => parseArgs rest file (some { opts with backend := .kraken }) dump
   | "--steps" :: arg :: rest =>
     let some n := arg.toNat? | throw "--steps needs a nonnegative integer"
-    parseArgs rest { opts with steps := some n } file
+    parseArgs rest file (some { opts with steps := n }) dump
   | ["--steps"] => throw "Missing number after --steps"
   | arg :: rest =>
     if arg != "-" && arg.startsWith "-" then throw s!"Unknown option '{arg}'"
-    if file.isSome then throw "Expected only one BASIC file"
-    parseArgs rest opts (some arg)
+    match file with
+    | some _ => throw "Expected only one BASIC file"
+    | none => parseArgs rest (some arg) run dump
 
 private def encodingMessage : AArch64.EncodingError → String
   | .lineOutOfRange n => s!"Line number {n} exceeds the unsigned 64-bit range"
@@ -68,7 +81,7 @@ private def dumpListing (listing : Listing) : IO Unit := do
     IO.println s!"{address}{padding} {words}  {line} {showStatement stmt}"
 
 /-- Consume the interpreter's effect tree. Only PRINT contributes to normal output. -/
-private def handle (trace : Bool) (tree : Freer BasicEffect (RunResult (Except String Outcome)))
+private def handle (trace : Bool) (tree : AArch64.ExecutionTree)
     (steps : Nat := 0) : IO UInt32 := do
   match tree with
   | .impure .step k =>
@@ -84,9 +97,9 @@ private def handle (trace : Bool) (tree : Freer BasicEffect (RunResult (Except S
     (← IO.getStdout).flush
     IO.eprintln s!"Undefined line {target}"
     return 1
-  | .pure (.done (.error msg)) =>
+  | .pure (.done (.error fault)) =>
     (← IO.getStdout).flush
-    IO.eprintln s!"Kraken fault: {msg}"
+    IO.eprintln s!"Kraken fault: {fault}"
     return 1
   | .pure .outOfFuel =>
     if trace then IO.println "outOfFuel"
@@ -95,24 +108,24 @@ private def handle (trace : Bool) (tree : Freer BasicEffect (RunResult (Except S
       IO.eprintln s!"Reached the statement limit ({steps}). Use --steps N to change it."
     return 0
 
-private def runFile (file : String) (opts : Options) : IO UInt32 := do
+private def runFile (file : String) (command : Command) : IO UInt32 := do
   let source ← if file == "-" then (← IO.getStdin).readToEnd else IO.FS.readFile file
   match parseListing source with
   | .error msg =>
     IO.eprintln s!"{file}: {msg}"
     return 1
   | .ok listing =>
-    if opts.dump then
+    match command with
+    | .dump =>
       dumpListing listing
       return 0
-    let steps := opts.steps.getD defaultSteps
-    if opts.kraken then
+    | .run ⟨.lean, steps, trace⟩ =>
+      handle trace ((Except.ok <$> interpretListing listing).run steps)
+    | .run ⟨.kraken, steps, trace⟩ =>
       match AArch64.load listing with
       | .error (.encoding err) => throw (IO.userError (encodingMessage err))
       | .error .addressOverflow => throw (IO.userError "Listing exceeds AArch64 address space")
-      | .ok s => handle opts.trace (AArch64.runKraken s steps)
-    else
-      handle opts.trace ((Except.ok <$> interpretListing listing).run steps)
+      | .ok s => handle trace (AArch64.runKraken s steps)
 
 def main (args : List String) : IO UInt32 := do
   if args == ["--help"] then
@@ -123,8 +136,8 @@ def main (args : List String) : IO UInt32 := do
     IO.eprintln msg
     IO.eprintln usage
     return 2
-  | .ok (file, opts) =>
-    try runFile file opts
+  | .ok (file, command) =>
+    try runFile file command
     catch err =>
       IO.eprintln (toString err)
       return 1

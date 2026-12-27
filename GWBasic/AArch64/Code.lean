@@ -67,4 +67,58 @@ def haltPC := executable.labels.label! "halted"
 def missingPC := executable.labels.label! "missing"
 def badOpcodePC := executable.labels.label! "bad_opcode"
 
+/-- Classify Kraken's raw instruction addresses by their role in BASIC execution. -/
+inductive PC where
+  | dispatch
+  | emit
+  | halt
+  | missing
+  | badOpcode
+  | internal
+  deriving Repr, DecidableEq
+
+def PC.decode (addr : Int64) : PC :=
+  let labels : List (Int64 × PC) :=
+    [(dispatchPC, .dispatch), (emitPC, .emit), (haltPC, .halt),
+     (missingPC, .missing), (badOpcodePC, .badOpcode)]
+  (labels.lookup addr).getD .internal
+
+theorem dispatch_addr : dispatchPC = 0x404 := by
+  unfold dispatchPC Kraken.Labels.label! Kraken.Executable.labels
+  rw [Kraken.Executable.withAddresses_eq_mapIdx]
+  rfl
+
+theorem emit_addr : emitPC = 0x45c := by
+  unfold emitPC Kraken.Labels.label! Kraken.Executable.labels
+  rw [Kraken.Executable.withAddresses_eq_mapIdx]
+  rfl
+
+theorem halt_addr : haltPC = 0x460 := by
+  unfold haltPC Kraken.Labels.label! Kraken.Executable.labels
+  rw [Kraken.Executable.withAddresses_eq_mapIdx]
+  rfl
+
+theorem missing_addr : missingPC = 0x464 := by
+  unfold missingPC Kraken.Labels.label! Kraken.Executable.labels
+  rw [Kraken.Executable.withAddresses_eq_mapIdx]
+  rfl
+
+theorem badOpcode_addr : badOpcodePC = 0x468 := by
+  unfold badOpcodePC Kraken.Labels.label! Kraken.Executable.labels
+  rw [Kraken.Executable.withAddresses_eq_mapIdx]
+  rfl
+
+theorem entry_addr : executable.startAddr = 0x400 := rfl
+
+/-- Each named address has its intended meaning. The initial CBZ is silent. -/
+theorem PC.decode_labels :
+    PC.decode dispatchPC = .dispatch ∧
+    PC.decode emitPC = .emit ∧
+    PC.decode haltPC = .halt ∧
+    PC.decode missingPC = .missing ∧
+    PC.decode badOpcodePC = .badOpcode ∧
+    PC.decode executable.startAddr = .internal := by
+  simp (config := {decide := true}) [PC.decode, List.lookup_cons, entry_addr, dispatch_addr,
+    emit_addr, halt_addr, missing_addr, badOpcode_addr]
+
 end GWBasic.AArch64

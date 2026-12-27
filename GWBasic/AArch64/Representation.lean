@@ -11,11 +11,42 @@ inductive EncodingError where
 
 abbrev Line := LineNumber × Statement
 
+/-- A raw record can contain an unknown opcode. Only these tags have BASIC semantics. -/
+inductive Opcode where
+  | print
+  | goto
+  | endProgram
+  deriving Repr, DecidableEq
+
+namespace Opcode
+
+def word : Opcode → Word
+  | .print => 1
+  | .goto => 2
+  | .endProgram => 3
+
+def decode? (w : Word) : Option Opcode :=
+  [print, goto, endProgram].find? (fun op => w == op.word)
+
+@[simp] theorem decode?_word (op : Opcode) : decode? op.word = some op := by
+  cases op <;> rfl
+
+theorem decode?_eq_some_iff {w : Word} {op : Opcode} :
+    decode? w = some op ↔ w = op.word := by
+  constructor
+  · intro h
+    unfold decode? at h
+    simpa using List.find?_some h
+  · rintro rfl
+    exact decode?_word op
+
+end Opcode
+
 namespace Record
 
-def printCode : Word := 1
-def gotoCode : Word := 2
-def endCode : Word := 3
+def printCode := Opcode.print.word
+def gotoCode := Opcode.goto.word
+def endCode := Opcode.endProgram.word
 
 /-- Only the width of a GOTO target is checked. Its existence matters at execution time. -/
 def ofLine (entry : Line) : Except EncodingError Record :=
@@ -33,11 +64,34 @@ def ofLine (entry : Line) : Except EncodingError Record :=
     | .endProgram => .ok ⟨line, endCode, 0⟩
   else .error (.lineOutOfRange entry.1)
 
-def toLine? (r : Record) : Option Line :=
-  if r.opcode = printCode then some (r.line.toNat, .print r.operand.toInt)
-  else if r.opcode = gotoCode then some (r.line.toNat, .goto r.operand.toNat)
-  else if r.opcode = endCode ∧ r.operand = 0 then some (r.line.toNat, .endProgram)
-  else none
+def toLine? (r : Record) : Option Line := do
+  match ← Opcode.decode? r.opcode with
+  | .print => return (r.line.toNat, .print r.operand.toInt)
+  | .goto => return (r.line.toNat, .goto r.operand.toNat)
+  | .endProgram =>
+    if r.operand = 0 then return (r.line.toNat, .endProgram)
+    else none
+
+/-- Recover the tag and operand facts used by the dispatch proof. -/
+theorem toLine?_spec {r : Record} {pc : LineNumber} {stmt : Statement}
+    (h : r.toLine? = some (pc, stmt)) :
+    r.line.toNat = pc ∧
+    match stmt with
+    | .print value => r.opcode = printCode ∧ r.operand.toInt = value
+    | .goto target => r.opcode = gotoCode ∧ r.operand.toNat = target
+    | .endProgram => r.opcode = endCode ∧ r.operand = 0 := by
+  cases tag : Opcode.decode? r.opcode with
+  | none => simp [toLine?, tag] at h
+  | some op =>
+    have word := Opcode.decode?_eq_some_iff.mp tag
+    cases op <;> simp only [toLine?, tag, pure] at h
+    · cases h; exact ⟨rfl, word, rfl⟩
+    · cases h; exact ⟨rfl, word, rfl⟩
+    · split at h
+      · rename_i zero
+        cases h
+        exact ⟨rfl, word, zero⟩
+      · contradiction
 
 theorem toLine?_ofLine {entry : Line} {r : Record} (h : ofLine entry = .ok r) :
     r.toLine? = some entry := by

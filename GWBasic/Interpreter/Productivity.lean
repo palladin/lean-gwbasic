@@ -17,7 +17,7 @@ theorem interpret_complete (state : BasicState) (fuel : Nat) :
     | zero => exact True.intro
     | succ n =>
       have hn := Nat.le_of_succ_le_succ h
-      unfold execute
+      unfold interpret.body execute
       cases s.program.lookup? s.pc with
       | none => exact True.intro
       | some stmt =>

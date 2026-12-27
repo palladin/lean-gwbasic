@@ -39,6 +39,12 @@ example : encode (.ofList [(5, .print (2^63))]) = .error (.valueOutOfRange 5 (2^
 example : encode (.ofList [(5, .print (-2^63 - 1))]) =
     .error (.valueOutOfRange 5 (-2^63 - 1)) := rfl
 
+-- Decode the entire word, including its high bits.
+#guard Opcode.decode? 1 == some .print
+#guard Opcode.decode? 2 == some .goto
+#guard Opcode.decode? 3 == some .endProgram
+#guard (Opcode.decode? 0x100000001).isNone
+
 -- Reject partial records, unknown tags, nonzero END operands and invalid line order.
 #guard (decode? (expected.drop 1).toByteArray).isNone
 #guard (decode? (expected ++ [0]).toByteArray).isNone

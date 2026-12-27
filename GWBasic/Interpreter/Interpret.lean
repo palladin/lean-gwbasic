@@ -2,12 +2,17 @@ import GWBasic.Interpreter.Execute
 
 namespace GWBasic
 
+/-- Continue at the next state or return the statement's final outcome. -/
+def Control.resume (self : BasicState → Program BasicEffect Outcome) :
+    Control → Program BasicEffect Outcome
+  | .next state => self state
+  | .done outcome => pure outcome
+
 /-- Each call dispatches exactly one statement from the current state. -/
 def interpret : BasicState → Program BasicEffect Outcome :=
-  Program.fix fun self state => do
-    match ← execute state with
-    | .next next => self next
-    | .done outcome => return outcome
+  Program.fix body
+where
+  body self state := execute state >>= Control.resume self
 
 /-- An empty listing halts without dispatching a statement. -/
 def interpretListing (program : Listing) : Program BasicEffect Outcome :=

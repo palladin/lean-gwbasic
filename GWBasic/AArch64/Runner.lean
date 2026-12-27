@@ -7,36 +7,58 @@ namespace GWBasic.AArch64
 
 open Kraken.AArch64 (MachineState)
 
--- Keep machine faults distinct from BASIC errors and the requested statement limit.
-private abbrev Execution := Program BasicEffect (Except String Outcome)
+/-- Machine faults are separate from BASIC outcomes and statement fuel exhaustion. -/
+inductive MachineFault where
+  | cpu (message : String)
+  | invalidOpcode (opcode : UInt64)
+  | instructionLimit
+  deriving Repr, DecidableEq
 
-/-- Execute Kraken instructions up to the next dispatch or exit. At the static
-print call, expose the signed argument and let Kraken execute RET through X30. -/
-private def advance (resume : MachineState → Execution) : Nat → MachineState → Execution
-  | 0, _ => pure (.error "Kraken exceeded the instruction bound between statements")
+instance : ToString MachineFault where
+  toString
+    | .cpu message => message
+    | .invalidOpcode opcode => s!"Invalid BASIC opcode {opcode}"
+    | .instructionLimit => "Kraken exceeded the instruction bound between statements"
+
+abbrev Execution := Program BasicEffect (Except MachineFault Outcome)
+abbrev ExecutionTree := Freer BasicEffect (RunResult (Except MachineFault Outcome))
+
+/-- Observe the current instruction before executing it. At emit, X0 still
+holds the signed print argument and Kraken will execute RET through X30. -/
+def beforeInstruction (s : MachineState) : Program BasicEffect Unit :=
+  match PC.decode s.pc with
+  | .emit => Program.send (.printInt s.data.regs.X0.toInt64.toInt)
+  | .dispatch | .halt | .missing | .badOpcode | .internal => pure ()
+
+/-- Execute Kraken instructions up to the next dispatch or exit. -/
+def advance (resume : MachineState → Execution) : Nat → MachineState → Execution
+  | 0, _ => pure (.error .instructionLimit)
   | remaining + 1, s => do
-    if s.pc == emitPC then
-      Program.send (.printInt s.data.regs.X0.toInt64.toInt)
+    beforeInstruction s
     match cpu s with
-    | .error msg => return .error msg
+    | .error msg => return .error (.cpu msg)
     | .ok t =>
-      if t.pc == dispatchPC then resume t
-      else if t.pc == haltPC then return .ok .halted
-      else if t.pc == missingPC then return .ok (.undefinedLine t.data.regs.X0.toNat)
-      else if t.pc == badOpcodePC then return .error s!"Invalid BASIC opcode {t.data.regs.X9}"
-      else advance resume remaining t
+      match PC.decode t.pc with
+      | .dispatch => resume t
+      | .halt => return .ok .halted
+      | .missing => return .ok (.undefinedLine t.data.regs.X0.toNat)
+      | .badOpcode => return .error (.invalidOpcode t.data.regs.X9)
+      | .emit | .internal => advance resume remaining t
 
-/-- Start at a statement boundary. Each dispatch consumes one unit of program
-fuel. PRINT uses ten instructions, and GOTO uses at most nine plus seven per
-record in its search. Exceeding that bound is a machine fault. -/
-def fromDispatch : MachineState → Program BasicEffect (Except String Outcome) :=
-  Program.fix fun self s => do
+/-- PRINT uses ten instructions. GOTO uses at most nine plus seven per
+record in its search. Exceeding this bound is a machine fault. -/
+def instructionBound (s : MachineState) : Nat := 10 + 7 * s.data.regs.X21.toNat
+
+/-- Start at a statement boundary. Each dispatch consumes one unit of program fuel. -/
+def fromDispatch : MachineState → Execution :=
+  Program.fix body
+where
+  body self s := do
     Program.send .step
-    advance self (10 + 7 * s.data.regs.X21.toNat) s
+    advance self (instructionBound s) s
 
 /-- The entry CBZ handles an empty listing before the first statement. -/
-def runKraken (initial : MachineState) :
-    Nat → Freer BasicEffect (RunResult (Except String Outcome)) :=
+def runKraken (initial : MachineState) : Nat → ExecutionTree :=
   (advance fromDispatch 1 initial).run
 
 theorem runKraken_entry {program : Listing} {s : MachineState} (h : load program = .ok s) :
@@ -44,26 +66,17 @@ theorem runKraken_entry {program : Listing} {s : MachineState} (h : load program
     | none => ∀ n, runKraken s n = .pure (.done (.ok .halted))
     | some state => ∃ t, Represents state t ∧ runKraken s = (fromDispatch t).run := by
   obtain ⟨t, first, ht⟩ := enter_spec h
-  have entry : s.pc ≠ emitPC := by
-    rw [(load_spec h).pc]
-    unfold emitPC Kraken.Labels.label! Kraken.Executable.labels
-    rw [Kraken.Executable.withAddresses_eq_mapIdx]
-    decide
   cases initial : BasicState.initial? program with
   | none =>
     rw [initial] at ht
-    have separate : haltPC ≠ dispatchPC := by
-      unfold haltPC dispatchPC Kraken.Labels.label! Kraken.Executable.labels
-      rw [Kraken.Executable.withAddresses_eq_mapIdx]
-      decide
     change t.pc = haltPC at ht
     intro n
-    simp [runKraken, advance, entry, first, ht, separate]
+    simp [runKraken, advance, beforeInstruction, (load_spec h).pc, first, ht, PC.decode_labels]
     rfl
   | some state =>
     rw [initial] at ht
     change Represents state t at ht
     refine ⟨t, ht, ?_⟩
-    simp [runKraken, advance, entry, first, ht.pc]
+    simp [runKraken, advance, beforeInstruction, (load_spec h).pc, first, ht.pc, PC.decode_labels]
 
 end GWBasic.AArch64

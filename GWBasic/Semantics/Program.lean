@@ -108,6 +108,25 @@ def run (p : Program E α) (fuel : Nat) : Freer E (RunResult α) :=
     | .done value _ => .pure (.done value)
     | .outOfFuel => .pure .outOfFuel
 
+/-- Unfold a call at a positive budget. The recursive continuation is
+interchangeable with `fix body` when run at exactly the remaining budget. -/
+theorem run_fix_succ (body : (ι → Program E α) → ι → Program E α) (fuel : Nat) :
+    ∃ self : ι → Program E α,
+      (∀ i, (fix body i).run (fuel + 1) = (body self i).run fuel) ∧
+      (∀ i, (self i).run fuel = (fix body i).run fuel) :=
+  ⟨fixAux body fuel, fun _ => rfl, fun _ => rfl⟩
+
+/-- Mapping changes only a successful return, preserving requests and exhaustion. -/
+theorem run_map (f : α → β) (p : Program E α) (fuel : Nat) :
+    (f <$> p).run fuel = (p.run fuel >>= fun
+      | .done a => pure (.done (f a))
+      | .outOfFuel => pure .outOfFuel) := by
+  change (bind p (pure ∘ f)).run _ = _
+  simp only [run, bind, bind_assoc]
+  apply bind_congr
+  intro x
+  cases x <;> rfl
+
 /-- Prove a property of a recursive run without exposing the private depth bound.
 The body can use the induction hypothesis for calls with the remaining budget. -/
 theorem run_fix_induction (body : (ι → Program E α) → ι → Program E α)

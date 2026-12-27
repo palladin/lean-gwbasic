@@ -6,19 +6,20 @@ namespace GWBasic
 
 private def parseStatement (tokens : List String) : Except String Statement := do
   let op :: args := tokens | throw "Expected PRINT, GOTO, or END"
-  match op.toUpper, args with
-  | "PRINT", [arg] =>
+  match op.toUpper with
+  | "PRINT" =>
+    let [arg] := args | throw "PRINT expects one integer literal"
     let value? := if arg.startsWith "+" then (arg.drop 1).toNat?.map Int.ofNat else arg.toInt?
     let some value := value? | throw "PRINT expects an integer literal"
     return .print value
-  | "GOTO", [arg] =>
+  | "GOTO" =>
+    let [arg] := args | throw "GOTO expects one line number"
     let some target := arg.toNat? | throw "GOTO expects a line number"
     return .goto target
-  | "END", [] => return .endProgram
-  | "PRINT", _ => throw "PRINT expects one integer literal"
-  | "GOTO", _ => throw "GOTO expects one line number"
-  | "END", _ => throw "END takes no arguments"
-  | _, _ => throw s!"Unknown statement '{op}'"
+  | "END" =>
+    let [] := args | throw "END takes no arguments"
+    return .endProgram
+  | _ => throw s!"Unknown statement '{op}'"
 
 /-- Read numbered lines in source order so the last edit to a line wins. -/
 def parseListing (source : String) : Except String Listing := do
