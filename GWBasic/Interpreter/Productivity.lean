@@ -1,0 +1,54 @@
+import GWBasic.Interpreter.Interpret
+import GWBasic.Semantics.TreePrefixes
+
+namespace GWBasic
+
+/-- Every executed statement emits a step before the next recursive call.
+Thus a budget of n statements suffices to observe n events, even for an infinite loop. -/
+theorem interpret_complete (state : BasicState) (fuel : Nat) :
+    ∀ n, n ≤ fuel → Complete (takeEvents n ((interpret state).run fuel)) := by
+  unfold interpret
+  apply Program.run_fix_induction (P := fun f _ t => ∀ n, n ≤ f → Complete (takeEvents n t))
+  · intro _ n h
+    cases Nat.eq_zero_of_le_zero h
+    exact True.intro
+  · intro f self ih s n h
+    cases n with
+    | zero => exact True.intro
+    | succ n =>
+      have hn := Nat.le_of_succ_le_succ h
+      unfold execute
+      cases s.program.lookup? s.pc with
+      | none => exact True.intro
+      | some stmt =>
+        intro _
+        cases stmt with
+        | endProgram => cases n <;> exact True.intro
+        | goto target =>
+          dsimp only
+          cases s.program.lookup? target with
+          | none => cases n <;> exact True.intro
+          | some _ => exact ih { s with pc := target } n hn
+        | print value =>
+          cases n with
+          | zero => exact True.intro
+          | succ n =>
+            intro _
+            cases s.program.next? s.pc with
+            | none => cases n <;> exact True.intro
+            | some pc => exact ih { s with pc } n (Nat.le_of_succ_le hn)
+
+theorem interpret_productive (state : BasicState) : Productive (interpret state).run :=
+  fun n => ⟨n, fun fuel h => interpret_complete state fuel n h⟩
+
+theorem interpretListing_productive (listing : Listing) : Productive (interpretListing listing).run := by
+  unfold interpretListing
+  cases BasicState.initial? listing with
+  | some state => exact interpret_productive state
+  | none =>
+    intro n
+    refine ⟨0, ?_⟩
+    intro fuel _
+    cases n <;> exact True.intro
+
+end GWBasic

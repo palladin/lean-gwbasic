@@ -1,0 +1,14 @@
+name = "lean-gwbasic"
+version = "0.1.0"
+defaultTargets = ["GWBasic", "gwbasic"]
+testDriver = "Tests"
+
+[[lean_lib]]
+name = "GWBasic"
+
+[[lean_lib]]
+name = "Tests"
+
+[[lean_exe]]
+name = "gwbasic"
+root = "Main"
