@@ -35,7 +35,10 @@ example : (interpretListing jump).run 5 = step (step (output (-7) (step halted))
 
 -- A missing target fails in the GOTO itself, even on the last unit of fuel.
 example : (interpretListing (.ofList [(10, .goto 20), (30, .endProgram)])).run 1 =
-    step (.pure (.done (.undefinedLine 20))) := rfl
+    step (.pure (.done (.undefinedLine 20 10))) := rfl
+example : (interpretListing (.ofLines [(10, [.print (.literal 1), .goto 98]),
+    (20, [.endProgram])])).run 2 =
+    step (output 1 (step (.pure (.done (.undefinedLine 98 10))))) := rfl
 
 example : (interpretListing (.ofList [])).run 0 = halted := rfl
 example : (interpretListing (.ofList [(30, .print (.literal 5))])).run 1 = step (output 5 halted) := rfl
@@ -48,5 +51,16 @@ example : (interpretListing (.ofList [(10, .print (.variable 25))])).run 1 =
     step (output 0 halted) := rfl
 example : (interpretListing (.ofList [(10, .assign 0 (.literal 12))])).run 1 =
     step halted := rfl
+
+-- One step per statement. A GOTO skips line 20 and enters the start of 30.
+example : (interpretListing compound).run 7 =
+    step (step (output 42 (step (step (step (output (-7) (step (step halted)))))))) := rfl
+example : (interpretListing compound).run 4 =
+    step (step (output 42 (step (step exhausted)))) := rfl
+
+private def badLine := Listing.ofLines [(10, [.print (.literal 1), .invalid .missingOperand])]
+example : (interpretListing badLine).run 1 = step (output 1 exhausted) := rfl
+example : (interpretListing badLine).run 2 =
+    step (output 1 (step (.pure (.done (.statementError .missingOperand 10))))) := rfl
 
 end GWBasic.Tests

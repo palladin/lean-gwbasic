@@ -30,6 +30,8 @@ private def roundTrip (program : Listing) : Bool :=
 #guard roundTrip (.ofList [])
 #guard roundTrip selfJump
 #guard roundTrip variableCopy
+#guard roundTrip compound
+#guard roundTrip (.ofLines [(0, [.skip, .invalid .syntaxError, .invalid .missingOperand])])
 #guard (List.finRange 26).all fun v =>
   roundTrip (.ofList [(10, .assign v (.literal (-2^63))), (20, .assign 25 (.variable v)),
                       (30, .print (.variable v)), (40, .assign v (.literal (2^63 - 1)))])
@@ -59,7 +61,10 @@ example : encode (.ofList [(5, .print (.literal (-2^63 - 1)))]) =
 #guard (decode? (expected ++ [0]).toByteArray).isNone
 #guard (decode? (pack [⟨10, 0, 0⟩])).isNone
 #guard (decode? (pack [⟨10, 3, 1⟩])).isNone
-#guard (decode? (pack [⟨10, 1, 1⟩, ⟨10, 3, 0⟩])).isNone
+#guard decode? (pack [⟨10, 1, 1⟩, ⟨10, 3, 0⟩]) ==
+  some (.ofLines [(10, [.print (.literal 1), .endProgram])])
+#guard (decode? (pack [⟨10, 7, 42⟩])).isNone
+#guard (decode? (pack [⟨10, 8, 999⟩])).isNone
 #guard (decode? (pack [⟨20, 1, 1⟩, ⟨10, 3, 0⟩])).isNone
 
 -- Reject unaligned and out-of-bank addresses, including a target inside the listing.

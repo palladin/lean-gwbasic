@@ -50,9 +50,9 @@ def writeSlot (d : MachineData) (v : Variable) (w : Word) : MachineData :=
 /-- The scan may also point one record past the table, with zero remaining. -/
 structure Cursor (p : Listing) (d : MachineData) (i : Nat) : Prop where
   table : Stores p ⟨d, dispatchPC⟩
-  bound : i ≤ p.lines.length
+  bound : i ≤ p.statements.length
   address : d.regs.X19.toNat = listingBase.toNat + i * Record.byteSize
-  remaining : d.regs.X22.toNat = p.lines.length - i
+  remaining : d.regs.X22.toNat = p.statements.length - i
 
 variable {p : Listing} {d d' : MachineData} {i : Nat}
 
@@ -74,7 +74,7 @@ theorem Cursor.write (h : Cursor p d i) (v : Variable) (w : Word) :
   refine ⟨⟨h.table.base, h.table.count, h.table.fits, ?_⟩, h.bound, h.address, h.remaining⟩
   intro j
   have base : d.regs.X20 = listingBase := h.table.base
-  have count : d.regs.X21.toNat = p.lines.length := h.table.count
+  have count : d.regs.X21.toNat = p.statements.length := h.table.count
   simp only [← h.table.fetch, readLine?, writeSlot, base, count]
   split
   · have below : (slot v).toNat + (w.toBytes 8).length ≤ listingBase.toNat := by
@@ -84,7 +84,7 @@ theorem Cursor.write (h : Cursor p d i) (v : Variable) (w : Word) :
     rw [listing_read_after_store _ _ _ below j (by unfold Record.byteSize at *; omega)]
   · rfl
 
-theorem Cursor.next (h : Cursor p d i) (hi : i < p.lines.length)
+theorem Cursor.next (h : Cursor p d i) (hi : i < p.statements.length)
     (base : d'.regs.X20 = d.regs.X20) (count : d'.regs.X21 = d.regs.X21)
     (mem : d'.dmem = d.dmem) (addr : d'.regs.X19 = d.regs.X19 + 24)
     (rem : d'.regs.X22 = d.regs.X22 - 1) : Cursor p d' (i+1) := by
@@ -99,17 +99,17 @@ theorem Cursor.next (h : Cursor p d i) (hi : i < p.lines.length)
       omega
 
 theorem Cursor.empty_iff (h : Cursor p d i) :
-    d.regs.X22 = 0 ↔ p.lines.length ≤ i := by
+    d.regs.X22 = 0 ↔ p.statements.length ≤ i := by
   rw [← UInt64.toNat_inj, h.remaining]
   exact Nat.sub_eq_zero_iff_le
 
 theorem Cursor.represents {pc : LineNumber} {stmt : Statement}
-    {env : Environment} (h : Cursor p d i) (line : p.lines[i]? = some (pc, stmt))
+    {env : Environment} (h : Cursor p d i) (line : p.statements[i]? = some (pc, stmt))
     (memory : RepresentsEnv env d.dmem) :
-    Represents ⟨p, pc, env⟩ ⟨d, dispatchPC⟩ :=
-  ⟨h.table, rfl, memory, i, stmt, line, h.address, h.remaining⟩
+    Represents ⟨p, i, env⟩ ⟨d, dispatchPC⟩ :=
+  ⟨h.table, rfl, memory, pc, stmt, line, h.address, h.remaining⟩
 
-theorem Cursor.fetch {entry : Line} (h : Cursor p d i) (line : p.lines[i]? = some entry) :
+theorem Cursor.fetch {entry : Line} (h : Cursor p d i) (line : p.statements[i]? = some entry) :
     ∃ r : Record, r.toLine? = some entry ∧
       Reads d d.regs.X19.toBitVec r.line ∧
       Reads d (d.regs.X19.toBitVec + 8) r.opcode ∧

@@ -26,6 +26,11 @@ private def compareRuns (p : Listing) : Bool :=
 #guard compareRuns printLoop
 #guard compareRuns selfJump
 #guard compareRuns variableCopy
+#guard compareRuns compound
+#guard compareRuns (.ofLines [(10, [.print (.literal 1), .goto 98]), (20, [.endProgram])])
+#guard compareRuns (.ofLines [(10, [.print (.literal 1), .goto 10, .invalid .syntaxError])])
+#guard compareRuns (.ofLines [(10, [.skip, .invalid .syntaxError])])
+#guard compareRuns (.ofLines [(10, [.print (.literal 1)]), (20, [.invalid .missingOperand])])
 #guard compareRuns (.ofList [(10, .assign 25 (.literal (-2^63))), (20, .goto 40),
   (30, .assign 25 (.literal 1)), (40, .assign 0 (.variable 25)), (50, .print (.variable 0)),
   (60, .goto 40)])
@@ -74,6 +79,16 @@ private def detectsBadOpcode : Bool := Id.run do
   return op == 99
 
 #guard detectsBadOpcode
+
+private def detectsBadErrorCode : Bool := Id.run do
+  let .ok s := load selfJump | return false
+  let bytes := pack [⟨10, 8, 123⟩]
+  let broken := { s with data.dmem := bytes.data.toList.At listingBase.toBitVec }
+  let .impure .step k := runKraken broken 1 | return false
+  let .pure (.done (.error (.invalidErrorCode code))) := k () | return false
+  return code == 123
+
+#guard detectsBadErrorCode
 
 -- Exhausting the machine guard is distinct from reaching the BASIC statement limit.
 example (s : Kraken.AArch64.MachineState) (fuel : Nat) :

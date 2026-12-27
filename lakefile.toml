@@ -17,3 +17,8 @@ name = "Tests"
 [[lean_exe]]
 name = "gwbasic"
 root = "Main"
+
+[[lean_exe]]
+name = "compare_pcbasic"
+root = "ComparePCBasic"
+needs = ["gwbasic"]

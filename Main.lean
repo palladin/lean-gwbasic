@@ -16,43 +16,59 @@ private structure RunOptions where
 private inductive Command where
   | run (options : RunOptions)
   | dump
+  | tokens
 
 private def usage := String.intercalate "\n" [
   "lake exe gwbasic [--kraken] [--steps N] [--trace] FILE",
   "lake exe gwbasic --dump FILE",
+  "lake exe gwbasic --tokens FILE",
   "  FILE       Read a numbered BASIC listing from a file or - for stdin.",
   "  --kraken   Execute the AArch64 interpreter through Kraken.",
   s!"  --steps N  Execute at most N statements (default {defaultSteps}).",
   "  --trace    Show step, printInt, and the final outcome.",
   "  --dump     Inspect the AArch64 listing records without running the program.",
+  "  --tokens   Inspect the GW-BASIC tokens and source columns before parsing.",
   "  --help     Show this help."
 ]
 
 /-- Keep track of explicit run flags until the whole command is parsed.
 Even an explicit default such as `--steps 1000` conflicts with `--dump`. -/
 private def parseArgs (args : List String) (file : Option String := none)
-    (run : Option RunOptions := none) (dump : Bool := false) :
+    (command : Option Command := none) :
     Except String (String × Command) := do
-  let opts := run.getD {}
+  let opts := match command with
+    | some (.run opts) => opts
+    | _ => {}
+  let conflict := "Use --dump or --tokens alone, without run options"
+  let inspecting := match command with
+    | some .dump | some .tokens => true
+    | _ => false
   match args with
   | [] =>
     let some name := file | throw "Missing BASIC file"
-    match dump, run with
-    | false, _ => return (name, .run opts)
-    | true, none => return (name, .dump)
-    | true, some _ => throw "--dump cannot be combined with --kraken, --trace, or --steps"
-  | "--dump" :: rest => parseArgs rest file run true
-  | "--trace" :: rest => parseArgs rest file (some { opts with trace := true }) dump
-  | "--kraken" :: rest => parseArgs rest file (some { opts with backend := .kraken }) dump
+    return (name, command.getD (.run {}))
+  | "--dump" :: rest =>
+    if command.isSome then throw conflict
+    parseArgs rest file (some .dump)
+  | "--tokens" :: rest =>
+    if command.isSome then throw conflict
+    parseArgs rest file (some .tokens)
+  | "--trace" :: rest =>
+    if inspecting then throw conflict
+    parseArgs rest file (some (.run { opts with trace := true }))
+  | "--kraken" :: rest =>
+    if inspecting then throw conflict
+    parseArgs rest file (some (.run { opts with backend := .kraken }))
   | "--steps" :: arg :: rest =>
+    if inspecting then throw conflict
     let some n := arg.toNat? | throw "--steps needs a nonnegative integer"
-    parseArgs rest file (some { opts with steps := n }) dump
+    parseArgs rest file (some (.run { opts with steps := n }))
   | ["--steps"] => throw "Missing number after --steps"
   | arg :: rest =>
     if arg != "-" && arg.startsWith "-" then throw s!"Unknown option '{arg}'"
     match file with
     | some _ => throw "Expected only one BASIC file"
-    | none => parseArgs rest (some arg) run dump
+    | none => parseArgs rest (some arg) command
 
 private def encodingMessage : AArch64.EncodingError → String
   | .lineOutOfRange n => s!"Line number {n} exceeds the unsigned 64-bit range"
@@ -68,6 +84,29 @@ private def showStatement : Statement → String
   | .print expr => s!"PRINT {showExpr expr}"
   | .goto target => s!"GOTO {target}"
   | .endProgram => "END"
+  | .skip => "<skip>"
+  | .invalid err => s!"<error {err.code}: {err}>"
+
+private def showToken : Token → String
+  | .keyword word => word
+  | .name stem sigil =>
+    let name := match sigil with
+      | some s => stem.push s.char
+      | none => stem
+    s!"name({name})"
+  | .decimal n => s!"decimal({n})"
+  | .hex n => s!"hex({n})"
+  | .octal n => s!"octal({n})"
+  | .target n => s!"line({n})"
+  | .symbol c => String.singleton c
+  | .quoted s => reprStr s
+  | .comment s => s!"REM({reprStr s})"
+  | .data s => s!"DATA({reprStr s})"
+
+private def showTokens (lines : List SourceLine) : IO Unit := do
+  for line in lines do
+    let tokens := line.tokens.map fun t => s!"@{t.column} {showToken t.token}"
+    IO.println s!"{line.number}    {String.intercalate "  " tokens}"
 
 /-- Display the words read back from the byte image at the loader's base address. -/
 private def dumpListing (listing : Listing) : IO Unit := do
@@ -98,9 +137,13 @@ private def handle (trace : Bool) (tree : AArch64.ExecutionTree)
   | .pure (.done (.ok .halted)) =>
     if trace then IO.println "halted"
     return 0
-  | .pure (.done (.ok (.undefinedLine target))) =>
+  | .pure (.done (.ok (.undefinedLine _ line))) =>
     (← IO.getStdout).flush
-    IO.eprintln s!"Undefined line {target}"
+    IO.eprintln s!"Undefined line number in {line}"
+    return 1
+  | .pure (.done (.ok (.statementError err line))) =>
+    (← IO.getStdout).flush
+    IO.eprintln s!"{err} in {line}"
     return 1
   | .pure (.done (.error fault)) =>
     (← IO.getStdout).flush
@@ -115,18 +158,20 @@ private def handle (trace : Bool) (tree : AArch64.ExecutionTree)
 
 private def runFile (file : String) (command : Command) : IO UInt32 := do
   let source ← if file == "-" then (← IO.getStdin).readToEnd else IO.FS.readFile file
-  match parseListing source with
-  | .error msg =>
-    IO.eprintln s!"{file}: {msg}"
-    return 1
-  | .ok listing =>
-    match command with
-    | .dump =>
-      dumpListing listing
-      return 0
-    | .run ⟨.lean, steps, trace⟩ =>
-      handle trace ((Except.ok <$> interpretListing listing).run steps)
-    | .run ⟨.kraken, steps, trace⟩ =>
+  let atFile := fun msg : String => s!"{file}: {msg}"
+  let lines ← IO.ofExcept ((tokenizeListing source).mapError atFile)
+  match command with
+  | .tokens =>
+    showTokens lines
+    return 0
+  | .dump =>
+    dumpListing (← IO.ofExcept ((parseLines lines).mapError atFile))
+    return 0
+  | .run ⟨backend, steps, trace⟩ =>
+    let listing ← IO.ofExcept ((parseLines lines).mapError atFile)
+    match backend with
+    | .lean => handle trace ((Except.ok <$> interpretListing listing).run steps)
+    | .kraken =>
       match AArch64.load listing with
       | .error (.encoding err) => throw (IO.userError (encodingMessage err))
       | .error .addressOverflow => throw (IO.userError "Listing exceeds AArch64 address space")

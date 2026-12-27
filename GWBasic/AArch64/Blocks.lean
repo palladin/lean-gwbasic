@@ -7,7 +7,7 @@ open Kraken.AArch64 (MachineState MachineData)
 open Instr
 
 attribute [local simp] beforeInstruction PC.decode List.lookup_cons
-  dispatch_addr emit_addr halt_addr missing_addr badOpcode_addr
+  dispatch_addr emit_addr halt_addr missing_addr badOpcode_addr statementError_addr
   cpu_cmp_print cpu_cmp_goto cpu_cmp_end cpu_beq_print cpu_beq_goto cpu_beq_end cmp_z
 
 @[local simp] private theorem cmp_regs (a b : Word) (d : MachineData) :
@@ -15,14 +15,15 @@ attribute [local simp] beforeInstruction PC.decode List.lookup_cons
 
 variable (k : MachineState → Execution) (gas : Nat) (d : MachineData)
 
-/-- Fetch the opcode and operand from the current record. -/
-theorem advance_fetch (op arg : Word)
+/-- Fetch the line and opcode together, then the operand. -/
+theorem advance_fetch (src op arg : Word)
+    (hsrc : Reads d d.regs.X19.toBitVec src)
     (hop : Reads d (d.regs.X19.toBitVec + 8) op)
     (harg : Reads d (d.regs.X19.toBitVec + 16) arg) :
     advance k (gas + 2) ⟨d, dispatchPC⟩ =
-      advance k gas ⟨operand (opcode d op) arg, 0x40c⟩ := by
-  have ha := cpu_operand (opcode d op) arg harg
-  simp (config := {decide := true}) [advance, cpu_opcode d op hop, ha]
+      advance k gas ⟨operand (header d src op) arg, 0x40c⟩ := by
+  have ha := cpu_operand (header d src op) arg harg
+  simp (config := {decide := true}) [advance, cpu_header d src op hsrc hop, ha]
 
 def testOp (d : MachineData) (op : Opcode) : MachineData :=
   cmp d d.regs.X9.toBitVec op.word
@@ -64,7 +65,8 @@ theorem goto_start :
   simp (config := {decide := true}) [advance, cpu_base, cpu_count]
 
 theorem search_empty (empty : d.regs.X22 = 0) :
-    advance k (gas + 1) ⟨d, 0x440⟩ = pure (.ok (.undefinedLine d.regs.X0.toNat)) := by
+    advance k (gas + 1) ⟨d, 0x440⟩ =
+      pure (.ok (.undefinedLine d.regs.X0.toNat d.regs.X12.toNat)) := by
   simp (config := {decide := true}) [advance, cpu_search, empty]
 
 def testLine (d : MachineData) (w : Word) : MachineData :=
@@ -126,7 +128,7 @@ theorem assign_variable (op : d.regs.X9.toBitVec ≠ Opcode.printVar.word)
     advance k (gas + 8) ⟨d, 0x46c⟩ = advance k gas ⟨operand (testCopy d) w, 0x48c⟩ := by
   have load := cpu_copy_load (testCopy d) w read
   simp (config := {decide := true}) [advance, cpu_cmp_var, cpu_beq_var, op, cpu_tag,
-    cpu_cmp_assign, cpu_beq_assign, cpu_cmp_copy, cpu_bad_opcode, testCopy, testAssign,
+    cpu_cmp_assign, cpu_beq_assign, cpu_cmp_copy, cpu_other, testCopy, testAssign,
     testOp, tag] at load ⊢
   simp (config := {decide := true}) [load]
 
@@ -138,5 +140,24 @@ theorem store_variable (dest : Variable) (old : Word)
   simp at store
   simp (config := {decide := true}) [advance, cpu_dest, store, cpu_store_next]
   rfl
+
+def testSkip (d : MachineData) := testOp (testCopy d) .skip
+
+@[local simp] private theorem mask_X9 (d : MachineData) (bits : Word) :
+    (mask d bits).regs.X9 = d.regs.X9 := rfl
+
+attribute [local simp] cpu_cmp_var cpu_beq_var cpu_tag cpu_cmp_assign cpu_beq_assign
+  cpu_cmp_copy cpu_other cpu_cmp_skip cpu_beq_skip
+
+theorem skip_statement (op : d.regs.X9.toBitVec = Opcode.skip.word) :
+    advance k (gas + 9) ⟨d, 0x46c⟩ = advance k gas ⟨testSkip d, 0x42c⟩ := by
+  simp (config := {decide := true}) [advance, op, testSkip, testCopy, testAssign,
+    testOp, Opcode.word]
+
+theorem invalid_statement (op : d.regs.X9.toBitVec = Opcode.invalid.word) (err : StatementError)
+    (code : StatementError.ofCode? d.regs.X0.toNat = some err) :
+    advance k (gas + 11) ⟨d, 0x46c⟩ = pure (.ok (.statementError err d.regs.X12.toNat)) := by
+  simp (config := {decide := true}) [advance, op, Opcode.word, cpu_cmp_invalid,
+    cpu_bad_opcode, statementError, mask, code]
 
 end GWBasic.AArch64

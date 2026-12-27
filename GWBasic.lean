@@ -5,6 +5,7 @@ import GWBasic.AArch64.Invariant
 import GWBasic.AArch64.Runner
 import GWBasic.AArch64.Correctness
 import GWBasic.Language.Syntax
+import GWBasic.Language.Tokenizer
 import GWBasic.Language.Parser
 import GWBasic.Language.State
 import GWBasic.Language.Effects

@@ -2,7 +2,9 @@ import GWBasic
 import Tests.Interpreter
 import Tests.Kraken
 import Tests.Parser
+import Tests.PCBasic
 import Tests.Representation
+import Tests.Tokenizer
 
 open GWBasic
 

@@ -1,6 +1,6 @@
 import Std.Data.TreeMap
 
-/-! The first GW-BASIC subset has one statement per numbered line. -/
+/-! Numbered BASIC lines in statement order. -/
 
 namespace GWBasic
 
@@ -17,92 +17,96 @@ inductive Expr where
   | variable (name : Variable)
   deriving Repr, DecidableEq
 
+/-- Errors that can be detected while reading a statement but are raised
+only if control reaches it. The numbers are GW-BASIC's ERR codes. -/
+inductive StatementError where
+  | syntaxError
+  | missingOperand
+  deriving Repr, DecidableEq
+
+def StatementError.code : StatementError → Nat
+  | .syntaxError => 2
+  | .missingOperand => 22
+
+def StatementError.ofCode? : Nat → Option StatementError
+  | 2 => some .syntaxError
+  | 22 => some .missingOperand
+  | _ => none
+
+instance : ToString StatementError where
+  toString
+    | .syntaxError => "Syntax error"
+    | .missingOperand => "Missing operand"
+
 inductive Statement where
   | assign (name : Variable) (expr : Expr)
   | print (expr : Expr)
   | goto (target : LineNumber)
   | endProgram
+  | skip
+  | invalid (error : StatementError)
   deriving Repr, DecidableEq
 
-/-- Strict line order also rules out duplicate line numbers. -/
+/-- Equal line numbers are consecutive statements of one compound line.
+The index distinguishes positions within the line, including after a jump. -/
 structure Listing where
-  lines : List (LineNumber × Statement)
-  ordered : lines.Pairwise (fun a b => a.1 < b.1)
+  statements : List (LineNumber × Statement)
+  ordered : statements.Pairwise (fun a b => a.1 ≤ b.1)
   deriving Repr, DecidableEq
 
 namespace Listing
 
-/-- Accept lines in any order. Reentering a line replaces its previous statement. -/
-def ofList (lines : List (LineNumber × Statement)) : Listing :=
+/-- Replace a whole line on each edit, then preserve its statement order. -/
+def ofLines (lines : List (LineNumber × List Statement)) : Listing :=
   let table := Std.TreeMap.ofList lines
-  ⟨table.toList, (Std.TreeMap.ordered_keys_toList (t := table)).imp fun h =>
-    Nat.compare_eq_lt.mp h⟩
+  ⟨table.toList.flatMap (fun (n, body) => body.map (n, ·)), by
+    apply List.pairwise_flatMap.mpr
+    constructor
+    · intro a _
+      exact List.pairwise_map.mpr (List.pairwise_of_forall (fun _ _ => Nat.le_refl _))
+    · apply (Std.TreeMap.ordered_keys_toList (t := table)).imp
+      intro a b h x hx y hy
+      obtain ⟨_, _, rfl⟩ := List.mem_map.mp hx
+      obtain ⟨_, _, rfl⟩ := List.mem_map.mp hy
+      exact Nat.le_of_lt (Nat.compare_eq_lt.mp h)⟩
 
-/-- The entry point is the lowest numbered line, if any. -/
+/-- Convenient constructor for programs with a single statement per line. -/
+def ofList (lines : List (LineNumber × Statement)) : Listing :=
+  ofLines (lines.map fun (n, stmt) => (n, [stmt]))
+
 def first? (p : Listing) : Option LineNumber :=
-  p.lines.head?.map Prod.fst
+  p.statements.head?.map Prod.fst
 
-/-- A jump requires an exact target. A missing line remains observable as `none`. -/
+/-- A GOTO enters the first statement of the target line. -/
+def findLine? (p : Listing) (target : LineNumber) : Option Nat :=
+  p.statements.findIdx? (fun entry => target == entry.1)
+
+theorem findLine?_eq_some_iff {p : Listing} {target : LineNumber} {i : Nat} :
+    p.findLine? target = some i ↔
+      ∃ h : i < p.statements.length, target = p.statements[i].1 ∧
+        ∀ j, (_ : j < i) → target ≠ p.statements[j].1 := by
+  simp only [findLine?, List.findIdx?_eq_some_iff_getElem, beq_iff_eq, ne_eq]
+
+/-- Inspect the first statement on a numbered line. -/
 def lookup? (p : Listing) (line : LineNumber) : Option Statement :=
-  p.lines.lookup line
+  p.statements.lookup line
 
-/-- Fall through to the next higher line number, skipping gaps. -/
+/-- Next distinct line for listing navigation. Execution advances one statement. -/
 def next? (p : Listing) (line : LineNumber) : Option LineNumber :=
-  (p.lines.find? fun entry => line < entry.1).map Prod.fst
-
-theorem lookup?_eq_some_iff {p : Listing} {line : LineNumber} {stmt : Statement} :
-    p.lookup? line = some stmt ↔ (line, stmt) ∈ p.lines := by
-  rw [lookup?, List.lookup_eq_some_iff, List.mem_iff_append]
-  constructor
-  · rintro ⟨before, after, split, _⟩
-    exact ⟨before, after, split⟩
-  · rintro ⟨before, after, split⟩
-    refine ⟨before, after, split, ?_⟩
-    intro entry h
-    have order := p.ordered
-    rw [split, List.pairwise_append] at order
-    have lt : entry.1 < line := order.2.2 entry h (line, stmt) (by simp)
-    exact bne_iff_ne.mpr (Nat.ne_of_gt lt)
+  (p.statements.find? fun entry => line < entry.1).map Prod.fst
 
 private theorem ordered_numbers (p : Listing) :
-    (p.lines.map Prod.fst).Pairwise (fun a b => min a b = a) :=
-  List.pairwise_map.mpr (p.ordered.imp fun h => Nat.min_eq_left (Nat.le_of_lt h))
+    (p.statements.map Prod.fst).Pairwise (fun a b => min a b = a) :=
+  List.pairwise_map.mpr (p.ordered.imp fun h => Nat.min_eq_left h)
 
 theorem first?_eq_min? (p : Listing) :
-    p.first? = (p.lines.map Prod.fst).min? := by
+    p.first? = (p.statements.map Prod.fst).min? := by
   rw [first?, ← List.head?_map, List.min?_eq_head? p.ordered_numbers]
 
-/-- Fall-through always selects the least line number strictly above the current one. -/
 theorem next?_eq_min? (p : Listing) (line : LineNumber) :
-    p.next? line = ((p.lines.map Prod.fst).filter fun n => line < n).min? := by
+    p.next? line = ((p.statements.map Prod.fst).filter fun n => line < n).min? := by
   rw [List.min?_eq_head? (p.ordered_numbers.filter _), List.head?_filter, List.find?_map]
   rfl
-
-/-- The successor in storage order is exactly the BASIC fall-through line. -/
-theorem next?_getElem? {p : Listing} {i : Nat} {pc : LineNumber} {stmt : Statement}
-    (line : p.lines[i]? = some (pc, stmt)) :
-    p.next? pc = p.lines[i + 1]?.map Prod.fst := by
-  have order := p.ordered
-  unfold next?
-  generalize p.lines = xs at *
-  induction xs generalizing i with
-  | nil => simp at line
-  | cons x xs ih =>
-    obtain ⟨lt, rest⟩ := List.pairwise_cons.mp order
-    cases i with
-    | zero =>
-      simp only [List.getElem?_cons_zero, Option.some.injEq] at line
-      subst x
-      cases xs with
-      | nil => simp
-      | cons y ys =>
-        have hy : pc < y.1 := lt y (by simp)
-        simp [hy]
-    | succ i =>
-      rw [List.getElem?_cons_succ] at line
-      have hx : x.1 < pc := lt _ (List.mem_of_getElem? line)
-      rw [List.getElem?_cons_succ, ← ih line rest]
-      simp [Nat.not_lt_of_ge (Nat.le_of_lt hx)]
 
 end Listing
 

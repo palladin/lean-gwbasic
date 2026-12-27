@@ -28,6 +28,18 @@ def variableCopy : Listing :=
 
 def selfJump : Listing := .ofList [(10, .goto 10)]
 
+def compound : Listing := .ofLines [
+  (10, [.assign 0 (.literal 42), .print (.variable 0), .goto 30]),
+  (20, [.invalid .missingOperand]),
+  (30, [.assign 1 (.literal (-7)), .print (.variable 1), .skip]),
+  (40, [.endProgram])]
+
+example : compound.findLine? 10 = some 0 := rfl
+example : compound.findLine? 30 = some 4 := rfl
+example : compound.findLine? 35 = none := rfl
+example : compound.next? 10 = some 20 := rfl
+example : compound.lookup? 10 = some (.assign 0 (.literal 42)) := rfl
+
 example : selfJump.lookup? 10 = some (.goto 10) := rfl
 example : selfJump.next? 10 = none := rfl
 
@@ -35,7 +47,7 @@ example : selfJump.next? 10 = none := rfl
 private def edited : Listing :=
   .ofList [(30, .endProgram), (10, .print (.literal 1)), (10, .print (.literal (-7)))]
 
-example : edited.lines = [(10, .print (.literal (-7))), (30, .endProgram)] := rfl
+example : edited.statements = [(10, .print (.literal (-7))), (30, .endProgram)] := rfl
 example : edited.next? 10 = some 30 := rfl
 example : edited.lookup? 20 = none := rfl
 

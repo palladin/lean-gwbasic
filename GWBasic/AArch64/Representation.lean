@@ -36,6 +36,8 @@ def ofLine (entry : Line) : Except EncodingError Record :=
         .ok ⟨line, gotoCode, BitVec.ofNatLT _ ht⟩
       else .error (.targetOutOfRange entry.1 target)
     | .endProgram => .ok ⟨line, endCode, 0⟩
+    | .skip => .ok ⟨line, Opcode.skip.word, 0⟩
+    | .invalid err => .ok ⟨line, Opcode.invalid.word, BitVec.ofNat 64 err.code⟩
   else .error (.lineOutOfRange entry.1)
 
 def toLine? (r : Record) : Option Line := do
@@ -48,6 +50,10 @@ def toLine? (r : Record) : Option Line := do
   | .endProgram =>
     if r.operand = 0 then return (r.line.toNat, .endProgram)
     else none
+  | .skip =>
+    if r.operand = 0 then return (r.line.toNat, .skip)
+    else none
+  | .invalid => return (r.line.toNat, .invalid (← StatementError.ofCode? r.operand.toNat))
 
 /-- How a statement is represented in the two words fetched at dispatch. -/
 def Fields (op arg : Word) (stmt : Statement) : Prop :=
@@ -58,6 +64,8 @@ def Fields (op arg : Word) (stmt : Statement) : Prop :=
   | .assign dest (.variable v) => op = (Opcode.copy dest).word ∧ arg = slot v
   | .goto target => op = gotoCode ∧ arg.toNat = target
   | .endProgram => op = endCode ∧ arg = 0
+  | .skip => op = Opcode.skip.word ∧ arg = 0
+  | .invalid err => op = Opcode.invalid.word ∧ StatementError.ofCode? arg.toNat = some err
 
 /-- Recover the tag and operand facts used by the dispatch proof. -/
 theorem toLine?_spec {r : Record} {pc : LineNumber} {stmt : Statement}
@@ -70,7 +78,7 @@ theorem toLine?_spec {r : Record} {pc : LineNumber} {stmt : Statement}
   | some op =>
     have word := Opcode.decode?_eq_some_iff.mp tag
     cases op <;> simp only [toLine?, tag, pure] at h
-    case endProgram =>
+    case endProgram | skip =>
       split at h
       · rename_i zero
         cases h
@@ -83,6 +91,10 @@ theorem toLine?_spec {r : Record} {pc : LineNumber} {stmt : Statement}
         rw [src] at h
         cases h
         exact ⟨rfl, word, variableAt?_eq_some src⟩
+    case invalid =>
+      cases error : StatementError.ofCode? r.operand.toNat <;> rw [error] at h
+      · contradiction
+      · cases h; exact ⟨rfl, word, rfl⟩
     all_goals cases h; exact ⟨rfl, word, rfl⟩
 
 theorem toLine?_ofLine {entry : Line} {r : Record} (h : ofLine entry = .ok r) :
@@ -109,19 +121,23 @@ theorem toLine?_ofLine {entry : Line} {r : Record} (h : ofLine entry = .ok r) :
       · cases h; simp [toLine?, gotoCode]
       · contradiction
     | endProgram => cases h; simp [toLine?, endCode]
+    | skip => cases h; simp [toLine?]
+    | invalid err =>
+      cases h
+      cases err <;> simp [toLine?, StatementError.code, StatementError.ofCode?]
   · contradiction
 
 end Record
 
 def encode (program : Listing) : Except EncodingError ByteArray := do
-  let records ← program.lines.mapM Record.ofLine
+  let records ← program.statements.mapM Record.ofLine
   return pack records
 
-/-- Preserve the exact order of the stored lines. Reject duplicates and descending keys. -/
+/-- Repeated line numbers denote consecutive statements. Reject descending keys. -/
 def decode? (image : ByteArray) : Option Listing := do
   let records ← unpack? image
   let lines ← records.mapM Record.toLine?
-  if ordered : lines.Pairwise (fun a b => a.1 < b.1) then
+  if ordered : lines.Pairwise (fun a b => a.1 ≤ b.1) then
     return ⟨lines, ordered⟩
   else none
 
@@ -132,7 +148,7 @@ def Fits (entry : Line) : Prop :=
   | .print (.literal value) | .assign _ (.literal value) => -2^63 ≤ value ∧ value < 2^63
   | .print (.variable _) | .assign _ (.variable _) => True
   | .goto target => target < 2^64
-  | .endProgram => True
+  | .endProgram | .skip | .invalid _ => True
 
 private theorem ofLine_ok_iff (entry : Line) : (∃ r, Record.ofLine entry = .ok r) ↔ Fits entry := by
   rcases entry with ⟨n, stmt⟩
@@ -153,9 +169,9 @@ private theorem lines_ok_iff (lines : List Line) :
       simp [Bind.bind, Except.bind, Pure.pure, Except.pure]
 
 theorem encode_ok_iff (program : Listing) :
-    (∃ image, encode program = .ok image) ↔ ∀ line ∈ program.lines, Fits line := by
+    (∃ image, encode program = .ok image) ↔ ∀ line ∈ program.statements, Fits line := by
   rw [← lines_ok_iff, encode]
-  cases program.lines.mapM Record.ofLine <;> simp [Bind.bind, Except.bind, Pure.pure, Except.pure]
+  cases program.statements.mapM Record.ofLine <;> simp [Bind.bind, Except.bind, Pure.pure, Except.pure]
 
 private theorem encoded_lines {lines : List Line} {rs : List Record}
     (h : lines.mapM Record.ofLine = .ok rs) :
@@ -187,14 +203,14 @@ private theorem encoded_lines {lines : List Line} {rs : List Record}
 
 /-- The properties of a listing image needed to relate a machine fetch to BASIC. -/
 structure IsEncoding (program : Listing) (image : ByteArray) : Prop where
-  size : image.size = program.lines.length * Record.byteSize
+  size : image.size = program.statements.length * Record.byteSize
   decode : decode? image = some program
-  fetch (i : Nat) : (readAt? image (i * Record.byteSize)).bind Record.toLine? = program.lines[i]?
+  fetch (i : Nat) : (readAt? image (i * Record.byteSize)).bind Record.toLine? = program.statements[i]?
 
 theorem encode_spec {program : Listing} {image : ByteArray} (h : encode program = .ok image) :
     IsEncoding program image := by
   unfold encode at h
-  cases hr : program.lines.mapM Record.ofLine with
+  cases hr : program.statements.mapM Record.ofLine with
   | error err => rw [hr] at h; contradiction
   | ok rs =>
     rw [hr] at h

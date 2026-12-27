@@ -19,9 +19,9 @@ theorem loadBytes_slice (bs : List UInt8) (base : Word) (off len : Nat)
 /-- The immutable part of the BASIC state visible at every dispatch. -/
 structure Stores (program : Listing) (s : MachineState) : Prop where
   base : s.data.regs.X20 = listingBase
-  count : s.data.regs.X21.toNat = program.lines.length
-  fits : listingBase.toNat + program.lines.length * Record.byteSize < 2^64
-  fetch (i : Nat) : readLine? s i = program.lines[i]?
+  count : s.data.regs.X21.toNat = program.statements.length
+  fits : listingBase.toNat + program.statements.length * Record.byteSize < 2^64
+  fetch (i : Nat) : readLine? s i = program.statements[i]?
 
 structure IsLoaded (program : Listing) (s : MachineState) : Prop extends Stores program s where
   pc : s.pc = executable.startAddr
@@ -39,9 +39,9 @@ theorem load_spec {program : Listing} {s : MachineState} (h : load program = .ok
     · rename_i bound
       cases h
       have spec := encode_spec encoded
-      have fits : listingBase.toNat + program.lines.length * Record.byteSize < 2^64 := by
+      have fits : listingBase.toNat + program.statements.length * Record.byteSize < 2^64 := by
         rwa [← spec.size]
-      have count : (UInt64.ofNat program.lines.length).toNat = program.lines.length := by
+      have count : (UInt64.ofNat program.statements.length).toNat = program.statements.length := by
         rw [UInt64.toNat_ofNat', Nat.mod_eq_of_lt]
         unfold Record.byteSize at fits
         omega
@@ -50,7 +50,7 @@ theorem load_spec {program : Listing} {s : MachineState} (h : load program = .ok
       simp only [readLine?, count]
       split
       · rename_i hi
-        have len : image.data.toList.length = program.lines.length * Record.byteSize := by
+        have len : image.data.toList.length = program.statements.length * Record.byteSize := by
           rw [Array.length_toList, ByteArray.size_data, spec.size]
         have inside : i * Record.byteSize + Record.byteSize ≤ image.data.toList.length := by
           rw [len, ← Nat.succ_mul]
@@ -65,14 +65,14 @@ theorem load_spec {program : Listing} {s : MachineState} (h : load program = .ok
         exact (List.getElem?_eq_none (Nat.le_of_not_gt hi)).symm
     · contradiction
 
-/-- At the dispatch label, X19 points to the BASIC line named by the source PC. -/
+/-- At dispatch, X19 points to the current statement, even inside a line. -/
 structure Represents (state : BasicState) (s : MachineState) : Prop extends Stores state.program s where
   pc : s.pc = dispatchPC
   environment : RepresentsEnv state.env s.data.dmem
-  cursor : ∃ (i : Nat) (stmt : Statement),
-    state.program.lines[i]? = some (state.pc, stmt) ∧
-    s.data.regs.X19.toNat = listingBase.toNat + i * Record.byteSize ∧
-    s.data.regs.X22.toNat = state.program.lines.length - i
+  cursor : ∃ (line : LineNumber) (stmt : Statement),
+    state.program.statements[state.index]? = some (line, stmt) ∧
+    s.data.regs.X19.toNat = listingBase.toNat + state.index * Record.byteSize ∧
+    s.data.regs.X22.toNat = state.program.statements.length - state.index
 
 /-- The entry instruction is the actual CBZ from the Kraken executable. -/
 theorem cpu_entry (d : MachineData) :
@@ -97,18 +97,18 @@ theorem enter_spec {program : Listing} {s : MachineState} (h : load program = .o
   have loaded := load_spec h
   have entry : pc = executable.startAddr := loaded.pc
   subst pc
-  have count : d.regs.X22.toNat = program.lines.length :=
+  have count : d.regs.X22.toNat = program.statements.length :=
     (congrArg UInt64.toNat loaded.remaining).trans loaded.count
-  have empty : d.regs.X22 = 0 ↔ program.lines = [] := by
+  have empty : d.regs.X22 = 0 ↔ program.statements = [] := by
     rw [← UInt64.toNat_inj, count]
     simp
   refine ⟨_, cpu_entry d, ?_⟩
-  cases lines : program.lines with
+  cases lines : program.statements with
   | nil => simp [BasicState.initial?, Listing.first?, lines, empty]
   | cons line rest =>
     simp [BasicState.initial?, Listing.first?, lines, empty]
     refine ⟨⟨loaded.base, loaded.count, loaded.fits, loaded.fetch⟩, rfl, loaded.environment,
-      0, line.2, ?_, ?_, ?_⟩
+      line.1, line.2, ?_, ?_, ?_⟩
     · simp [lines]
     · simp [show d.regs.X19 = listingBase from loaded.cursor]
     · simpa using count

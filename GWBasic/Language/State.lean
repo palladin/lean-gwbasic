@@ -20,20 +20,21 @@ def Expr.eval (env : Environment) : Expr → Int
   | .literal value => value
   | .variable name => env name
 
-/-- The program counter names the BASIC line about to execute. -/
+/-- The program counter is a zero-based statement index in the listing. -/
 structure BasicState where
   program : Listing
-  pc : LineNumber
+  index : Nat
   env : Environment := Environment.empty
   deriving Repr, DecidableEq
 
 def BasicState.initial? (program : Listing) : Option BasicState :=
-  program.first?.map fun pc => { program, pc }
+  program.first?.map fun _ => { program, index := 0 }
 
 /-- A BASIC outcome is independent of the fuel supplied by the observer. -/
 inductive Outcome where
   | halted
-  | undefinedLine (target : LineNumber)
+  | undefinedLine (target source : LineNumber)
+  | statementError (error : StatementError) (line : LineNumber)
   deriving Repr, DecidableEq
 
 end GWBasic

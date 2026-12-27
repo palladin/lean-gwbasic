@@ -53,6 +53,8 @@ inductive Opcode where
   | printVar
   | assign (dest : Variable)
   | copy (dest : Variable)
+  | skip
+  | invalid
   deriving Repr, DecidableEq
 
 namespace Opcode
@@ -64,6 +66,8 @@ def word : Opcode → Word
   | .printVar => 4
   | .assign dest => slot dest ||| 5
   | .copy dest => slot dest ||| 6
+  | .skip => 7
+  | .invalid => 8
 
 theorem assign_tag (v : Variable) : (assign v).word &&& 7 = 5 := by
   rw [word, BitVec.and_or_distrib_right, slot_aligned]
@@ -88,7 +92,7 @@ theorem copy_dest (v : Variable) : (copy v).word &&& ~~~7 = slot v := by
 
 def decode? (w : Word) : Option Opcode :=
   let candidates := match variableAt? (w &&& ~~~7) with
-    | none => [print, goto, endProgram, printVar]
+    | none => [print, goto, endProgram, printVar, skip, invalid]
     | some dest => [assign dest, copy dest]
   candidates.find? (fun op => w == op.word)
 
@@ -103,7 +107,7 @@ def decode? (w : Word) : Option Opcode :=
       contradiction
     rw [decode?, copy_dest, variableAt?_slot]
     simp [ne]
-  | print | goto | endProgram | printVar => rfl
+  | print | goto | endProgram | printVar | skip | invalid => rfl
 
 theorem decode?_eq_some_iff {w : Word} {op : Opcode} :
     decode? w = some op ↔ w = op.word := by

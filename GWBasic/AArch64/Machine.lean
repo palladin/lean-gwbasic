@@ -22,7 +22,7 @@ def load (program : Listing) : Except LoadError MachineState :=
   | .error e => .error (.encoding e)
   | .ok image =>
     if listingBase.toNat + image.size < 2^64 then
-      let count := UInt64.ofNat program.lines.length
+      let count := UInt64.ofNat program.statements.length
       .ok {
         pc := executable.startAddr
         data := {

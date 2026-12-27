@@ -18,30 +18,35 @@ theorem interpret_complete (state : BasicState) (fuel : Nat) :
     | succ n =>
       have hn := Nat.le_of_succ_le_succ h
       unfold interpret.body execute fallThrough
-      cases s.program.lookup? s.pc with
+      cases s.program.statements[s.index]? with
       | none => exact True.intro
-      | some stmt =>
+      | some pair =>
+        obtain ⟨_, stmt⟩ := pair
         intro _
         cases stmt with
-        | endProgram => cases n <;> exact True.intro
+        | endProgram | invalid _ => cases n <;> exact True.intro
+        | skip =>
+          cases s.program.statements[s.index + 1]? with
+          | none => cases n <;> exact True.intro
+          | some _ => exact ih { s with index := s.index + 1 } n hn
         | goto target =>
           dsimp only
-          cases s.program.lookup? target with
+          cases s.program.findLine? target with
           | none => cases n <;> exact True.intro
-          | some _ => exact ih { s with pc := target } n hn
+          | some index => exact ih { s with index } n hn
         | assign dest expr =>
-          cases s.program.next? s.pc with
+          cases s.program.statements[s.index + 1]? with
           | none => cases n <;> exact True.intro
-          | some pc =>
-            exact ih { s with pc, env := s.env.set dest (expr.eval s.env) } n hn
+          | some _ =>
+            exact ih { s with index := s.index + 1, env := s.env.set dest (expr.eval s.env) } n hn
         | print expr =>
           cases n with
           | zero => exact True.intro
           | succ n =>
             intro _
-            cases s.program.next? s.pc with
+            cases s.program.statements[s.index + 1]? with
             | none => cases n <;> exact True.intro
-            | some pc => exact ih { s with pc } n (Nat.le_of_succ_le hn)
+            | some _ => exact ih { s with index := s.index + 1 } n (Nat.le_of_succ_le hn)
 
 theorem interpret_productive (state : BasicState) : Productive (interpret state).run :=
   fun n => ⟨n, fun fuel h => interpret_complete state fuel n h⟩

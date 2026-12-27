@@ -1,0 +1,492 @@
+# GW-BASIC compatibility notes
+
+The proposed target is **Microsoft GW-BASIC 3.23 for DOS** with the usual
+single-precision defaults. This study covers numbered text programs, scalar
+assignment, expressions, console output and the control flow needed to test them.
+
+The first mismatch already occurs in a program accepted by both backends.
+
+```basic
+10 LET A=16777217
+20 PRINT A
+```
+
+| Interpreter | Stored value of A | Output bytes |
+|---|---|---|
+| Lean and Kraken at `ff31c5a` | 16777217 | `"16777217\n"` |
+| PC-BASIC 2.0.8 in GW-BASIC mode | 16777216 | `" 1.677722E+07 \r\n"` |
+
+The literal has enough digits to select double precision. Storing it in
+the default single-precision variable rounds it. Printing the rounded value
+is a separate operation. Widening A back to double reveals the stored value.
+
+```basic
+10 LET A=16777217
+20 PRINT CDBL(A)
+```
+
+PC-BASIC output `" 16777216 \r\n"`
+
+## Evidence and how to repeat the checks
+
+- [Microsoft's 1983 source](https://github.com/microsoft/GW-BASIC/tree/edf82c2ebf6bfe099c2054e0ae125c3efe5769c4)
+  explains the implementation. It predates 3.23.
+- [Microsoft's 1989 User's Guide and Reference](https://bitsavers.trailing-edge.com/pdf/microsoft/gw-basic/Microsoft_GW-BASIC_Users_Guide_and_Reference_1989.pdf)
+  documents the language. The page links below use PDF page numbers.
+- [PC-BASIC 2.0.8](https://github.com/robhagemans/pcbasic/tree/v2.0.8)
+  provides the executable reference. Its [GW-BASIC profile](https://robhagemans.github.io/pcbasic/doc/2.0/#presets)
+  targets 3.23. The examples below record the port's behavior. Where sources
+  disagree, check the program on the DOS 3.23 executable before deciding compatibility.
+
+Run both checks from the repository root with Lean and Lake.
+
+```sh
+lake test
+lake exe compare_pcbasic
+```
+
+`lake test` checks that the tokenizer reads the 42 BASIC listings in this
+document. Some use features beyond our current interpreter. Their output
+is recorded here for future implementation work.
+
+The [Lean comparison script](../ComparePCBasic.lean) runs both project
+backends on 108 programs and checks them against [recorded PC-BASIC
+results](../Tests/PCBasic.lean). It checks integer output, diagnostic text,
+line numbers and exit status. The fixtures omit numeric padding and the
+diagnostic marker. The runner normalises line endings. Both commands work
+offline once Lake has fetched the project dependencies.
+
+The reference captures used fresh PC-BASIC 2.0.8 sessions with GW-BASIC
+syntax, double-precision math mode disabled and an 80-column display.
+The quoted output here preserves spaces, CRLF (`\r\n`) and the `\xff`
+marker PC-BASIC emits after a line number in a diagnostic.
+
+## Reading and executing lines
+
+Microsoft's [line format](https://bitsavers.trailing-edge.com/pdf/microsoft/gw-basic/Microsoft_GW-BASIC_Users_Guide_and_Reference_1989.pdf#page=25)
+allows numbers 0 through 65529 in text and up to 255 characters per line.
+Lines are ordered numerically. Entering a line again replaces it, and a bare
+number deletes an existing line. The [tokenised file format](https://robhagemans.github.io/pcbasic/doc/2.0/#tokenised-file-format)
+has a 16-bit line field, a link to the next line and variable-length contents.
+Our 24-byte Kraken record is a private representation.
+
+Microsoft's [CRUNCH](https://github.com/microsoft/GW-BASIC/blob/edf82c2ebf6bfe099c2054e0ae125c3efe5769c4/GWMAIN.ASM#L930-L1017)
+tokenises keywords, constants and jump targets. Strings, comments and `DATA`
+need distinct scanning rules. The port's [tokeniser](https://github.com/robhagemans/pcbasic/blob/v2.0.8/pcbasic/basic/converter/tokeniser.py#L71-L156)
+also handles `?`, apostrophe comments and unary signs. Whitespace can occur
+inside a decimal number. A keyword prefix can be part of a name.
+
+```basic
+30 PRINT 3
+10 PRINT 1
+10 PRINT 4
+20 PRINT 2
+20
+```
+
+PC-BASIC output `" 4 \r\n 3 \r\n"`
+
+```basic
+0 PRINT 0
+65529 PRINT 1
+```
+
+PC-BASIC output `" 0 \r\n 1 \r\n"`
+
+```basic
+10PRINT 5:? 6
+```
+
+PC-BASIC output `" 5 \r\n 6 \r\n"`
+
+```basic
+10 PRINT 42 17
+```
+
+PC-BASIC output `" 4217 \r\n"`
+
+```basic
+10 PRINT42=7:PRINT PRINT42
+```
+
+PC-BASIC output `" 7 \r\n"`
+
+```basic
+10 ?"a:b" ' comment:PRINT 2
+```
+
+PC-BASIC output `"a:b\r\n"`
+
+Tokenisation happens on input. Many syntax checks happen only when execution
+reaches a statement. Compare [NEWSTT](https://github.com/microsoft/GW-BASIC/blob/edf82c2ebf6bfe099c2054e0ae125c3efe5769c4/GWMAIN.ASM#L1627-L1717)
+with the [port's dispatch loop](https://github.com/robhagemans/pcbasic/blob/v2.0.8/pcbasic/basic/interpreter.py#L90-L125).
+An early pass that rejects every malformed statement changes observable output.
+
+```basic
+10 GOTO 30
+20 LET A =
+30 PRINT 42
+```
+
+PC-BASIC output `" 42 \r\n"`
+
+```basic
+10 PRINT 1
+20 LET A =
+30 PRINT 42
+```
+
+PC-BASIC output `" 1 \r\nMissing operand in 20\xff\r\n"`
+
+## Names, types and assignment
+
+The [variable lookup routine](https://github.com/microsoft/GW-BASIC/blob/edf82c2ebf6bfe099c2054e0ae125c3efe5769c4/BIPTRG.ASM#L85-L167)
+reads the suffix or consults a table indexed by the initial letter.
+[RUN starts with 26 single-precision defaults](https://github.com/microsoft/GW-BASIC/blob/edf82c2ebf6bfe099c2054e0ae125c3efe5769c4/BIMISC.ASM#L221-L229).
+`DEFINT`, `DEFSNG`, `DEFDBL` and `DEFSTR` change the table as they execute.
+
+[Names](https://robhagemans.github.io/pcbasic/doc/2.0/#variables) start with a
+letter, can contain letters, digits and periods, and are case-insensitive.
+The first 40 characters are significant. Reserved words and the prefixes
+`FN` and `USR` require special handling. A scalar and an array can share a name.
+
+| Example | Type | Initial value |
+|---|---|---|
+| `A%` | Signed 16-bit integer, −32768 through 32767 | 0 |
+| `A!` | 4-byte Microsoft Binary Format (MBF) single | 0 |
+| `A#` | 8-byte MBF double | 0 |
+| `A$` | String of up to 255 bytes | Empty string |
+
+Each row denotes a distinct variable. Initially `A` selects `A!`. The
+[LET keyword is optional](https://bitsavers.trailing-edge.com/pdf/microsoft/gw-basic/Microsoft_GW-BASIC_Users_Guide_and_Reference_1989.pdf#page=182).
+[LET](https://github.com/microsoft/GW-BASIC/blob/edf82c2ebf6bfe099c2054e0ae125c3efe5769c4/GWMAIN.ASM#L2275-L2308)
+resolves the destination, evaluates the expression, converts the result to
+the destination type and then writes it. [Integer conversion](https://github.com/microsoft/GW-BASIC/blob/edf82c2ebf6bfe099c2054e0ae125c3efe5769c4/MATH2.ASM#L230-L285)
+rounds to nearest with halves away from zero and checks the resulting range.
+
+```basic
+10 a=42:PRINT A!;A%;A#;LEN(A$)
+```
+
+PC-BASIC output `" 42  0  0  0 \r\n"`
+
+```basic
+10 A=9:DEFINT A:A=5:PRINT A;A!;A%
+```
+
+PC-BASIC output `" 5  9  5 \r\n"`
+
+```basic
+10 Defint A-Z:LET AB.2=2.5:? ab.2%;AB.2!
+```
+
+PC-BASIC output `" 3  0 \r\n"`
+
+```basic
+10 A=1:A(1)=2:PRINT A;A(1)
+```
+
+PC-BASIC output `" 1  2 \r\n"`
+
+```basic
+10 A%=2.5:B%=-2.5:PRINT A%;B%
+```
+
+PC-BASIC output `" 3 -3 \r\n"`
+
+## Expressions and arithmetic
+
+[Microsoft's literal reader](https://github.com/microsoft/GW-BASIC/blob/edf82c2ebf6bfe099c2054e0ae125c3efe5769c4/MATH1.ASM#L2044-L2159)
+and [PC-BASIC's number conversion](https://github.com/robhagemans/pcbasic/blob/v2.0.8/pcbasic/basic/values/values.py#L280-L309)
+start with integer candidates. In stored expressions a leading sign is an
+operator. Decimal syntax, precision, exponent and suffix affect the chosen
+representation. `!` forces single and `#` forces double. `E` and `D` introduce
+decimal exponents, with `D` selecting double precision. A trailing `%` on
+a literal is consumed without forcing conversion to integer. Hexadecimal
+and octal literals can express a signed 16-bit pattern.
+
+I inspected the following bytes in PC-BASIC's tokenised `SAVE` output for
+`10 PRINT` followed by each expression. Only the expression bytes are shown.
+
+| Expression | Hex bytes | Interpretation |
+|---|---|---|
+| `32767` | `1c ff 7f` | Integer |
+| `32768` | `1d 00 00 00 90` | MBF single |
+| `-32768` | `ea 1d 00 00 00 90` | Negate the single literal |
+| `&H8000` | `0c 00 80` | Hex integer with the sign bit set |
+| `16777217` | `1f 00 00 00 80 00 00 00 99` | MBF double |
+
+[MBF](https://robhagemans.github.io/pcbasic/doc/2.0/#mbf) stores an 8-bit
+exponent in both formats. The significand has 24 or 56 bits including its
+implicit leading bit. Exponent zero represents zero. A Lean specification
+can express this exactly with integers and powers of two. Host IEEE floating
+point has different encodings, ranges and rounding behavior.
+
+[APPLOP](https://github.com/microsoft/GW-BASIC/blob/edf82c2ebf6bfe099c2054e0ae125c3efe5769c4/GWEVAL.ASM#L473-L580)
+selects the operation using both operand types. In the 1983 source,
+[IADD](https://github.com/microsoft/GW-BASIC/blob/edf82c2ebf6bfe099c2054e0ae125c3efe5769c4/MATH1.ASM#L2440-L2467)
+keeps a fitting integer sum and retries an overflowing sum in single precision.
+[PC-BASIC's add and sub](https://github.com/robhagemans/pcbasic/blob/v2.0.8/pcbasic/basic/values/values.py#L747-L767)
+promote integer arithmetic earlier. The same printed result can arise from
+different intermediate types. The original `ISUB` also has a special path
+for an integer right operand of −32768. Keep that case separate for a DOS check.
+
+```basic
+10 PRINT 32768%;1.5%;&HFFFF;&O177777;&H8000
+```
+
+PC-BASIC output `" 32768  1.5 -1 -1 -32768 \r\n"`
+
+```basic
+10 PRINT 32767+1;-32767-2
+```
+
+PC-BASIC output `" 32768 -32769 \r\n"`
+
+```basic
+10 A%=32767+1
+```
+
+PC-BASIC output `"Overflow in 10\xff\r\n"`
+
+```basic
+10 A%=32767+1-1:PRINT A%
+```
+
+PC-BASIC output `" 32767 \r\n"`
+
+```basic
+10 A=16777216:PRINT A+1-A
+20 A#=16777216:PRINT A#+1-A#
+```
+
+PC-BASIC output `" 0 \r\n 1 \r\n"`
+
+```basic
+10 PRINT 12345678-12345677;1D8+1-1D8;1E8+1-1E8
+```
+
+PC-BASIC output `" 1  1  0 \r\n"`
+
+```basic
+10 PRINT -&H8000; 0-&H8000
+```
+
+PC-BASIC output `" 32768  32768 \r\n"`
+
+```basic
+10 A$="A":PRINT A$+"B"
+```
+
+PC-BASIC output `"AB\r\n"`
+
+```basic
+10 PRINT "A"+1
+```
+
+PC-BASIC output `"Type mismatch in 10\xff\r\n"`
+
+The [operator table](https://github.com/microsoft/GW-BASIC/blob/edf82c2ebf6bfe099c2054e0ae125c3efe5769c4/GWDATA.ASM#L265-L324)
+and the [port's precedence table](https://github.com/robhagemans/pcbasic/blob/v2.0.8/pcbasic/basic/parser/operators.py#L15-L41)
+give this order, tightest first. Binary operators at equal precedence
+associate left, including exponentiation.
+
+```text
+^
+unary + and -
+*  /
+\
+MOD
+binary + and -
+=  <>  ><  <  >  <=  =<  >=  =>
+NOT
+AND
+OR
+XOR
+EQV
+IMP
+```
+
+`/` does floating-point division. `\` rounds the operands to integers
+and truncates the quotient toward zero. `MOD` gives the corresponding
+remainder. Comparisons produce −1 or 0. Logical operators act on integer bits.
+
+```basic
+10 PRINT -2^2;(-2)^2;2^3^2;10-3-2
+```
+
+PC-BASIC output `"-4  4  64  5 \r\n"`
+
+```basic
+10 ? 5/2;5\2;-5\2;-5 MOD 2;5.5\2
+```
+
+PC-BASIC output `" 2.5  2 -2 -1  3 \r\n"`
+
+```basic
+10 ? (1<2);(1<>1); NOT 1; (6 AND 3)
+```
+
+PC-BASIC output `"-1  0 -2  2 \r\n"`
+
+## Output, control flow and errors
+
+[PRINT](https://bitsavers.trailing-edge.com/pdf/microsoft/gw-basic/Microsoft_GW-BASIC_Users_Guide_and_Reference_1989.pdf#page=256)
+can be empty or take a list. Numeric output normally reserves a sign position
+and adds a trailing space. Semicolons place items next to each other. Commas
+advance to a 14-column zone. A final separator suppresses the usual newline.
+Column and width matter across statements. Compare [Microsoft's implementation](https://github.com/microsoft/GW-BASIC/blob/edf82c2ebf6bfe099c2054e0ae125c3efe5769c4/GIO86.ASM#L427-L533)
+and [the port's formatter](https://github.com/robhagemans/pcbasic/blob/v2.0.8/pcbasic/basic/devices/formatter.py#L22-L65).
+
+```basic
+10 PRINT
+```
+
+PC-BASIC output `"\r\n"`
+
+```basic
+10 PRINT 42;-7;0
+```
+
+PC-BASIC output `" 42 -7  0 \r\n"`
+
+```basic
+10 PRINT "A","B";:PRINT "C"
+```
+
+PC-BASIC output `"A             BC\r\n"`
+
+```basic
+10 PRINT "abc";:PRINT "def";
+```
+
+PC-BASIC output `"abcdef"`
+
+[IF](https://github.com/microsoft/GW-BASIC/blob/edf82c2ebf6bfe099c2054e0ae125c3efe5769c4/GWMAIN.ASM#L2578-L2628)
+tests numeric zero versus nonzero. Its selected arm can jump to a line or
+execute a sequence of statements on the current line. `ELSE` binds to the
+nearest unmatched `IF`. A missing target matters when the jump executes.
+[GOSUB and RETURN](https://github.com/robhagemans/pcbasic/blob/v2.0.8/pcbasic/basic/interpreter.py#L309-L345)
+can resume within the caller's line.
+
+```basic
+10 IF 0 THEN PRINT 1:PRINT 2 ELSE PRINT 3:PRINT 4
+```
+
+PC-BASIC output `" 3 \r\n 4 \r\n"`
+
+```basic
+10 IF 1 THEN IF 0 THEN ? "A" ELSE ? "B" ELSE ? "C"
+```
+
+PC-BASIC output `"B\r\n"`
+
+```basic
+10 IF 0 THEN 500 ELSE PRINT 1
+```
+
+PC-BASIC output `" 1 \r\n"`
+
+```basic
+10 GOTO 98
+```
+
+PC-BASIC output `"Undefined line number in 10\xff\r\n"`
+
+```basic
+10 A=5:GOSUB 100:PRINT A:END
+100 A=A+1:RETURN
+```
+
+PC-BASIC output `" 6 \r\n"`
+
+The [manual's overflow discussion](https://bitsavers.trailing-edge.com/pdf/microsoft/gw-basic/Microsoft_GW-BASIC_Users_Guide_and_Reference_1989.pdf#page=66)
+claims that floating overflow and division by zero bypass trapping.
+The [1983 TRAPER routine](https://github.com/microsoft/GW-BASIC/blob/edf82c2ebf6bfe099c2054e0ae125c3efe5769c4/MATH1.ASM#L1251-L1320)
+checks for an active handler. [PC-BASIC](https://github.com/robhagemans/pcbasic/blob/v2.0.8/pcbasic/basic/interpreter.py#L685-L719)
+also distinguishes the two cases. Without a handler, the floating addition
+below emits a warning, supplies the largest positive single and continues.
+With a handler, control transfers to line 100. Integer assignment overflow
+can also be trapped. `ERR` gives the error number and `ERL` the source line.
+
+```basic
+10 PRINT 1E38+1E38:PRINT 7
+```
+
+PC-BASIC output `"Overflow\r\n 1.701412E+38 \r\n 7 \r\n"`
+
+```basic
+10 ON ERROR GOTO 100
+20 PRINT 1E38+1E38
+30 PRINT 7:END
+100 PRINT ERR;ERL:RESUME NEXT
+```
+
+PC-BASIC output `" 6  20 \r\n 7 \r\n"`
+
+```basic
+10 ON ERROR GOTO 100
+20 A%=7:A%=32767+1:PRINT A%:END
+100 PRINT ERR;ERL:RESUME NEXT
+```
+
+PC-BASIC output `" 6  20 \r\n 7 \r\n"`
+
+The last check is particularly useful. The failed assignment preserves 7.
+[RESUME NEXT](https://github.com/microsoft/GW-BASIC/blob/edf82c2ebf6bfe099c2054e0ae125c3efe5769c4/GWMAIN.ASM#L2471-L2523)
+continues at `PRINT A%` **on line 20**. A line number alone cannot describe
+that continuation.
+
+## Two constraints on future statements
+
+[FOR](https://github.com/robhagemans/pcbasic/blob/v2.0.8/pcbasic/basic/interpreter.py#L389-L417)
+captures the bound and step at entry. Changing N below leaves the bound
+unchanged. [NEXT](https://github.com/microsoft/GW-BASIC/blob/edf82c2ebf6bfe099c2054e0ae125c3efe5769c4/NEXT86.ASM#L112-L156)
+increments an integer counter in its own type before testing the limit.
+This can raise overflow even when the last loop body ran successfully.
+
+```basic
+10 N=2:FOR I=1 TO N:N=0:PRINT I;:NEXT:PRINT I
+```
+
+PC-BASIC output `" 1  2  3 \r\n"`
+
+```basic
+10 FOR I%=32767 TO 32767:PRINT I%:NEXT
+```
+
+PC-BASIC output `" 32767 \r\nOverflow in 10\xff\r\n"`
+
+[Console INPUT](https://github.com/robhagemans/pcbasic/blob/v2.0.8/pcbasic/basic/implementation.py#L746-L789)
+can prompt repeatedly. A future input effect should supply raw input so
+the interpreter can validate it and decide whether to retry. The captured
+stream includes the echo of the injected keys.
+
+```basic
+10 INPUT "N";A%:PRINT A%
+```
+
+Keys `"x\r2.5\r"`
+
+PC-BASIC output `"N? x\r\n?Redo from start\r\nN? 2.5\r\n 3 \r\n"`
+
+## Implications for this Lean project
+
+1. Keep the existing [agreement proof](../GWBasic/AArch64/Correctness.lean)
+   as a baseline. It compares our two interpreters after a successful load.
+   The examples here independently test what the specification should mean.
+2. Start the next milestone with typed literals, default type resolution,
+   MBF conversion and assignment. Test both the stored value and formatted
+   output of the first program. Then add arithmetic with per-operation
+   promotion and separate assignment conversion.
+3. The [tokenizer](../GWBasic/Language/Tokenizer.lean) now applies line edits
+   and records source columns. The [parser](../GWBasic/Language/Parser.lean)
+   keeps one entry per statement. A jump targets the first entry on a line,
+   while fall-through advances one entry. Errors 2 and 22 can be stored in
+   the listing until reached. Unimplemented language features still result
+   in a reader diagnostic. See the [executable subset](../README.md#supported-source).
+4. Keep `step` for our statement-level proofs. Compare the projected console
+   byte stream and BASIC errors with the reference. The current
+   [`printInt` effect](../GWBasic/Language/Effects.lean) loses spacing,
+   strings and cursor state. Keep BASIC errors distinct from Kraken faults
+   and fuel exhaustion.

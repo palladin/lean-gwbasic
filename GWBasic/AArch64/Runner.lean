@@ -11,6 +11,7 @@ open Kraken.AArch64 (MachineState)
 inductive MachineFault where
   | cpu (message : String)
   | invalidOpcode (opcode : UInt64)
+  | invalidErrorCode (code : UInt64)
   | instructionLimit
   deriving Repr, DecidableEq
 
@@ -18,6 +19,7 @@ instance : ToString MachineFault where
   toString
     | .cpu message => message
     | .invalidOpcode opcode => s!"Invalid BASIC opcode {opcode}"
+    | .invalidErrorCode code => s!"Invalid BASIC error code {code}"
     | .instructionLimit => "Kraken exceeded the instruction bound between statements"
 
 abbrev Execution := Program BasicEffect (Except MachineFault Outcome)
@@ -28,7 +30,12 @@ holds the signed print argument and Kraken will execute RET through X30. -/
 def beforeInstruction (s : MachineState) : Program BasicEffect Unit :=
   match PC.decode s.pc with
   | .emit => Program.send (.printInt s.data.regs.X0.toInt64.toInt)
-  | .dispatch | .halt | .missing | .badOpcode | .internal => pure ()
+  | .dispatch | .halt | .missing | .badOpcode | .statementError | .internal => pure ()
+
+def statementError (s : MachineState) : Execution :=
+  match StatementError.ofCode? s.data.regs.X0.toNat with
+  | some err => pure (.ok (.statementError err s.data.regs.X12.toNat))
+  | none => pure (.error (.invalidErrorCode s.data.regs.X0))
 
 /-- Execute Kraken instructions up to the next dispatch or exit. -/
 def advance (resume : MachineState → Execution) : Nat → MachineState → Execution
@@ -41,8 +48,9 @@ def advance (resume : MachineState → Execution) : Nat → MachineState → Exe
       match PC.decode t.pc with
       | .dispatch => resume t
       | .halt => return .ok .halted
-      | .missing => return .ok (.undefinedLine t.data.regs.X0.toNat)
+      | .missing => return .ok (.undefinedLine t.data.regs.X0.toNat t.data.regs.X12.toNat)
       | .badOpcode => return .error (.invalidOpcode t.data.regs.X9)
+      | .statementError => statementError t
       | .emit | .internal => advance resume remaining t
 
 /-- Copying a variable takes 24 instructions. GOTO takes at most nine plus

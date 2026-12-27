@@ -1,8 +1,12 @@
 # GW-BASIC in Lean
 
-Run numbered BASIC programs with `LET`, `PRINT`, `GOTO`, and `END` through either the
+Run numbered GW-BASIC programs with `LET`, `PRINT`, `GOTO`, and `END` through either the
 Lean interpreter or an AArch64 interpreter evaluated by Kraken. Both read
 the BASIC listing at runtime.
+
+The proof covers the subset defined here. The [GW-BASIC compatibility notes](docs/GW-BASIC.md)
+compare it with Microsoft GW-BASIC and include BASIC listings with recorded
+PC-BASIC output for syntax, numeric precision and error handling.
 
 ## Try it
 
@@ -23,6 +27,40 @@ printf '10 PRINT -7\n20 GOTO 40\n30 PRINT 99\n40 END\n' | lake exe gwbasic -
 ```
 
 The jump skips line 30, so the only output is `-7`.
+
+### Try several statements on a line
+
+[examples/compound.bas](examples/compound.bas) uses an implicit assignment,
+hexadecimal notation, the `?` shorthand for `PRINT` and a jump over a broken line.
+
+```basic
+10 a=&H2a:?a:GO TO 30
+20 LET A=
+30 B=-7:PRINT B ' A colon in a comment stays here: PRINT 99
+40 END
+```
+
+```sh
+lake exe gwbasic --tokens examples/compound.bas
+lake exe gwbasic --dump examples/compound.bas
+lake exe gwbasic --trace examples/compound.bas
+lake exe gwbasic --kraken --trace examples/compound.bas
+```
+
+`--tokens` shows symbolic tokens with their original one-based columns.
+`--dump` shows eight statement records, including the error on line 20.
+Both traces contain seven steps and print `42` and `-7`. The jump enters
+the first statement on line 30. The apostrophe starts a comment, so the
+last `PRINT 99` is part of the comment.
+
+Try reaching the same error after a successful print.
+
+```sh
+printf '10 ?1:LET A=\n' | lake exe gwbasic --kraken -
+```
+
+This prints `1` and then reports `Missing operand in 10`. With `--steps 1`
+the run ends before reaching the error.
 
 ### Try a variable copy
 
@@ -83,25 +121,48 @@ arguments exit with status 2.
 
 ## Supported source
 
-The [reader](GWBasic/Language/Parser.lean) accepts one statement per numbered
-line. Separate tokens with spaces or tabs. Spaces around `=` are optional.
-Keywords and variable names are case-insensitive. Blank lines are ignored,
-and the last occurrence of a line number wins.
+The [tokenizer](GWBasic/Language/Tokenizer.lean) reads numbered text lines
+of up to 255 bytes. It accepts CRLF, LF and CR, ignores blank lines and
+treats Ctrl-Z as end of file. Use line numbers 0 through 65529. Repeating
+a number replaces the entire previous line. A bare number deletes an
+existing line. Execution starts at the lowest remaining number.
+
+Keywords and names are case-insensitive. A colon separates statements
+outside strings and comments, including after a quoted `DATA` field.
+GW-BASIC reads `10PRINT 5` as a print statement and `PRINT42` as a name.
+Spaces can occur inside numbers, so `PRINT 42 17` prints `4217`.
+
+The [parser](GWBasic/Language/Parser.lean) translates the following subset
+into executable statements.
 
 | Statement | Behavior |
 |---|---|
-| `LET A = -42` | Store a signed decimal integer in A. |
+| `LET A = -42` or `A=-42` | Store a signed integer in A. |
 | `LET B = A` | Copy the current value of A into B. |
-| `PRINT -42` or `PRINT B` | Print one integer on its own line. |
-| `GOTO 30` | Jump to line 30. A missing target is an error when the jump executes. |
+| `PRINT -42` or `?B` | Print one integer on its own line. |
+| `GOTO 30` or `GO TO 30` | Enter the first statement of line 30. A missing target reports the line containing the jump. |
+| `REM text` or `' text` | Ignore the rest of the line, including colons. |
+| `DATA 1,"x:y"` | Skip the fields during execution. `READ` is still unsupported. |
 | `END` | Halt immediately. |
 
-Execution starts at the lowest line number. An empty listing or falling off
-the end halts normally. Line numbers use Lean's `Nat` and literals use `Int`.
-Each run starts with A through Z set to zero. `LET` and `PRINT` fall through
-to the next higher line. `GOTO` preserves the current variables. Expressions
-are limited to integer literals and single-letter variable reads. Arithmetic,
-strings, and historical numeric formatting are outside this subset.
+Each run starts with A through Z set to zero. An assignment, print, comment
+or `DATA` advances one statement. A line containing only separators remains
+a valid jump target and counts as one skip. Empty parts of other lines cost
+no fuel. An empty listing or falling off the end halts normally.
+
+Expressions support one literal or variable, parentheses and signs on
+literals. Hexadecimal (`&HFFFF`) and octal (`&O177777` or `&177777`) use
+signed 16-bit interpretation. All three examples give `-1`. The current
+decimal and variable model still uses Lean `Int` with a signed 64-bit
+limit for Kraken. GW-BASIC's default single precision, rounding and
+console padding are pending.
+
+The reader stores recognised syntax errors (2) and missing operands (22)
+until execution reaches them. Unsupported features such as arithmetic,
+typed or multi-character variables, strings and output lists produce a
+reader diagnostic even on unreachable lines. Use `--tokens` to inspect
+their spelling. The token display represents source syntax and does not
+implement the DOS binary `SAVE` format.
 
 ## Representing a BASIC program
 
@@ -124,8 +185,12 @@ example : listing.lookup? 20 = none := rfl
 example : listing.lookup? 30 = some (.goto 10) := rfl
 ```
 
-Each listing carries a proof that its stored line numbers are strictly increasing.
-`Listing.next?` skips gaps and `Listing.lookup?` requires an exact match.
+Each listing carries a proof that its statement line numbers are
+nondecreasing. `Listing.ofLines` takes one list of statements per line.
+`BasicState.index` is the zero-based position in the flattened sequence.
+`Listing.findLine?` returns the first matching index for a jump.
+`Listing.lookup?` returns the first statement on that line, and
+`Listing.next?` returns the next distinct line number.
 
 [State.lean](GWBasic/Language/State.lean) defines `Environment` as a function
 from `Variable` (`Fin 26`) to `Int`. A is index 0 and Z is index 25. For example,
@@ -160,13 +225,14 @@ bytes without executing the program. It uses the same base address of
 `0x1000` as the Kraken loader. The image contains only the records, so an
 empty program occupies zero bytes.
 
-Each record has three little-endian 64-bit words.
+Each statement has one record of three little-endian 64-bit words.
+Statements on the same line repeat the line number.
 
 | Byte offset | Field | Interpretation |
 |---|---|---|
 | 0 | Line | Unsigned BASIC line number |
-| 8 | Opcode | The low three bits give the operation. For `LET`, the remaining bits give the aligned destination address. |
-| 16 | Operand | Signed literal, source variable address, unsigned jump target, or zero for `END` |
+| 8 | Opcode | For `LET`, the low three bits give the operation and the rest give the aligned destination address. Other opcodes use the whole word. |
+| 16 | Operand | Signed literal, source variable address, unsigned jump target, error code or zero |
 
 The [opcode encoding](GWBasic/AArch64/Opcode.lean) preserves the original
 records for `PRINT` literals, `GOTO`, and `END`. Variables occupy 26 aligned
@@ -181,6 +247,8 @@ The listing starts at `0x1000`.
 | `PRINT A` | 4 | `0x800` |
 | `LET A = 42` | `0x805` | 42 |
 | `LET B = A` | `0x80e` | `0x800` |
+| Comment, `DATA` or separator-only line | 7 | 0 |
+| Deferred statement error | 8 | 2 or 22 |
 
 Run `lake exe gwbasic --dump examples/let.bas` to inspect these fields.
 For `LET B = A`, the machine extracts tag 6 and destination `0x808`
@@ -194,14 +262,14 @@ the interpreter can report it if the jump executes.
 operations for both encoding and decoding.
 [Representation.lean](GWBasic/AArch64/Representation.lean) keeps the raw
 opcode word in the image. The decoder rejects unknown tags, invalid variable
-addresses and nonzero operands for `END`. Lean checks the correspondence
-in both directions.
+addresses, unknown error codes and nonzero operands for `END` or a skip.
+Lean checks the correspondence in both directions.
 
 - `Opcode.decode?_eq_some_iff` says a word decodes to a given opcode exactly
   when it equals that opcode's full 64-bit encoding.
 - `encode_ok_iff` says encoding succeeds exactly when every field fits.
-- `encode_spec` proves that a successful image uses 24 bytes per line,
-  decodes to the original listing, and returns the original line at each
+- `encode_spec` proves that a successful image uses 24 bytes per statement,
+  decodes to the original listing, and returns the line and statement at each
   zero-based record index `i` when read at byte offset `24 * i`.
 
 [Representation tests](Tests/Representation.lean) check the raw bytes,
@@ -222,19 +290,20 @@ Kraken's Lean instruction semantics. It does not execute native machine code.
 | X22 | Records remaining, including the current record |
 | X9, X10 | Opcode and candidate line number during a jump search |
 | X11 | Assignment tag, then the aligned destination address |
-| X0 | Literal, source variable address, loaded value, or jump target |
+| X12 | Line containing the current statement, preserved during jump searches |
+| X0 | Literal, source variable address, loaded value, jump target or error code |
 | X30 | Return address saved by `bl emit` |
 
 [`PC.decode`](GWBasic/AArch64/Code.lean) classifies Kraken's numeric PC as
-`.dispatch`, `.emit`, `.halt`, `.missing`, `.badOpcode`, or `.internal`.
+`.dispatch`, `.emit`, `.halt`, `.missing`, `.statementError`, `.badOpcode`, or `.internal`.
 The [runner](GWBasic/AArch64/Runner.lean) handles these cases in two exhaustive
 matches. Adding a constructor requires handling it in both places.
 
 - Before an instruction, `.emit` requests `printInt` with the signed value
   in X0. Kraken then executes `ret` through X30.
 - After an instruction, `.dispatch` resumes the interpreter, which consumes
-  statement fuel and emits `step`. The three exit labels halt, report a
-  missing line, or signal an invalid opcode. At `.emit` and `.internal`,
+  statement fuel and emits `step`. The four exit labels halt, report a
+  missing line or statement error, or signal an invalid opcode. At `.emit` and `.internal`,
   the runner continues to the next instruction.
 
 `--steps` counts BASIC statements in both backends. A separate guard allows
@@ -248,10 +317,11 @@ type `RunResult (Except MachineFault Outcome)`.
 | Leaf | Meaning |
 |---|---|
 | `.outOfFuel` | The requested BASIC statement budget ran out. |
-| `.done (.ok outcome)` | BASIC halted or jumped to an undefined line. |
+| `.done (.ok outcome)` | BASIC halted, jumped to an undefined line or reached a statement error. |
 | `.done (.error (.cpu message))` | Kraken reported an instruction error. |
 | `.done (.error (.invalidOpcode word))` | The interpreter reached the bad opcode label with this value in X9. |
 | `.done (.error .instructionLimit)` | The instruction guard ran out within a single statement. |
+| `.done (.error (.invalidErrorCode code))` | A corrupt record requested an unknown BASIC error code. |
 
 ### What Lean has checked
 
@@ -262,8 +332,9 @@ infinite loops and jumps to missing lines. The proof starts with a Lean
 writing to the terminal, and running native binaries are outside its scope.
 
 [Invariant.lean](GWBasic/AArch64/Invariant.lean) defines `Represents` at the
-dispatch label. It relates the BASIC line number to the address in X19, the
-remaining count in X22, and the listing stored in Kraken memory.
+dispatch label. At statement index `i`, X19 points to `0x1000 + 24 * i` and X22
+holds the statement count minus `i`. Each memory record corresponds to
+the line and statement at the same index in the Lean listing.
 Its `environment` field uses [`RepresentsEnv`](GWBasic/AArch64/Environment.lean)
 to relate each Lean integer to the signed value in its slot.
 
@@ -272,7 +343,7 @@ to relate each Lean integer to the signed value in its slot.
   variable. `Cursor.write` proves that every listing record stays intact.
 
 - `load_spec` proves that every successful load initializes the registers and
-  that reading any record index recovers the corresponding BASIC line.
+  that reading any record index recovers the corresponding line and statement.
 - `enter_spec` proves the effect of the first AArch64 instruction. An empty
   listing reaches the halt label. Otherwise the machine reaches dispatch
   in a state satisfying `Represents`.
@@ -313,7 +384,14 @@ applies to every listing, independently of how the text was parsed.
 ```sh
 lake build
 lake test
+lake exe compare_pcbasic
 ```
+
+The [Lean comparison script](ComparePCBasic.lean) checks both command-line
+backends against 108 [recorded PC-BASIC cases](Tests/PCBasic.lean). It
+compares integer output, diagnostics and exit status without requiring a
+local PC-BASIC installation. `lake test` also tokenizes the 42 BASIC programs
+in the [compatibility notes](docs/GW-BASIC.md).
 
 - [Program.lean](GWBasic/Semantics/Program.lean) defines typed effect trees,
   recursion with a shared fuel budget, and the monad laws.
@@ -321,7 +399,7 @@ lake test
   observations, completeness, and agreement under independent budgets.
 - [Tests.lean](Tests.lean) checks fuel sharing, reply-dependent behavior,
   agreement under different fuel budgets, and silent divergence. It also runs
-  the [listing](Tests/Syntax.lean), [parser](Tests/Parser.lean), and
+  the [listing](Tests/Syntax.lean), [tokenizer](Tests/Tokenizer.lean), [parser](Tests/Parser.lean), and
   [interpreter](Tests/Interpreter.lean) tests.
 
 ## Comparing two runs

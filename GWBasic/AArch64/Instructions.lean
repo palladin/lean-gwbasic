@@ -10,7 +10,8 @@ Kraken executable. The PCs below are checked against the assembled code. -/
 
 namespace Instr
 
-def opcode (d : MachineData) (w : Word) : MachineData := { d with regs.X9 := .ofBitVec w }
+def header (d : MachineData) (src op : Word) : MachineData :=
+  { d with regs.X12 := .ofBitVec src, regs.X9 := .ofBitVec op }
 def operand (d : MachineData) (w : Word) : MachineData := { d with regs.X0 := .ofBitVec w }
 def line (d : MachineData) (w : Word) : MachineData := { d with regs.X10 := .ofBitVec w }
 def cmp (d : MachineData) (x y : Word) : MachineData :=
@@ -51,10 +52,19 @@ private theorem run_ldr (d : MachineData) (p : Std.Rco Int64) (base : UInt64) (o
   rw [run_load h]
   rfl
 
-theorem cpu_opcode (d : MachineData) (w : Word) (h : Reads d (d.regs.X19.toBitVec + 8) w) :
-    cpu ⟨d, 0x404⟩ = .ok ⟨opcode d w, 0x408⟩ := by
+theorem cpu_header (d : MachineData) (src op : Word)
+    (hs : Reads d d.regs.X19.toBitVec src) (ho : Reads d (d.regs.X19.toBitVec + 8) op) :
+    cpu ⟨d, 0x404⟩ = .ok ⟨header d src op, 0x408⟩ := by
   fetch_cpu
-  exact run_ldr d _ d.regs.X19 8 _ opcode w h
+  let addr := BitVec.ofInt 64 ((d.regs.X19.toBitVec.take 64).signed + (0 : Int64).toInt)
+  change Kraken.Effects.run 0 (.require_exec_access _ (fun _ =>
+    d.load addr .W64
+      (fun a s => s.load (addr + 8) .W64 (fun b t => .done ⟨header t a b, 0x408⟩)))) = _
+  rw [Kraken.Effects.run]
+  simp only [addr, BitVec.signed, BitVec.take, BitVec.extractLsb'_eq_self,
+    show (0 : Int64).toInt = 0 from rfl, Int.add_zero, BitVec.ofInt_toInt]
+  rw [run_load hs, run_load ho]
+  rfl
 
 theorem cpu_operand (d : MachineData) (w : Word) (h : Reads d (d.regs.X19.toBitVec + 16) w) :
     cpu ⟨d, 0x408⟩ = .ok ⟨operand d w, 0x40c⟩ := by
@@ -253,8 +263,8 @@ theorem cpu_cmp_copy (d : MachineData) :
   rw [← take64 d.regs.X11]
   rfl
 
-theorem cpu_bad_opcode (d : MachineData) :
-    cpu ⟨d, 0x484⟩ = .ok ⟨d, if d.status.z then 0x488 else 0x468⟩ := by
+theorem cpu_other (d : MachineData) :
+    cpu ⟨d, 0x484⟩ = .ok ⟨d, if d.status.z then 0x488 else 0x4a0⟩ := by
   fetch_cpu
   change Kraken.Effects.run 0 (.require_exec_access _ (fun _ =>
     if !d.status.z then .done ⟨d, _⟩ else .done ⟨d, _⟩)) = _
@@ -309,11 +319,38 @@ theorem cpu_print_load (d : MachineData) (w : Word) (h : Reads d d.regs.X0.toBit
   refine run_ldr d _ d.regs.X0 0 _ operand w ?_
   simpa only [show BitVec.ofInt 64 (0 : Int64).toInt = 0#64 from rfl, BitVec.add_zero] using h
 
-set_option maxRecDepth 2048 in
+-- Reducing the later instruction addresses traverses the preceding code.
+set_option maxRecDepth 2048
 theorem cpu_print_var (d : MachineData) :
     cpu ⟨d, 0x49c⟩ = .ok ⟨d, 0x428⟩ := by
   fetch_cpu
   rfl
+
+/-! Skip a comment or report a deferred error with its BASIC line. -/
+
+theorem cpu_cmp_skip (d : MachineData) :
+    cpu ⟨d, 0x4a0⟩ = .ok ⟨cmp d d.regs.X9.toBitVec Opcode.skip.word, 0x4a4⟩ := by
+  fetch_cpu
+  rw [← take64 d.regs.X9]
+  rfl
+
+theorem cpu_beq_skip (d : MachineData) :
+    cpu ⟨d, 0x4a4⟩ = .ok ⟨d, if d.status.z then 0x42c else 0x4a8⟩ := by
+  fetch_cpu
+  exact run_beq d _ _ _
+
+theorem cpu_cmp_invalid (d : MachineData) :
+    cpu ⟨d, 0x4a8⟩ = .ok ⟨cmp d d.regs.X9.toBitVec Opcode.invalid.word, 0x4ac⟩ := by
+  fetch_cpu
+  rw [← take64 d.regs.X9]
+  rfl
+
+theorem cpu_bad_opcode (d : MachineData) :
+    cpu ⟨d, 0x4ac⟩ = .ok ⟨d, if d.status.z then 0x4b0 else 0x468⟩ := by
+  fetch_cpu
+  change Kraken.Effects.run 0 (.require_exec_access _ (fun _ =>
+    if !d.status.z then .done ⟨d, _⟩ else .done ⟨d, _⟩)) = _
+  cases d.status.z <;> rfl
 
 end Instr
 
