@@ -2,10 +2,29 @@ import GWBasic.Language.Syntax
 
 namespace GWBasic
 
+/-- A fresh RUN initializes every letter to zero. -/
+abbrev Environment := Variable → Int
+
+instance : Repr Environment where
+  reprPrec env := reprPrec (List.ofFn env)
+
+instance : DecidableEq Environment := fun a b =>
+  decidable_of_iff (∀ v, a v = b v) ⟨fun h => funext h, fun h v => congrFun h v⟩
+
+def Environment.empty : Environment := fun _ => 0
+
+def Environment.set (env : Environment) (dest : Variable) (value : Int) : Environment :=
+  fun name => if name = dest then value else env name
+
+def Expr.eval (env : Environment) : Expr → Int
+  | .literal value => value
+  | .variable name => env name
+
 /-- The program counter names the BASIC line about to execute. -/
 structure BasicState where
   program : Listing
   pc : LineNumber
+  env : Environment := Environment.empty
   deriving Repr, DecidableEq
 
 def BasicState.initial? (program : Listing) : Option BasicState :=

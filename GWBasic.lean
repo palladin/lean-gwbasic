@@ -1,4 +1,6 @@
+import GWBasic.AArch64.Opcode
 import GWBasic.AArch64.Representation
+import GWBasic.AArch64.Environment
 import GWBasic.AArch64.Invariant
 import GWBasic.AArch64.Runner
 import GWBasic.AArch64.Correctness

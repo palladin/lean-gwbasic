@@ -45,12 +45,13 @@ def advance (resume : MachineState → Execution) : Nat → MachineState → Exe
       | .badOpcode => return .error (.invalidOpcode t.data.regs.X9)
       | .emit | .internal => advance resume remaining t
 
-/-- PRINT uses ten instructions. GOTO uses at most nine plus seven per
-record in its search. Exceeding this bound is a machine fault. -/
-def instructionBound (s : MachineState) : Nat := 10 + 7 * s.data.regs.X21.toNat
+/-- Copying a variable takes 24 instructions. GOTO takes at most nine plus
+seven per record. The instruction guard is separate from BASIC statement fuel. -/
+def instructionBound (s : MachineState) : Nat := 24 + 7 * s.data.regs.X21.toNat
 
-/-- Start at a statement boundary. Each dispatch consumes one unit of program fuel. -/
-def fromDispatch : MachineState → Execution :=
+/-- Interpret BASIC with Kraken starting at `dispatchPC`.
+Each statement consumes one unit of program fuel. -/
+def interpretKraken : MachineState → Execution :=
   Program.fix body
 where
   body self s := do
@@ -59,12 +60,12 @@ where
 
 /-- The entry CBZ handles an empty listing before the first statement. -/
 def runKraken (initial : MachineState) : Nat → ExecutionTree :=
-  (advance fromDispatch 1 initial).run
+  (advance interpretKraken 1 initial).run
 
 theorem runKraken_entry {program : Listing} {s : MachineState} (h : load program = .ok s) :
     match BasicState.initial? program with
     | none => ∀ n, runKraken s n = .pure (.done (.ok .halted))
-    | some state => ∃ t, Represents state t ∧ runKraken s = (fromDispatch t).run := by
+    | some state => ∃ t, Represents state t ∧ runKraken s = (interpretKraken t).run := by
   obtain ⟨t, first, ht⟩ := enter_spec h
   cases initial : BasicState.initial? program with
   | none =>

@@ -1,6 +1,6 @@
 # GW-BASIC in Lean
 
-Run numbered BASIC programs with `PRINT`, `GOTO`, and `END` through either the
+Run numbered BASIC programs with `LET`, `PRINT`, `GOTO`, and `END` through either the
 Lean interpreter or an AArch64 interpreter evaluated by Kraken. Both read
 the BASIC listing at runtime.
 
@@ -23,6 +23,29 @@ printf '10 PRINT -7\n20 GOTO 40\n30 PRINT 99\n40 END\n' | lake exe gwbasic -
 ```
 
 The jump skips line 30, so the only output is `-7`.
+
+### Try a variable copy
+
+[examples/let.bas](examples/let.bas) saves the value of A in B and then changes A.
+
+```basic
+10 LET A = 42
+20 LET B = A
+30 LET A = -7
+40 PRINT B
+50 PRINT A
+60 END
+```
+
+```sh
+lake exe gwbasic examples/let.bas
+lake exe gwbasic --kraken examples/let.bas
+lake exe gwbasic --kraken --trace examples/let.bas
+```
+
+Both interpreters print `42` and then `-7`. In the trace each `LET` consumes
+one statement and produces a single `step`. Use `--steps 3` to stop just
+before the first `PRINT`.
 
 ### Compare the two interpreters
 
@@ -61,19 +84,24 @@ arguments exit with status 2.
 ## Supported source
 
 The [reader](GWBasic/Language/Parser.lean) accepts one statement per numbered
-line. Separate tokens with spaces or tabs. Keywords are case-insensitive,
-blank lines are ignored, and the last occurrence of a line number wins.
+line. Separate tokens with spaces or tabs. Spaces around `=` are optional.
+Keywords and variable names are case-insensitive. Blank lines are ignored,
+and the last occurrence of a line number wins.
 
 | Statement | Behavior |
 |---|---|
-| `PRINT -42` | Print one signed decimal integer on its own line, then advance to the next higher line number. |
+| `LET A = -42` | Store a signed decimal integer in A. |
+| `LET B = A` | Copy the current value of A into B. |
+| `PRINT -42` or `PRINT B` | Print one integer on its own line. |
 | `GOTO 30` | Jump to line 30. A missing target is an error when the jump executes. |
 | `END` | Halt immediately. |
 
 Execution starts at the lowest line number. An empty listing or falling off
 the end halts normally. Line numbers use Lean's `Nat` and literals use `Int`.
-Variables, expressions, strings, and historical numeric formatting are outside
-this first subset.
+Each run starts with A through Z set to zero. `LET` and `PRINT` fall through
+to the next higher line. `GOTO` preserves the current variables. Expressions
+are limited to integer literals and single-letter variable reads. Arithmetic,
+strings, and historical numeric formatting are outside this subset.
 
 ## Representing a BASIC program
 
@@ -88,7 +116,7 @@ this first subset.
 import GWBasic
 open GWBasic
 
-def listing : Listing := .ofList [(10, .print 42), (30, .goto 10)]
+def listing : Listing := .ofList [(10, .print (.literal 42)), (30, .goto 10)]
 
 example : listing.first? = some 10 := rfl
 example : listing.next? 10 = some 30 := rfl
@@ -98,6 +126,21 @@ example : listing.lookup? 30 = some (.goto 10) := rfl
 
 Each listing carries a proof that its stored line numbers are strictly increasing.
 `Listing.next?` skips gaps and `Listing.lookup?` requires an exact match.
+
+[State.lean](GWBasic/Language/State.lean) defines `Environment` as a function
+from `Variable` (`Fin 26`) to `Int`. A is index 0 and Z is index 25. For example,
+the right side of `LET B = A` is evaluated in the environment before the update.
+
+```lean
+import GWBasic
+open GWBasic
+
+def copy : Listing := .ofList [
+  (10, .assign 0 (.literal 42)),
+  (20, .assign 1 (.variable 0)),
+  (30, .print (.variable 1))
+]
+```
 
 ## Inspect the AArch64 data layout
 
@@ -122,8 +165,26 @@ Each record has three little-endian 64-bit words.
 | Byte offset | Field | Interpretation |
 |---|---|---|
 | 0 | Line | Unsigned BASIC line number |
-| 8 | Opcode | 1 for `PRINT`, 2 for `GOTO`, 3 for `END` |
-| 16 | Operand | Signed two's-complement integer for `PRINT`, unsigned target line for `GOTO`, zero for `END` |
+| 8 | Opcode | The low three bits give the operation. For `LET`, the remaining bits give the aligned destination address. |
+| 16 | Operand | Signed literal, source variable address, unsigned jump target, or zero for `END` |
+
+The [opcode encoding](GWBasic/AArch64/Opcode.lean) preserves the original
+records for `PRINT` literals, `GOTO`, and `END`. Variables occupy 26 aligned
+eight-byte slots in Kraken's data memory from `0x800` (A) to `0x8c8` (Z).
+The listing starts at `0x1000`.
+
+| Statement | Opcode word | Operand |
+|---|---|---|
+| `PRINT 42` | 1 | 42 |
+| `GOTO 20` | 2 | 20 |
+| `END` | 3 | 0 |
+| `PRINT A` | 4 | `0x800` |
+| `LET A = 42` | `0x805` | 42 |
+| `LET B = A` | `0x80e` | `0x800` |
+
+Run `lake exe gwbasic --dump examples/let.bas` to inspect these fields.
+For `LET B = A`, the machine extracts tag 6 and destination `0x808`
+from `0x80e`, loads A with `ldr`, and writes the value to B with `str`.
 
 Encoding rejects values outside those ranges. The ordinary Lean interpreter
 keeps its unbounded integers. A missing `GOTO` target remains in the image so
@@ -132,9 +193,9 @@ the interpreter can report it if the jump executes.
 [Layout.lean](GWBasic/AArch64/Layout.lean) uses Kraken's little-endian word
 operations for both encoding and decoding.
 [Representation.lean](GWBasic/AArch64/Representation.lean) keeps the raw
-opcode word in the image. `Opcode.decode?` recognizes `.print`, `.goto` and
-`.endProgram`. The decoder rejects unknown tags and nonzero operands for
-`END`. Lean checks the correspondence in both directions.
+opcode word in the image. The decoder rejects unknown tags, invalid variable
+addresses and nonzero operands for `END`. Lean checks the correspondence
+in both directions.
 
 - `Opcode.decode?_eq_some_iff` says a word decodes to a given opcode exactly
   when it equals that opcode's full 64-bit encoding.
@@ -160,7 +221,8 @@ Kraken's Lean instruction semantics. It does not execute native machine code.
 | X21 | Total number of records |
 | X22 | Records remaining, including the current record |
 | X9, X10 | Opcode and candidate line number during a jump search |
-| X0 | Signed print argument or unsigned jump target |
+| X11 | Assignment tag, then the aligned destination address |
+| X0 | Literal, source variable address, loaded value, or jump target |
 | X30 | Return address saved by `bl emit` |
 
 [`PC.decode`](GWBasic/AArch64/Code.lean) classifies Kraken's numeric PC as
@@ -176,8 +238,9 @@ matches. Adding a constructor requires handling it in both places.
   the runner continues to the next instruction.
 
 `--steps` counts BASIC statements in both backends. A separate guard allows
-up to `10 + 7 * recordCount` AArch64 instructions per statement, including
-a full scan for a missing jump target.
+up to `24 + 7 * recordCount` AArch64 instructions per statement. A variable
+copy takes 24 instructions. The guard also covers a full scan for a missing
+jump target.
 
 `runKraken` returns an `ExecutionTree` for each fuel budget. Its leaves have
 type `RunResult (Except MachineFault Outcome)`.
@@ -201,6 +264,12 @@ writing to the terminal, and running native binaries are outside its scope.
 [Invariant.lean](GWBasic/AArch64/Invariant.lean) defines `Represents` at the
 dispatch label. It relates the BASIC line number to the address in X19, the
 remaining count in X22, and the listing stored in Kraken memory.
+Its `environment` field uses [`RepresentsEnv`](GWBasic/AArch64/Environment.lean)
+to relate each Lean integer to the signed value in its slot.
+
+- `RepresentsEnv.initial` proves that every slot starts at zero.
+- `RepresentsEnv.write` proves that a store updates exactly the destination
+  variable. `Cursor.write` proves that every listing record stays intact.
 
 - `load_spec` proves that every successful load initializes the registers and
   that reading any record index recovers the corresponding BASIC line.
@@ -232,7 +301,7 @@ The proof then follows a single statement from one dispatch to the next.
 [Execute.lean](GWBasic/Interpreter/Execute.lean) executes one statement and
 returns the next state or a BASIC outcome. [Interpret.lean](GWBasic/Interpreter/Interpret.lean)
 uses `Control.resume` to continue or finish. The two interpreters use
-`Program.fix` with `interpret.body` and `fromDispatch.body` respectively.
+`Program.fix` with `interpret.body` and `interpretKraken.body` respectively.
 The agreement proof unfolds these same definitions. [Main.lean](Main.lean)
 handles the resulting effect tree for both normal output and tracing.
 

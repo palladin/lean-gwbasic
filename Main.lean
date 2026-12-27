@@ -57,10 +57,15 @@ private def parseArgs (args : List String) (file : Option String := none)
 private def encodingMessage : AArch64.EncodingError → String
   | .lineOutOfRange n => s!"Line number {n} exceeds the unsigned 64-bit range"
   | .targetOutOfRange n t => s!"Line {n}: GOTO target {t} exceeds the unsigned 64-bit range"
-  | .valueOutOfRange n v => s!"Line {n}: PRINT value {v} is outside the signed 64-bit range"
+  | .valueOutOfRange n v => s!"Line {n}: integer literal {v} is outside the signed 64-bit range"
+
+private def showExpr : Expr → String
+  | .literal value => toString value
+  | .variable v => v.name
 
 private def showStatement : Statement → String
-  | .print value => s!"PRINT {value}"
+  | .assign dest expr => s!"LET {dest.name} = {showExpr expr}"
+  | .print expr => s!"PRINT {showExpr expr}"
   | .goto target => s!"GOTO {target}"
   | .endProgram => "END"
 

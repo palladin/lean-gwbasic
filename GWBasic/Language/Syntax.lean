@@ -6,8 +6,20 @@ namespace GWBasic
 
 abbrev LineNumber := Nat
 
+/-- Variable indices 0 through 25 denote the ASCII letters A through Z. -/
+abbrev Variable := Fin 26
+
+def Variable.name (v : Variable) : String :=
+  String.singleton (Char.ofNat ('A'.toNat + v.val))
+
+inductive Expr where
+  | literal (value : Int)
+  | variable (name : Variable)
+  deriving Repr, DecidableEq
+
 inductive Statement where
-  | print (value : Int)
+  | assign (name : Variable) (expr : Expr)
+  | print (expr : Expr)
   | goto (target : LineNumber)
   | endProgram
   deriving Repr, DecidableEq

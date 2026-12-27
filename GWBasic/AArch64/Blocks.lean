@@ -42,14 +42,18 @@ theorem dispatch_end (op : d.regs.X9.toBitVec = Opcode.endProgram.word) :
   simp (config := {decide := true}) [advance, op, Opcode.word]
 
 theorem print_return :
-    advance k (gas + 5) ⟨d, 0x428⟩ = (do
+    advance k (gas + 2) ⟨d, 0x428⟩ = (do
       Program.send (.printInt d.regs.X0.toInt64.toInt)
-      advance k gas ⟨decr (incr (link d)), executable.startAddr⟩) := by
-  simp (config := {decide := true}) [advance, cpu_bl, cpu_ret, cpu_print_incr,
-    cpu_print_decr, cpu_back, entry_addr]
+      advance k gas ⟨link d, 0x42c⟩) := by
+  simp (config := {decide := true}) [advance, cpu_bl, cpu_ret]
   rfl
 
-theorem print_entry :
+theorem advance_next :
+    advance k (gas + 3) ⟨d, 0x42c⟩ =
+      advance k gas ⟨decr (incr d), executable.startAddr⟩ := by
+  simp (config := {decide := true}) [advance, cpu_print_incr, cpu_print_decr, cpu_back, entry_addr]
+
+theorem advance_entry :
     advance k (gas + 1) ⟨d, executable.startAddr⟩ =
       if d.regs.X22 = 0 then pure (.ok .halted) else k ⟨d, dispatchPC⟩ := by
   rw [advance, cpu_entry]
@@ -80,5 +84,59 @@ theorem search_retry :
     advance k (gas + 3) ⟨d, 0x450⟩ =
       advance k gas ⟨decr (incr d), 0x440⟩ := by
   simp (config := {decide := true}) [advance, cpu_search_incr, cpu_search_decr, cpu_retry]
+
+/-- The extra instructions are reached after the original three tests fail. -/
+def extended (d : MachineData) := testOp (testOp (testOp d .print) .goto) .endProgram
+
+theorem dispatch_extended
+    (n1 : d.regs.X9.toBitVec ≠ Opcode.print.word)
+    (n2 : d.regs.X9.toBitVec ≠ Opcode.goto.word)
+    (n3 : d.regs.X9.toBitVec ≠ Opcode.endProgram.word) :
+    advance k (gas + 7) ⟨d, 0x40c⟩ = advance k gas ⟨extended d, 0x46c⟩ := by
+  simp (config := {decide := true}) [advance, n1, n2, n3, cpu_extended, extended, testOp]
+
+theorem print_var (op : d.regs.X9.toBitVec = Opcode.printVar.word)
+    (w : Word) (read : Reads d d.regs.X0.toBitVec w) :
+    advance k (gas + 4) ⟨d, 0x46c⟩ =
+      advance k gas ⟨operand (testOp d .printVar) w, 0x428⟩ := by
+  have load := cpu_print_load (testOp d .printVar) w read
+  simp (config := {decide := true}) [advance, cpu_cmp_var, cpu_beq_var, op, testOp] at load ⊢
+  simp (config := {decide := true}) [load, cpu_print_var]
+
+def testAssign (d : MachineData) : MachineData :=
+  let t := mask (testOp d .printVar) 7
+  cmp t t.regs.X11.toBitVec 5
+
+def testCopy (d : MachineData) : MachineData :=
+  let t := testAssign d
+  cmp t t.regs.X11.toBitVec 6
+
+@[local simp] private theorem mask_X11 (d : MachineData) (bits : Word) :
+    (mask d bits).regs.X11.toBitVec = d.regs.X9.toBitVec &&& bits := rfl
+
+theorem assign_literal (op : d.regs.X9.toBitVec ≠ Opcode.printVar.word)
+    (tag : d.regs.X9.toBitVec &&& 7#64 = 5) :
+    advance k (gas + 5) ⟨d, 0x46c⟩ = advance k gas ⟨testAssign d, 0x48c⟩ := by
+  simp (config := {decide := true}) [advance, cpu_cmp_var, cpu_beq_var, op, cpu_tag,
+    cpu_cmp_assign, cpu_beq_assign, testAssign, testOp, tag]
+
+theorem assign_variable (op : d.regs.X9.toBitVec ≠ Opcode.printVar.word)
+    (tag : d.regs.X9.toBitVec &&& 7#64 = 6)
+    (w : Word) (read : Reads d d.regs.X0.toBitVec w) :
+    advance k (gas + 8) ⟨d, 0x46c⟩ = advance k gas ⟨operand (testCopy d) w, 0x48c⟩ := by
+  have load := cpu_copy_load (testCopy d) w read
+  simp (config := {decide := true}) [advance, cpu_cmp_var, cpu_beq_var, op, cpu_tag,
+    cpu_cmp_assign, cpu_beq_assign, cpu_cmp_copy, cpu_bad_opcode, testCopy, testAssign,
+    testOp, tag] at load ⊢
+  simp (config := {decide := true}) [load]
+
+theorem store_variable (dest : Variable) (old : Word)
+    (addr : d.regs.X9.toBitVec &&& ~~~7 = slot dest) (h : Reads d (slot dest) old) :
+    advance k (gas + 3) ⟨d, 0x48c⟩ =
+      advance k gas ⟨writeSlot (mask d (~~~7)) dest d.regs.X0.toBitVec, 0x42c⟩ := by
+  have store := cpu_store (mask d (~~~7)) dest old addr h
+  simp at store
+  simp (config := {decide := true}) [advance, cpu_dest, store, cpu_store_next]
+  rfl
 
 end GWBasic.AArch64

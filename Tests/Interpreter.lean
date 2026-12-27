@@ -29,7 +29,7 @@ example : ¬ Complete (takeEvents 4 ((interpretListing selfJump).run 3)) :=
 
 -- A forward jump skips line 20 and END prevents line 50 from executing.
 private def jump : Listing :=
-  .ofList [(10, .goto 30), (20, .print 99), (30, .print (-7)), (40, .endProgram), (50, .print 0)]
+  .ofList [(10, .goto 30), (20, .print (.literal 99)), (30, .print (.literal (-7))), (40, .endProgram), (50, .print (.literal 0))]
 
 example : (interpretListing jump).run 5 = step (step (output (-7) (step halted))) := rfl
 
@@ -38,6 +38,15 @@ example : (interpretListing (.ofList [(10, .goto 20), (30, .endProgram)])).run 1
     step (.pure (.done (.undefinedLine 20))) := rfl
 
 example : (interpretListing (.ofList [])).run 0 = halted := rfl
-example : (interpretListing (.ofList [(30, .print 5)])).run 1 = step (output 5 halted) := rfl
+example : (interpretListing (.ofList [(30, .print (.literal 5))])).run 1 = step (output 5 halted) := rfl
+
+-- Each assignment spends one step. The copy keeps the old value of A.
+example : (interpretListing variableCopy).run 6 =
+    step (step (step (step (output 42 (step (output (-7) (step halted))))))) := rfl
+example : (interpretListing variableCopy).run 3 = step (step (step exhausted)) := rfl
+example : (interpretListing (.ofList [(10, .print (.variable 25))])).run 1 =
+    step (output 0 halted) := rfl
+example : (interpretListing (.ofList [(10, .assign 0 (.literal 12))])).run 1 =
+    step halted := rfl
 
 end GWBasic.Tests

@@ -7,6 +7,9 @@ open Kraken.AArch64 (MachineState)
 
 def listingBase : UInt64 := 0x1000
 
+/-- The loader allocates exactly 26 words for BASIC's mutable variables. -/
+def zeroSlots : List UInt8 := List.replicate (26 * 8) 0
+
 inductive LoadError where
   | encoding (error : EncodingError)
   | addressOverflow
@@ -24,7 +27,7 @@ def load (program : Listing) : Except LoadError MachineState :=
         pc := executable.startAddr
         data := {
           regs := { X19 := listingBase, X20 := listingBase, X21 := count, X22 := count }
-          dmem := image.data.toList.At listingBase.toBitVec
+          dmem := Mem.storeBytes (image.data.toList.At listingBase.toBitVec) envBase zeroSlots
         }
       }
     else .error .addressOverflow

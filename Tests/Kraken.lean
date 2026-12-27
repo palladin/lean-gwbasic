@@ -25,24 +25,32 @@ private def compareRuns (p : Listing) : Bool :=
 #guard compareRuns printThenEnd
 #guard compareRuns printLoop
 #guard compareRuns selfJump
+#guard compareRuns variableCopy
+#guard compareRuns (.ofList [(10, .assign 25 (.literal (-2^63))), (20, .goto 40),
+  (30, .assign 25 (.literal 1)), (40, .assign 0 (.variable 25)), (50, .print (.variable 0)),
+  (60, .goto 40)])
+#guard compareRuns (.ofList [(1, .print (.variable 0)), (2, .assign 25 (.literal (2^63 - 1))),
+  (3, .assign 25 (.variable 25)), (4, .print (.variable 25)), (5, .print (.variable 0))])
+#guard compareRuns (.ofList [(10, .assign 0 (.variable 25))])
+#guard compareRuns (.ofList [(1, .assign 0 (.literal 42)), (2, .goto 99)])
 #guard compareRuns (.ofList [])
 #guard compareRuns (.ofList [(10, .goto 20), (30, .endProgram)])
-#guard compareRuns (.ofList [(0, .print (-7)), (31, .print 0)])
+#guard compareRuns (.ofList [(0, .print (.literal (-7))), (31, .print (.literal 0))])
 #guard compareRuns (.ofList [(10, .endProgram), (20, .goto 30)])
-#guard compareRuns (.ofList [(10, .goto 30), (20, .print 999), (30, .print 5), (40, .goto 10)])
-#guard compareRuns (.ofList [(0, .print (-2^63)), (1, .goto (2^64 - 1)),
-                             (2^64 - 1, .print (2^63 - 1))])
+#guard compareRuns (.ofList [(10, .goto 30), (20, .print (.literal 999)), (30, .print (.literal 5)), (40, .goto 10)])
+#guard compareRuns (.ofList [(0, .print (.literal (-2^63))), (1, .goto (2^64 - 1)),
+                             (2^64 - 1, .print (.literal (2^63 - 1)))])
 #guard compareRuns (.ofList [(0, .goto (2^64 - 1))])
 
 -- Exercise memory reads and the exact boundary of the loaded region.
 private def loadChecks : Bool := Id.run do
   let .ok s := load printLoop | return false
   return s.data.regs.X19 == listingBase && s.data.regs.X22 == 2 &&
-    readLine? s 0 == some (10, .print 42) && readLine? s 1 == some (20, .goto 10) &&
+    readLine? s 0 == some (10, .print (.literal 42)) && readLine? s 1 == some (20, .goto 10) &&
     (readLine? s 2).isNone && (Mem.loadBytes s.data.dmem (listingBase.toBitVec + 48) 1).isNone
 
 #guard loadChecks
-#guard !(load (.ofList [(10, .print (2^63))])).isOk
+#guard !(load (.ofList [(10, .print (.literal (2^63)))])).isOk
 #guard !(load (.ofList [(10, .goto (2^64))])).isOk
 #guard !(load (.ofList [(2^64, .endProgram)])).isOk
 
@@ -69,9 +77,14 @@ private def detectsBadOpcode : Bool := Id.run do
 
 -- Exhausting the machine guard is distinct from reaching the BASIC statement limit.
 example (s : Kraken.AArch64.MachineState) (fuel : Nat) :
-    (advance fromDispatch 0 s).run fuel = .pure (.done (.error .instructionLimit)) := rfl
+    (advance interpretKraken 0 s).run fuel = .pure (.done (.error .instructionLimit)) := rfl
 
 -- Apply the general proofs to concrete loads, without sampling fuel budgets.
+set_option maxRecDepth 2048 in
+example : ∃ s, load variableCopy = .ok s ∧
+    Agree (Except.ok <$> interpretListing variableCopy : Execution).run (runKraken s) :=
+  ⟨_, rfl, listing_correct rfl⟩
+
 example : ∃ s, load selfJump = .ok s ∧ Productive (runKraken s) := by
   refine ⟨_, rfl, ?_⟩
   have h := listing_correct (p := selfJump) rfl

@@ -44,7 +44,7 @@ private theorem Matches.run {f g : Nat} {self : BasicState → Program BasicEffe
 
 private theorem correspond {state : BasicState} {s : MachineState}
     (h : Represents state s) (f g : Nat) :
-    Correspond f g ((Except.ok <$> interpret state).run f) ((fromDispatch s).run g) := by
+    Correspond f g ((Except.ok <$> interpret state).run f) ((interpretKraken s).run g) := by
   induction f generalizing state s g with
   | zero =>
     constructor
@@ -62,9 +62,9 @@ private theorem correspond {state : BasicState} {s : MachineState}
         exact ⟨True.intro, rfl⟩
     | succ g =>
       obtain ⟨self, unroll, recur⟩ := Program.run_fix_succ interpret.body f
-      obtain ⟨k, machine, loop⟩ := Program.run_fix_succ fromDispatch.body g
+      obtain ⟨k, machine, loop⟩ := Program.run_fix_succ interpretKraken.body g
       obtain ⟨rest, step, matched⟩ := dispatch_spec k h
-      unfold interpret fromDispatch
+      unfold interpret interpretKraken
       rw [Program.run_map, unroll, ← Program.run_map, machine, interpret.body, step]
       refine (matched.run (self := self) (f := f) (g := g) ?_).send .step 1 (by decide)
       intro next t rep
@@ -74,7 +74,7 @@ private theorem correspond {state : BasicState} {s : MachineState}
 /-- The two interpreters agree from any represented dispatch state. -/
 theorem interpreter_correct {state : BasicState} {s : MachineState}
     (h : Represents state s) :
-    Agree (Except.ok <$> interpret state : Execution).run (fromDispatch s).run := by
+    Agree (Except.ok <$> interpret state : Execution).run (interpretKraken s).run := by
   apply agree_iff_prefixes.mpr
   intro n
   exact ⟨n, n, fun f g hfg => (correspond h f g).prefixes n hfg.1 hfg.2⟩

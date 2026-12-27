@@ -9,17 +9,23 @@ inductive Control where
   | done (outcome : Outcome)
   deriving Repr, DecidableEq
 
+/-- PRINT and LET both fall through, with the environment after the statement. -/
+def fallThrough (state : BasicState) (env : Environment) : Control :=
+  match state.program.next? state.pc with
+  | some pc => .next { state with pc, env }
+  | none => .done .halted
+
 /-- Execute one statement. Falling off the listing halts immediately. -/
 def execute (state : BasicState) : Program BasicEffect Control := do
   let some stmt := state.program.lookup? state.pc
     | return .done (.undefinedLine state.pc)
   Program.send .step
   match stmt with
-  | .print value =>
-    Program.send (.printInt value)
-    match state.program.next? state.pc with
-    | some pc => return .next { state with pc }
-    | none => return .done .halted
+  | .assign dest expr =>
+    return fallThrough state (state.env.set dest (expr.eval state.env))
+  | .print expr =>
+    Program.send (.printInt (expr.eval state.env))
+    return fallThrough state state.env
   | .goto target =>
     match state.program.lookup? target with
     | some _ => return .next { state with pc := target }

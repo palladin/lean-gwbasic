@@ -17,7 +17,7 @@ theorem interpret_complete (state : BasicState) (fuel : Nat) :
     | zero => exact True.intro
     | succ n =>
       have hn := Nat.le_of_succ_le_succ h
-      unfold interpret.body execute
+      unfold interpret.body execute fallThrough
       cases s.program.lookup? s.pc with
       | none => exact True.intro
       | some stmt =>
@@ -29,7 +29,12 @@ theorem interpret_complete (state : BasicState) (fuel : Nat) :
           cases s.program.lookup? target with
           | none => cases n <;> exact True.intro
           | some _ => exact ih { s with pc := target } n hn
-        | print value =>
+        | assign dest expr =>
+          cases s.program.next? s.pc with
+          | none => cases n <;> exact True.intro
+          | some pc =>
+            exact ih { s with pc, env := s.env.set dest (expr.eval s.env) } n hn
+        | print expr =>
           cases n with
           | zero => exact True.intro
           | succ n =>

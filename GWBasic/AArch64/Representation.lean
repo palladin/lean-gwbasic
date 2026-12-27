@@ -1,5 +1,4 @@
-import GWBasic.AArch64.Layout
-import GWBasic.Language.Syntax
+import GWBasic.AArch64.Opcode
 
 namespace GWBasic.AArch64
 
@@ -11,52 +10,27 @@ inductive EncodingError where
 
 abbrev Line := LineNumber × Statement
 
-/-- A raw record can contain an unknown opcode. Only these tags have BASIC semantics. -/
-inductive Opcode where
-  | print
-  | goto
-  | endProgram
-  deriving Repr, DecidableEq
-
-namespace Opcode
-
-def word : Opcode → Word
-  | .print => 1
-  | .goto => 2
-  | .endProgram => 3
-
-def decode? (w : Word) : Option Opcode :=
-  [print, goto, endProgram].find? (fun op => w == op.word)
-
-@[simp] theorem decode?_word (op : Opcode) : decode? op.word = some op := by
-  cases op <;> rfl
-
-theorem decode?_eq_some_iff {w : Word} {op : Opcode} :
-    decode? w = some op ↔ w = op.word := by
-  constructor
-  · intro h
-    unfold decode? at h
-    simpa using List.find?_some h
-  · rintro rfl
-    exact decode?_word op
-
-end Opcode
-
 namespace Record
 
 def printCode := Opcode.print.word
 def gotoCode := Opcode.goto.word
 def endCode := Opcode.endProgram.word
 
+private def literal (pc : LineNumber) (line : Word) (op : Opcode) (value : Int) :
+    Except EncodingError Record :=
+  if -2^63 ≤ value ∧ value < 2^63 then
+    .ok ⟨line, op.word, BitVec.ofInt 64 value⟩
+  else .error (.valueOutOfRange pc value)
+
 /-- Only the width of a GOTO target is checked. Its existence matters at execution time. -/
 def ofLine (entry : Line) : Except EncodingError Record :=
   if h : entry.1 < 2^64 then
     let line : Word := BitVec.ofNatLT _ h
     match entry.2 with
-    | .print value =>
-      if -2^63 ≤ value ∧ value < 2^63 then
-        .ok ⟨line, printCode, BitVec.ofInt 64 value⟩
-      else .error (.valueOutOfRange entry.1 value)
+    | .print (.literal value) => literal entry.1 line .print value
+    | .print (.variable v) => .ok ⟨line, Opcode.printVar.word, slot v⟩
+    | .assign dest (.literal value) => literal entry.1 line (.assign dest) value
+    | .assign dest (.variable v) => .ok ⟨line, (Opcode.copy dest).word, slot v⟩
     | .goto target =>
       if ht : target < 2^64 then
         .ok ⟨line, gotoCode, BitVec.ofNatLT _ ht⟩
@@ -66,32 +40,50 @@ def ofLine (entry : Line) : Except EncodingError Record :=
 
 def toLine? (r : Record) : Option Line := do
   match ← Opcode.decode? r.opcode with
-  | .print => return (r.line.toNat, .print r.operand.toInt)
+  | .print => return (r.line.toNat, .print (.literal r.operand.toInt))
+  | .printVar => return (r.line.toNat, .print (.variable (← variableAt? r.operand)))
+  | .assign dest => return (r.line.toNat, .assign dest (.literal r.operand.toInt))
+  | .copy dest => return (r.line.toNat, .assign dest (.variable (← variableAt? r.operand)))
   | .goto => return (r.line.toNat, .goto r.operand.toNat)
   | .endProgram =>
     if r.operand = 0 then return (r.line.toNat, .endProgram)
     else none
 
+/-- How a statement is represented in the two words fetched at dispatch. -/
+def Fields (op arg : Word) (stmt : Statement) : Prop :=
+  match stmt with
+  | .print (.literal value) => op = printCode ∧ arg.toInt = value
+  | .print (.variable v) => op = Opcode.printVar.word ∧ arg = slot v
+  | .assign dest (.literal value) => op = (Opcode.assign dest).word ∧ arg.toInt = value
+  | .assign dest (.variable v) => op = (Opcode.copy dest).word ∧ arg = slot v
+  | .goto target => op = gotoCode ∧ arg.toNat = target
+  | .endProgram => op = endCode ∧ arg = 0
+
 /-- Recover the tag and operand facts used by the dispatch proof. -/
 theorem toLine?_spec {r : Record} {pc : LineNumber} {stmt : Statement}
     (h : r.toLine? = some (pc, stmt)) :
     r.line.toNat = pc ∧
-    match stmt with
-    | .print value => r.opcode = printCode ∧ r.operand.toInt = value
-    | .goto target => r.opcode = gotoCode ∧ r.operand.toNat = target
-    | .endProgram => r.opcode = endCode ∧ r.operand = 0 := by
+    Fields r.opcode r.operand stmt := by
+  unfold Fields
   cases tag : Opcode.decode? r.opcode with
   | none => simp [toLine?, tag] at h
   | some op =>
     have word := Opcode.decode?_eq_some_iff.mp tag
     cases op <;> simp only [toLine?, tag, pure] at h
-    · cases h; exact ⟨rfl, word, rfl⟩
-    · cases h; exact ⟨rfl, word, rfl⟩
-    · split at h
+    case endProgram =>
+      split at h
       · rename_i zero
         cases h
         exact ⟨rfl, word, zero⟩
       · contradiction
+    case printVar | copy =>
+      cases src : variableAt? r.operand with
+      | none => simp [src] at h
+      | some v =>
+        rw [src] at h
+        cases h
+        exact ⟨rfl, word, variableAt?_eq_some src⟩
+    all_goals cases h; exact ⟨rfl, word, rfl⟩
 
 theorem toLine?_ofLine {entry : Line} {r : Record} (h : ofLine entry = .ok r) :
     r.toLine? = some entry := by
@@ -99,21 +91,24 @@ theorem toLine?_ofLine {entry : Line} {r : Record} (h : ofLine entry = .ok r) :
   unfold ofLine at h
   split at h
   · cases stmt with
-    | print value =>
-      dsimp only at h
-      split at h
-      · rename_i fits
+    | print expr | assign _ expr =>
+      cases expr with
+      | literal value =>
+        simp only [literal] at h
+        split at h
+        · rename_i fits
+          cases h
+          simp [toLine?, BitVec.toInt_ofInt_eq_self (by decide : 0 < 64) fits.1 fits.2]
+        · contradiction
+      | «variable» v =>
         cases h
-        change some (n, Statement.print (BitVec.ofInt 64 value).toInt) = _
-        rw [BitVec.toInt_ofInt_eq_self (by decide) fits.1 fits.2]
-      · contradiction
+        simp [toLine?]
     | goto target =>
       dsimp only at h
       split at h
-      · cases h
-        rfl
+      · cases h; simp [toLine?, gotoCode]
       · contradiction
-    | endProgram => cases h; rfl
+    | endProgram => cases h; simp [toLine?, endCode]
   · contradiction
 
 end Record
@@ -134,14 +129,17 @@ def decode? (image : ByteArray) : Option Listing := do
 def Fits (entry : Line) : Prop :=
   entry.1 < 2^64 ∧
   match entry.2 with
-  | .print value => -2^63 ≤ value ∧ value < 2^63
+  | .print (.literal value) | .assign _ (.literal value) => -2^63 ≤ value ∧ value < 2^63
+  | .print (.variable _) | .assign _ (.variable _) => True
   | .goto target => target < 2^64
   | .endProgram => True
 
 private theorem ofLine_ok_iff (entry : Line) : (∃ r, Record.ofLine entry = .ok r) ↔ Fits entry := by
   rcases entry with ⟨n, stmt⟩
   by_cases hn : n < 2^64
-  · cases stmt <;> simp only [Record.ofLine, Fits, hn, true_and, dite_true]
+  · cases stmt
+    case' print e | assign _ e => cases e
+    all_goals simp only [Record.ofLine, Record.literal, Fits, hn, true_and, dite_true]
     all_goals first | split <;> simp_all | simp
   · simp [Record.ofLine, Fits, hn]
 

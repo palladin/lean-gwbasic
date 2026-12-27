@@ -25,9 +25,10 @@ dispatch:
   b.eq do_goto
   cmp x9, #3
   b.eq halted
-  b bad_opcode
+  b extended
 do_print:
   bl emit
+next_record:
   add x19, x19, #24
   sub x22, x22, #1
   b entry
@@ -49,7 +50,23 @@ halted:
 missing:
   nop
 bad_opcode:
-  nop⸩
+  nop
+extended:
+  cmp x9, #4
+  b.eq print_var
+  and x11, x9, #7
+  cmp x11, #5
+  b.eq store_var
+  cmp x11, #6
+  b.ne bad_opcode
+  ldr x0, [x0]
+store_var:
+  and x11, x9, #0xfffffffffffffff8
+  str x0, [x11]
+  b next_record
+print_var:
+  ldr x0, [x0]
+  b do_print⸩
 
 @[instance_reducible] def codeLayout : Kraken.WellFormedLayout code where
   start := 0x400
