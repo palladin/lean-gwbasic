@@ -30,6 +30,11 @@ name = "native"
 root = "Native"
 
 [[lean_exe]]
+name = "bench"
+root = "Bench"
+needs = ["gwbasic", "native"]
+
+[[lean_exe]]
 name = "compare_pcbasic"
 root = "ComparePCBasic"
 needs = ["gwbasic"]

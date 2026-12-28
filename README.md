@@ -692,6 +692,31 @@ in the [compatibility notes](docs/GW-BASIC.md).
 - [Tests/Core/Program.lean](Tests/Core/Program.lean) checks fuel sharing, reply-dependent behavior,
   agreement under different fuel budgets, and silent divergence.
 
+## Benchmarking native Kraken against the Lean spec
+
+On Apple Silicon, run `lake exe bench`. The [Lean benchmark](Bench.lean)
+builds a temporary native interpreter and compares it with the compiled
+`gwbasic` executable in its default spec mode. To use an existing build,
+run `lake exe bench --native ./bin/gwbasic`.
+
+Each file test runs one million BASIC statements after setup. `GOTO`
+jumps to itself. `PRINT` alternates `PRINT 42` and `GOTO 10`, producing
+500,000 rows. The arithmetic tests start at 1 and alternate `A=7-A+3`
+and `GOTO 20`, with the same type suffix on the variable and all literals.
+A separate check prints the first two results, 9 and 1.
+
+`Session` pipes 1,000 repetitions of two numbered edits, `LIST`, `RUN`
+and `NEW` into one interactive session. The timer includes process launch
+and pipe I/O. It excludes builds, input generation and checks of exit
+status, stdout and stderr.
+
+After one warmup, the benchmark alternates which executable runs first
+and reports median wall times over seven trials. The file baseline loads
+the same program and runs only its initialization. The session baseline
+enters `SYSTEM` immediately. Subtracting each baseline from its full time
+estimates execution time. Speedup divides the spec estimate by the native
+estimate.
+
 ## Comparing two runs
 
 For each observation depth, `Equivalent p q` requires the same prefix for every
