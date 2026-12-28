@@ -1,4 +1,5 @@
 import GWBasic
+import Tests.Basic
 import Tests.Interpreter
 import Tests.Kraken
 import Tests.Native
@@ -7,6 +8,7 @@ import Tests.PCBasic
 import Tests.Representation
 import Tests.Session
 import Tests.Tokenizer
+import Tests.Validation
 
 open GWBasic
 

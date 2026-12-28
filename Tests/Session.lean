@@ -1,3 +1,4 @@
+import GWBasic.Session.Spec
 import GWBasic.Session.AArch64.Correctness
 import GWBasic.Session.Terminal
 
@@ -125,6 +126,7 @@ private def transcript (typed shown : String) (stop := false) : Bool :=
    "RUN\r\n 10  3.4  3 \r\nOk\r\n")
 #guard transcript "A=9\rRUN X\r?A\r"
   "A=9\r\nOk\r\nRUN X\r\nType mismatch\r\nOk\r\n?A\r\n 9 \r\nOk\r\n"
+#guard direct "?\"ok\";1+" "ok\r\nMissing operand\r\nOk\r\n"
 #guard direct "EDIT 2" "Undefined line number\r\nOk\r\n"
 #guard transcript "10 GOTO 10\rRUN\rLIST\r"
   "10 GOTO 10\r\nRUN\r\nBreak in 10\r\nOk\r\nLIST\r\n10 GOTO 10\r\nOk\r\n" true
@@ -164,6 +166,7 @@ private def detectsBadBuffer : Bool := Id.run do
 #guard (AArch64.submitted { AArch64.Input.initial with
   data.regs.X19 := 0x601, data.dmem := ∅ }).isNone
 
-example : Agree (session boot).run (runKraken initial).run := AArch64.boot_correct
+example : Agree (Model.session Model.boot).run (runKraken initial).run :=
+  AArch64.model_boot_correct
 
 end GWBasic.Session.Tests

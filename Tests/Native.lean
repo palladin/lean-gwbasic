@@ -1,3 +1,4 @@
+import Tests.BadPrint
 import GWBasic.Session.BatchCorrectness
 import GWBasic.Session.Native.Assembly
 
@@ -71,8 +72,23 @@ private def file (src : String) (fuel : Nat) (out : String) (tags : List Notice)
 #guard file "10 GOTO 10" 3 "" [] 3 false
 #guard file "10 LIST\n20 END" 1 "10 LIST\r\n20 END\r\n" [] 1
 
+-- A one-instruction defect in a private copy of the quotation. Changing
+-- the ASCII offset by one turns the printed digits of 42 into 53.
+private def wrongPrint : Bool := Id.run do
+  let .ok image := Engine.Machine.indexCode badPrintCode | return false
+  let broken := { Batch.kraken with
+    step := Engine.advance (Engine.Machine.transition .file image)
+      (fun _ s => s) (fun _ s => s) (fun s => { s with pc := Engine.offset 1 }) Batch.slice none }
+  let rows := ["10 PRINT 42".toUTF8.data.toList]
+  let spec := transcript ((Batch.run Batch.lean rows).run 1)
+  let machine := transcript ((Batch.run broken rows).run 1)
+  return spec == some (" 42 \r\n".toUTF8.data.toList, [.integer], 1, true) &&
+    machine == some (" 53 \r\n".toUTF8.data.toList, [.integer], 1, true)
+
+#guard wrongPrint
+
 example (rows : Batch.Rows) :
-    Agree (Batch.run Batch.lean rows).run (Batch.run Batch.kraken rows).run :=
-  Batch.file_correct rows
+    Agree (Batch.run Batch.model rows).run (Batch.run Batch.kraken rows).run :=
+  Batch.model_file_correct rows
 
 end GWBasic.Session.Tests

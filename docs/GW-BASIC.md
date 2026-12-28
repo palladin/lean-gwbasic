@@ -531,12 +531,16 @@ PC-BASIC output `"N? x\r\n?Redo from start\r\nN? 2.5\r\n 3 \r\n"`
    MBF conversion and assignment. Test both the stored value and formatted
    output of the first program. Then add arithmetic with per-operation
    promotion and separate assignment conversion.
-3. The [scanner](../GWBasic/Session/AArch64/Command/Scanner.lean) processes both
-   keyboard and file input. The [file driver](../GWBasic/Session/Batch.lean)
+3. The [Lean tokenizer](../GWBasic/Session/Basic/Tokenizer.lean) and
+   [AArch64 scanner](../GWBasic/Session/AArch64/Command/Scanner.lean)
+   each handle both keyboard and file input. The [Lean parser](../GWBasic/Session/Basic/Parser.lean)
+   reads a statement when execution reaches it. The [file driver](../GWBasic/Session/Batch.lean)
    and the [native file reader](../GWBasic/Session/Native/Session.lean)
    submit numbered lines and issue `RUN`. See the [executable subset](../README.md#supported-file-source).
-4. The [interactive proof](../GWBasic/Session/AArch64/Correctness.lean) covers
-   key replies, break checks, screen clears, byte output and `step`.
-   [File agreement](../GWBasic/Session/BatchCorrectness.lean) covers the same
-   command engine with the file device. Native linkage and terminal handling
-   are covered by executable comparisons outside those proofs.
+4. [File validation](../GWBasic/Session/Validation.lean) and
+   [session replay](../GWBasic/Session/Replay.lean) prove agreement of the
+   independent Lean semantics and Kraken for inputs that pass the checker.
+   The [instruction proof](../GWBasic/Session/AArch64/Correctness.lean)
+   relates the CPU model to Kraken for arbitrary inputs. The general
+   source-level agreement proof remains open. Native linkage and terminal
+   handling are checked through executable comparisons.

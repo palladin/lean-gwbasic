@@ -3,17 +3,18 @@
 The project targets **GW-BASIC 3.23 for DOS in text mode only**. Graphics
 modes, drawing commands and graphics viewports are outside the project scope.
 
-One interpreter handles both the interactive prompt and numbered files.
-It scans source at runtime, stores numbered lines and executes them with
-`RUN`. The interpreter is fixed. BASIC programs stay in data memory.
+Two interpreters read BASIC text at runtime. Both handle the interactive
+prompt and numbered files, store lines in memory and execute them with `RUN`.
 
-Use the Lean semantics, evaluate the AArch64 implementation through Kraken,
-or [build the native interpreter](#native-interpreter-on-apple-silicon)
-on macOS arm64.
+- `lake exe gwbasic` runs the independent [Lean specification](GWBasic/Session/Spec.lean).
+- `lake exe gwbasic --kraken` runs the [AArch64 interpreter](GWBasic/Session/AArch64/Command/Code.lean)
+  through Kraken's instruction semantics.
+- [Native execution](#native-interpreter-on-apple-silicon) runs the quoted
+  AArch64 interpreter on macOS arm64 with real device handlers.
 
-Lean checks that the two backends agree on the implemented subset. The
-[compatibility notes](docs/GW-BASIC.md) and PC-BASIC comparisons check
-the behavior of that subset against GW-BASIC references.
+[Verify a listing or session](#verify-a-listing-or-session) to check agreement
+for a specific input, including infinite loops. The [compatibility notes](docs/GW-BASIC.md)
+and PC-BASIC comparisons check behavior against GW-BASIC references.
 
 ## Try it
 
@@ -289,68 +290,127 @@ lake exe native --asm
 otool -tvV ./bin/gwbasic
 ```
 
-## How the interactive proof works
+## The independent Lean interpreter
 
-[Session.State](GWBasic/Session/Spec.lean) carries a persistent interpreter
-workspace. It also carries either a keyboard state or a suspended command.
-[Session.loop](GWBasic/Session/Protocol.lean) uses `Program.fix` and emits a
-`step` before each transition. Both backends expose the same `readKey`,
-`writeByte`, `clearScreen` and `checkBreak` requests.
+[Session.State](GWBasic/Session/Spec.lean) contains either the line editor
+and a BASIC workspace, or a suspended BASIC command. The spec imports the
+keyboard and language modules. It can run without the quotation, registers
+or machine memory.
 
-1. The [Lean line editor](GWBasic/Session/Keyboard.lean) starts by clearing
-   the screen and writing the banner and prompt. The
-   [AArch64 editor](GWBasic/Session/AArch64/Input/Code.lean) reads the banner
-   at `0x700` and stores keys starting at `0x600`. Its
-   [invariant](GWBasic/Session/AArch64/Input/Invariant.lean) says X19 points
-   one byte past the active line and those bytes agree with the Lean list.
-   Enter finishes the echo and exposes the submitted bytes.
-2. The [session runner](GWBasic/Session/AArch64/Runner.lean) transfers that
-   line into the interpreter workspace with a zero terminator. The
-   [scanner](GWBasic/Session/AArch64/Command/Scanner.lean) recognises commands and
-   builds tokens on a staging page. [Program storage](GWBasic/Session/AArch64/Command/Store.lean)
-   starts at byte 1024. Each record has a little-endian 16-bit line number,
-   token bytes and a zero terminator. Insertion and deletion shift the
-   suffix in the direction that preserves overlapping records. Capacity is
-   checked before moving any bytes. `EDIT` sends the expanded line back to
-   the editor, including after a stored syntax error.
-3. [Command.code](GWBasic/Session/AArch64/Command/Code.lean) is the
-   AArch64 interpreter with semantic device splices. The
-   [instruction index](GWBasic/Session/Engine/Machine.lean) records each
-   instruction and the PC of each label. Both runners fetch the original
-   Kraken instructions. The [Lean semantics](GWBasic/Session/Engine/Semantics.lean)
-   uses sparse registers and memory and tracks the zero and carry flags.
-   The Kraken runner uses `Instr.interp` on a full AArch64 machine state.
-4. [Checked.lean](GWBasic/Session/Engine/Checked.lean) validates every
-   operand form, fallthrough, branch and return against the
-   [safety invariant](GWBasic/Session/Engine/Safety.lean).
-   [transition_correct](GWBasic/Session/Engine/Run.lean) proves that each
-   instruction produces the same event, preserves the register and memory
-   relation, and avoids machine faults.
-   [advance](GWBasic/Session/Engine/Run.lean) polls for
-   interruption at statement and listing boundaries. It can also suspend
-   a long internal operation and resume at the saved PC.
-5. [cycle_spec](GWBasic/Session/AArch64/Correctness.lean) composes the editor,
-   byte transfers and interpreter. Every possible key and break reply has
-   matching continuations. [loop_correspond](GWBasic/Session/Simulation.lean)
-   lifts this result through `Program.fix`. For depth `n`, independent fuel
-   budgets of at least `n` suffice for complete and equal prefixes.
-   `boot_correct` proves agreement from startup. `runKraken_eq` gives equality
-   of the entire event tree at equal fuel, including exhaustion.
+You can study the tokenizer and parser without starting a session.
+
+```lean
+import GWBasic.Session.Basic.Parser
+open GWBasic.Session.Basic
+
+#eval tokenize "?a"
+#eval parseStatement (tokenize "?a:END")
+
+example : tokenize "?a" = [.keyword .print, .char 'A'] := by rfl
+
+example : parseStatement (tokenize "?a:END") =
+    .ok (.print [.number (.variable 'A')], [.keyword .finish]) := by rfl
+```
+
+Here `?a:END` contains two statements. The parser returns `PRINT A` and
+leaves the tokens for `END` untouched. The variable `A` still has its name.
+The interpreter looks up its value when it executes the statement.
+
+| Stage | What to read |
+|---|---|
+| Source | [Source.lean](GWBasic/Session/Basic/Source.lean) defines `Token`, `Code` and numbered lines. `expand` supplies the spelling for `LIST` and `EDIT`. |
+| Tokenization | [Tokenizer.lean](GWBasic/Session/Basic/Tokenizer.lean) recognizes keywords, shorthand and numeric spellings. `parseInput` distinguishes direct input from a numbered edit. |
+| Storage | [Store.lean](GWBasic/Session/Basic/Store.lean) keeps numbered lines in order. Each line holds its tokens, including any syntax errors. |
+| Syntax | [Syntax.lean](GWBasic/Session/Basic/Syntax.lean) defines `Statement`, `Expr`, `PrintItem` and line references. |
+| Parsing | [Parser.lean](GWBasic/Session/Basic/Parser.lean) reads one statement. A jump can skip a later error on the same line. |
+| Execution | [Execute.lean](GWBasic/Session/Basic/Execute.lean) calls `parseStatement`, then `executeStatement` matches on the result. Direct commands and stored programs use this same path. |
+| Values and output | [Values.lean](GWBasic/Session/Basic/Values.lean) evaluates expressions. [Print.lean](GWBasic/Session/Basic/Print.lean) emits each item in order, preserving earlier output if a later item fails. |
+
+For more small examples, see the [tokenizer tests](Tests/Basic/Tokenizer.lean),
+[parser tests](Tests/Basic/Parser.lean) and [execution tests](Tests/Basic.lean).
+The CLI's `--tokens` and `--dump` commands inspect the earlier
+[integer reference model](#integer-reference-model).
+
+[Session.loop](GWBasic/Session/Protocol.lean) uses `Program.fix` and issues
+`step` before each transition. [Productivity.lean](GWBasic/Session/Productivity.lean)
+proves `Productive` for every Lean session state and every sequence of file
+rows. Even `10 GOTO 10` exposes a step and an interrupt poll on each jump.
+
+## Verify a listing or session
+
+```sh
+lake exe verify examples/hello.bas
+lake exe verify examples/loop.bas
+lake exe verify examples/silent.bas
+lake exe verify --session examples/session.txt
+printf '10 PRINT 42\n20 GOTO 10\n' | lake exe verify -
+```
+
+The [checker](GWBasic/Session/Validation.lean) compares requests and
+continuations between successive steps. It follows **both** answers to
+every `checkBreak`. A branch succeeds when both interpreters finish normally
+or a complete pair of states repeats. The repeated pair supplies the
+invariant for the loop. A fault or a different request fails the check.
+
+For `--session`, each line ending supplies Enter. The [replay](GWBasic/Session/Replay.lean)
+retains `readKey` requests and continues only along the scripted replies,
+then supplies EOF. Use a final newline to submit the last command.
+The optional final argument sets the maximum search depth, which defaults
+to 1,000 cycles per branch. Reaching the bound with a new pair of states
+leaves the result unverified. Long sessions with many interrupt points
+can take time because the search explores every break path.
+
+A successful check gives `Agree` for **every observation depth** for that
+input. The depth limit only bounds the search for a proof. The two
+interpreters can have independent execution fuel budgets.
 
 ```lean
 import GWBasic
 open GWBasic GWBasic.Session
 
-example : Agree (session boot).run
-    (Session.AArch64.runKraken Session.AArch64.initial).run :=
-  Session.AArch64.boot_correct
+example {rows : Batch.Rows} {limit : Nat}
+    (pass : Validation.checkFile rows limit = true) :
+    Agree (Batch.run Batch.lean rows).run (Batch.run Batch.kraken rows).run :=
+  Validation.file_correct pass
 ```
 
-The theorem relates the two executions of the fixed interpreter. Fidelity
-to DOS GW-BASIC is tested separately with reference transcripts. The OS
-terminal adapter and the physical display are outside the proof.
-[Session tests](Tests/Session.lean) include failed memory access, correction
-after a syntax error, interruption and silent loops.
+`Validation.session_correct` proves the corresponding result for a fixed
+key sequence. A source-level proof for arbitrary listings and unrestricted
+keyboard input remains open. These checks cover the semantics of the
+quoted interpreter. Native linkage and the OS device handlers are tested
+separately.
+
+### How the checker reaches Kraken
+
+The checker evaluates the [instruction model](GWBasic/Session/Engine/Model.lean)
+to compare full machine states efficiently. A separate proof connects this
+model to Kraken for every input.
+
+1. The [AArch64 editor](GWBasic/Session/AArch64/Input/Code.lean) reads the
+   banner at `0x700` and stores keys starting at `0x600`.
+   Its [invariant](GWBasic/Session/AArch64/Input/Invariant.lean) says X19
+   points one byte past the active line and the bytes match the
+   [Lean editor](GWBasic/Session/Keyboard.lean).
+2. The [runner](GWBasic/Session/AArch64/Runner.lean) copies the submitted
+   line with a zero terminator. The [scanner](GWBasic/Session/AArch64/Command/Scanner.lean)
+   builds tokens on a staging page. [Stored lines](GWBasic/Session/AArch64/Command/Store.lean)
+   start at byte 1024. Each record has a little-endian 16-bit line number,
+   token bytes and a zero terminator.
+3. The [instruction model](GWBasic/Session/Engine/Semantics.lean) uses
+   sparse registers and memory. Kraken uses `Instr.interp` on its full
+   machine state. [Checked.lean](GWBasic/Session/Engine/Checked.lean)
+   validates instruction forms, fallthroughs, branches and returns.
+   [transition_correct](GWBasic/Session/Engine/Run.lean) proves matching
+   effects, preservation of the state relation and freedom from CPU faults.
+4. [AArch64.runKraken_eq_model](GWBasic/Session/AArch64/Correctness.lean)
+   and [Batch.runKraken_eq_model](GWBasic/Session/BatchCorrectness.lean)
+   give equality of the model and Kraken effect trees at equal fuel.
+   The checker uses these equalities to transfer its result to Kraken.
+
+[Tests/BadPrint.lean](Tests/BadPrint.lean) changes one instruction in a
+test copy of the quotation. [The regression test](Tests/Native.lean)
+checks that this copy prints `53` for `PRINT 42` while the Lean spec
+still prints `42`.
 
 ## Supported file source
 
@@ -374,11 +434,10 @@ go to stderr. The [file device](GWBasic/Session/Engine/Run.lean) identifies
 these cases by typed events, so `PRINT "Ok"` and `PRINT " 42 "` preserve
 the exact strings.
 
-[Batch.file_correct](GWBasic/Session/BatchCorrectness.lean) proves agreement
-of the Lean and Kraken effect trees for every sequence of submitted rows.
-`Batch.runKraken_eq` gives equality at equal fuel. The proof covers line
-submission, the scanner, storage and execution. The file reader and OS
-stream handling are outside the theorem.
+[Batch.load](GWBasic/Session/Batch.lean) submits the file rows to either
+interpreter. [Tests/Validation.lean](Tests/Validation.lean) checks agreement
+of their effect trees for all 108 recorded file cases. File decoding and
+OS stream handling are outside the agreement theorem.
 
 ## Integer reference model
 
@@ -480,8 +539,8 @@ Run `lake exe gwbasic --dump examples/let.bas` to inspect these fields.
 For `LET B = A`, the machine extracts tag 6 and destination `0x808`
 from `0x80e`, loads A with `ldr`, and writes the value to B with `str`.
 
-Encoding rejects values outside those ranges. The ordinary Lean interpreter
-keeps its unbounded integers. A missing `GOTO` target remains in the image so
+Encoding rejects values outside those ranges. The integer reference model
+uses unbounded integers. A missing `GOTO` target remains in the image so
 the interpreter can report it if the jump executes.
 
 [Layout.lean](GWBasic/AArch64/Layout.lean) uses Kraken's little-endian word

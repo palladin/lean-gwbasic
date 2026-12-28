@@ -1,9 +1,9 @@
 import GWBasic.Session.AArch64.Runner
+import GWBasic.Session.Engine.Model
 import GWBasic.Session.AArch64.Input.Correctness
 
-/-! Composition of the verified line editor with the command interpreter.
-Both CPU contexts persist across effects. The editor is reset only when
-the interpreter asks for the next command. -/
+/-! The keyboard is compared with the source-level editor. Commands here
+compare a sparse CPU model with Kraken instruction execution. -/
 
 namespace GWBasic.Session.AArch64
 
@@ -20,12 +20,12 @@ theorem Workspace.submit {s t} (h : Workspace s t) (line : List UInt8) :
     Workspace (Engine.submit s line) (Engine.Machine.submit t line) :=
   ⟨Engine.Machine.submit_represents h.machine _, Engine.Safe.submit _ h.safe _⟩
 
-inductive Represents : Session.State → State → Prop where
+inductive Represents : Model.State → State → Prop where
   | input {s t w v} (editor : Input.Represents s t) (work : Workspace w v) :
       Represents (.input s w) (.input t v)
   | running {cap w v} (work : Workspace w v) : Represents (.running cap w) (.running cap v)
 
-theorem initial_represents : Represents boot initial :=
+theorem initial_represents : Represents Model.boot initial :=
   .input Input.initial_represents Workspace.initial
 
 theorem submitted_eq {line : List UInt8} {t : MachineState}
@@ -52,7 +52,7 @@ theorem submitted_eq {line : List UInt8} {t : MachineState}
   simpa using List.mapM_pure (m := Option) (l := line) (f := id)
 
 private theorem accept_spec (line : List UInt8) {w v} (work : Workspace w v) :
-    Represents (Session.accept line w) (accept line v) := by
+    Represents (Model.accept line w) (accept line v) := by
   have bound : (line.take capacity).length ≤ capacity := by
     rw [List.length_take]
     exact Nat.min_le_left _ _
@@ -112,12 +112,12 @@ theorem advance_spec (device : Engine.Device) (R : α → β → Prop)
         exact .next (runs _ ⟨⟨rfl, machine.data.pc _⟩, safe.atPC Engine.interpreter.interrupt⟩)
 
 private theorem execute_spec (cap : Engine.Capture) {s t} (h : Workspace s t) :
-    Matches Represents (Session.execute cap s) (execute cap t) :=
-  advance_spec .terminal Represents Session.accept accept Session.State.running State.running
+    Matches Represents (Model.execute cap s) (execute cap t) :=
+  advance_spec .terminal Represents Model.accept accept Model.State.running State.running
     accept_spec (fun _ {_ _} h => .running h) Engine.slice cap h
 
-theorem cycle_spec (s : Session.State) (t : State) (h : Represents s t) :
-    Matches Represents (Session.cycle s) (cycle t) := by
+theorem cycle_spec (s : Model.State) (t : State) (h : Represents s t) :
+    Matches Represents (Model.cycle s) (cycle t) := by
   cases h with
   | running work => exact execute_spec _ work
   | @input editor raw w v h work =>
@@ -125,7 +125,7 @@ theorem cycle_spec (s : Session.State) (t : State) (h : Represents s t) :
         | .startup => .startup | .ready => .ready | .editing => .editing := by
       rw [h.pc, Input.decode_eq]
       cases editor.phase <;> decide
-    rw [Session.cycle, cycle, pc]
+    rw [Model.cycle, cycle, pc]
     cases phase : editor.phase with
     | startup | editing => exact editor_spec work (Input.cycle_spec _ _ h)
     | ready =>
@@ -135,18 +135,18 @@ theorem cycle_spec (s : Session.State) (t : State) (h : Represents s t) :
       simp only [same, ↓reduceIte]
       exact execute_spec none (work.submit _)
 
-theorem session_correct {s t} (h : Represents s t) :
-    Agree (session s).run (runKraken t).run := by
+theorem model_session_correct {s t} (h : Represents s t) :
+    Agree (Model.session s).run (runKraken t).run := by
   apply agree_iff_prefixes.mpr
   intro n
   exact ⟨n, n, fun f g hfg =>
     (loop_correspond cycle_spec h f g).prefixes n hfg.1 hfg.2⟩
 
-theorem boot_correct : Agree (session boot).run (runKraken initial).run :=
-  session_correct initial_represents
+theorem model_boot_correct : Agree (Model.session Model.boot).run (runKraken initial).run :=
+  model_session_correct initial_represents
 
-theorem runKraken_eq (fuel : Nat) :
-    (runKraken initial).run fuel = (session boot).run fuel :=
+theorem runKraken_eq_model (fuel : Nat) :
+    (runKraken initial).run fuel = (Model.session Model.boot).run fuel :=
   ((loop_correspond cycle_spec initial_represents fuel fuel).same rfl).symm
 
 end GWBasic.Session.AArch64

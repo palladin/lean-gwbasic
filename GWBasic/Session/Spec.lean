@@ -1,34 +1,30 @@
 import GWBasic.Session.Keyboard
-import GWBasic.Session.Engine.Run
+import GWBasic.Session.Basic.Execute
 
-/-! Interactive text-mode GW-BASIC. The keyboard and interpreter have
-separate state. Submitting a line hands its bytes to the interpreter.
-Returning to the editor preserves the entire program workspace. -/
+/-! The language specification depends only on source semantics and the
+effect protocol. The keyboard and BASIC interpreter exchange raw lines. -/
 
 namespace GWBasic.Session
 
 inductive State where
-  | input (editor : Keyboard.State) (work : Engine.State)
-  | running (capture : Engine.Capture) (work : Engine.State)
+  | input (editor : Keyboard.State) (work : Basic.Workspace)
+  | running (work : Basic.State)
 
 def boot : State := .input Keyboard.boot {}
 
-def accept (line : List UInt8) (w : Engine.State) : State :=
-  .input ⟨.editing, line.take capacity⟩ w
+def resumeBasic (s : Basic.State) : State :=
+  match s.pending with
+  | .input line => .input ⟨.editing, line⟩ s.work
+  | _ => .running s
 
-def resumeInput (wrap : σ → τ) : Cycle σ → Cycle τ
-  | .pure (.next s) => .pure (.next (wrap s))
-  | .pure (.done r) => .pure (.done r)
-  | .impure op k => .impure op fun a => resumeInput wrap (k a)
-
-def execute := Engine.advance (Engine.transition .terminal Engine.program) accept State.running
-  (fun w => { w with pc := Engine.offset 1 }) Engine.slice
+def execute (s : Basic.State) : Cycle State :=
+  resumeInput resumeBasic (Basic.step .terminal s)
 
 def cycle : State → Cycle State
   | .input editor work =>
-    if editor.phase = .ready then execute none (Engine.submit work editor.line)
+    if editor.phase = .ready then execute (Basic.submit { work } editor.line)
     else resumeInput (fun e => .input e work) (Keyboard.cycle editor)
-  | .running cap work => execute cap work
+  | .running s => execute s
 
 def session : State → Execution := loop cycle
 

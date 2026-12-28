@@ -43,6 +43,12 @@ inductive Control (σ : Type) where
 abbrev Cycle (σ : Type) := Freer Effect (Control σ)
 abbrev Execution := Program Effect Result
 
+/-- Rewrap the state after a transition, retaining every effect and reply. -/
+def resumeInput (wrap : σ → τ) : Cycle σ → Cycle τ
+  | .pure (.next s) => .pure (.next (wrap s))
+  | .pure (.done r) => .pure (.done r)
+  | .impure op k => .impure op fun a => resumeInput wrap (k a)
+
 def output (bytes : List UInt8) (rest : Cycle σ) : Cycle σ :=
   bytes.foldr (fun b t => .impure (.writeByte b) (fun _ => t)) rest
 

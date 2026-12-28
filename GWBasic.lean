@@ -14,5 +14,8 @@ import GWBasic.Interpreter.Interpret
 import GWBasic.Interpreter.Productivity
 import GWBasic.Semantics.Program
 import GWBasic.Semantics.TreePrefixes
+import GWBasic.Session.Spec
 import GWBasic.Session.AArch64.Correctness
 import GWBasic.Session.BatchCorrectness
+import GWBasic.Session.Productivity
+import GWBasic.Session.Replay

@@ -35,3 +35,7 @@ needs = ["gwbasic"]
 name = "compare_session"
 root = "CompareSession"
 needs = ["gwbasic"]
+
+[[lean_exe]]
+name = "verify"
+root = "Verify"
