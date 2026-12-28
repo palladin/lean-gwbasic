@@ -49,6 +49,7 @@ def admissible (L : Kraken.Labels) (n i : Nat) : Instr → Bool
   | ⟨.W64, .SUB_e (base r) (base _) (.imm ⟨.int64 _, .S0⟩)⟩
   | ⟨.W64, .ADD_s (reg r) (reg _) ⟨reg _, _, .LSL⟩⟩
   | ⟨.W64, .SUB_s (reg r) (reg _) ⟨reg _, _, .LSL⟩⟩
+  | ⟨.W64, .UMULH (reg r) (reg _) (reg _)⟩
   | ⟨.W64, .MADD (reg r) (reg _) (reg _) zr⟩
   | ⟨.W64, .MADD (reg r) (reg _) (reg _) (reg _)⟩
   | ⟨.W64, .MSUB (reg r) (reg _) (reg _) (reg _)⟩

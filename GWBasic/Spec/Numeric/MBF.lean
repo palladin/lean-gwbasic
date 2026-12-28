@@ -110,6 +110,13 @@ def scale (p : Precision) (up : Bool) : Nat → Magnitude → Magnitude
 def largest (p : Precision) (negative : Bool) : Value :=
   pack p negative ⟨(2^p.width - 1) * 256, 255⟩
 
+/-- Round an arithmetic result to its storage precision. The Boolean
+signals a recoverable overflow. -/
+def finish (p : Precision) (negative : Bool) (x : Magnitude) : Value × Bool :=
+  let y := x.rounded p true
+  if y.e > 255 then (largest p negative, true)
+  else (pack p negative y, false)
+
 /-- The Boolean reports a nonfatal overflow while reading a literal.
 The scanner emits a warning and stores the largest representable value. -/
 def decimal (p : Precision) (coefficient : Nat) (power : Int) : Value × Bool :=

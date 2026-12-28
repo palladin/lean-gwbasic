@@ -33,27 +33,49 @@ example : (Value.single ⟨0x90800000⟩).convert .integer =
 
 -- Printed values alone cannot distinguish a fitting integer from a
 -- promoted single. Check both outcomes with −32768 on the right.
-example : Value.add .plus (.integer 40) (.integer 2) = (.integer 42,false) := by decide +kernel
-example : Value.add .plus (.integer 32767) (.integer 1) =
+example : Value.binary .plus (.integer 40) (.integer 2) = (.integer 42,false) := by decide +kernel
+example : Value.binary .plus (.integer 32767) (.integer 1) =
     (.single ⟨0x90000000⟩,false) := by decide +kernel
-example : Value.add .minus (.integer (-32768)) (.integer (-32768)) =
+example : Value.binary .minus (.integer (-32768)) (.integer (-32768)) =
     (.integer 0,false) := by decide +kernel
-example : Value.add .minus (.integer (-1)) (.integer (-32768)) =
+example : Value.binary .minus (.integer (-1)) (.integer (-32768)) =
     (.integer 32767,false) := by decide +kernel
-example : Value.add .minus (.integer 0) (.integer (-32768)) =
+example : Value.binary .minus (.integer 0) (.integer (-32768)) =
     (.single ⟨0x90000000⟩,false) := by decide +kernel
-example : Value.add .minus (.integer (-32767)) (.integer 1) =
+example : Value.binary .minus (.integer (-32767)) (.integer 1) =
     (.integer (-32768),false) := by decide +kernel
 
 -- Ties at 2^24, mixed-precision cancellation and signed saturation.
-example : Value.add .plus (.single ⟨0x99000000⟩) (.integer 1) =
+example : Value.binary .plus (.single ⟨0x99000000⟩) (.integer 1) =
     (.single ⟨0x99000000⟩,false) := by decide +kernel
-example : Value.add .plus (.single ⟨0x99000000⟩) (.integer 3) =
+example : Value.binary .plus (.single ⟨0x99000000⟩) (.integer 3) =
     (.single ⟨0x99000002⟩,false) := by decide +kernel
-example : Value.add .minus (.double ⟨0x9900000080000000⟩) (.single ⟨0x99000000⟩) =
+example : Value.binary .minus (.double ⟨0x9900000080000000⟩) (.single ⟨0x99000000⟩) =
     (.double ⟨0x8100000000000000⟩,false) := by decide +kernel
-example : Value.add .plus (.double ⟨0xffffffffffffffff⟩) (.double ⟨0xffffffffffffffff⟩) =
+example : Value.binary .plus (.double ⟨0xffffffffffffffff⟩) (.double ⟨0xffffffffffffffff⟩) =
     (.double ⟨0xffffffffffffffff⟩,true) := by decide +kernel
+
+-- Multiplication keeps fitting integers, promotes overflow and widens mixed inputs.
+example : Value.binary .times (.integer (-256)) (.integer 128) =
+    (.integer (-32768),false) := by decide +kernel
+example : Value.binary .times (.integer (-32768)) (.integer (-1)) =
+    (.single ⟨0x90000000⟩,false) := by decide +kernel
+example : Value.binary .times (.integer (-32768)) (.integer (-32768)) =
+    (.single ⟨0x9f000000⟩,false) := by decide +kernel
+example : Value.binary .times (.single ⟨0x81c00000⟩) (.double ⟨0x8240000000000000⟩) =
+    (.double ⟨0x8390000000000000⟩,false) := by decide +kernel
+-- The low guard digit of 134373385 is 9. Treating it as a half rounds down.
+example : Value.binary .times (.integer 16385) (.integer 8201) =
+    (.single ⟨0x9c002600⟩,false) := by decide +kernel
+-- The low bit in 16777217² survives a full-width double product.
+example : Value.binary .times (.double ⟨0x9900000080000000⟩) (.double ⟨0x9900000080000000⟩) =
+    (.double ⟨0xb100000100000080⟩,false) := by decide +kernel
+example : Value.binary .times (.double ⟨0xff7fffffffffffff⟩) (.integer (-2)) =
+    (.double ⟨0xffffffffffffffff⟩,true) := by decide +kernel
+example : Value.binary .times (.double ⟨0x5000000000000000⟩) (.double ⟨0x5000000000000000⟩) =
+    (.double ⟨0⟩,false) := by decide +kernel
+example : Value.binary .times (.single ⟨0x50000000⟩) (.single ⟨0x50000000⟩) =
+    (.single ⟨0x1f000000⟩,false) := by decide +kernel
 
 #guard tokenize "32768;16777217" ==
   [.numeric (.single ⟨0x90000000⟩), .char ';', .numeric (.double ⟨0x9900000080000000⟩)]

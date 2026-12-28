@@ -33,6 +33,13 @@ example : parse "?10-3-2" = .ok (.print [.number
 example : parse "?10-(-3+2)" = .ok (.print [.number
     (.binary .minus (literal 10) (.binary .plus (.negate (literal 3)) (literal 2)))], []) := by cbv
 
+-- The right side of a sum consumes a whole left-associated product.
+example : parse "?2+3*-4*5" = .ok (.print [.number
+    (.binary .plus (literal 2)
+      (.binary .times (.binary .times (literal 3) (.negate (literal 4))) (literal 5)))], []) := by cbv
+example : parse "?(2+3)*4" = .ok (.print [.number
+    (.binary .times (.binary .plus (literal 2) (literal 3)) (literal 4))], []) := by cbv
+
 -- The failure is attached to the item that caused it.
 example : parse "?\"ok\";1+" =
     .ok (.print [.text "ok", .semicolon, .invalid .missing], []) := by cbv

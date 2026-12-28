@@ -1,18 +1,18 @@
 import GWBasic.Proofs.Interactive.Expression.Select
 
-/-! Inspect the operator stack without removing a byte. Unary minus and a pending sum must be reduced before another infix operator. -/
+/-! Inspect the operator stack without removing a byte. Resolve unary minus before testing an infix operator. -/
 
 namespace GWBasic.Proofs.Interactive.Entry.Flow.Expression
 
 open GWBasic.Core GWBasic.AArch64
 open Kraken.AArch64 (XReg)
-open Spec (Code Token Keyword Expr Value Values NumericType Evaluation Diagnostic spaces AddOp)
-open Spec.Parser (operand factor expression primary rejectAfter trailingError addend?)
+open Spec (Code Token Keyword Expr Value Values NumericType Evaluation Diagnostic spaces BinaryOp)
+open Spec.Parser (operand factor expression primary rejectAfter trailingError)
 open Packed
 
 variable {s : Spec.State} {p : Spec.Cursor} {m t : CPU.State} {gas stop n : Nat}
   {xs ys tail : Code} {v : Value} {x : Token} {rs : List XReg} {st : Stack}
-  {op : AddOp}
+  {op : BinaryOp}
 
 variable {b : UInt8}
 
@@ -57,7 +57,7 @@ theorem peekMinus (h : Context s p stop (st.push 45) xs m) (val : Holds m v) (ga
 private theorem checkTag (h : Context s p stop (st.push b) xs m) (val : Holds m v)
     (ne : b ≠ 45) (gas : Nat) :
     ∃ t, exec (gas+10) pc%L.atomReady m =
-        exec gas (if b = 0 then pc%L.sumReduce else pc%L.sumTest) t ∧
+        exec gas (if b = 0 then pc%L.pendingOp else pc%L.productTest) t ∧
       Context s p stop (st.push b) xs t ∧ Holds t v := by
   obtain ⟨t,run,ctx,out,op⟩ := peek h val (gas+2)
   rw [run,ite_eq_right ne]
@@ -68,7 +68,7 @@ private theorem checkTag (h : Context s p stop (st.push b) xs m) (val : Holds m 
   exact ⟨_,rfl,ctx.keep fr,out.frame fr⟩
 
 theorem peekSum (h : Context s p stop (st.push 0) xs m) (val : Holds m v) (gas : Nat) :
-    ∃ t, exec (gas+10) pc%L.atomReady m = exec gas pc%L.sumReduce t ∧
+    ∃ t, exec (gas+10) pc%L.atomReady m = exec gas pc%L.pendingOp t ∧
       Context s p stop (st.push 0) xs t ∧ Holds t v :=
   checkTag h val (by decide) gas
 
@@ -78,7 +78,7 @@ inductive OuterStack : Stack → Prop
 
 theorem peekBoundary (h : Context s p stop st xs m) (val : Holds m v)
     (atEnd : OuterStack st) (gas : Nat) :
-    ∃ g t, gas ≤ g ∧ exec (gas+10) pc%L.atomReady m = exec g pc%L.sumTest t ∧
+    ∃ g t, gas ≤ g ∧ exec (gas+10) pc%L.atomReady m = exec g pc%L.productTest t ∧
       Context s p stop st xs t ∧ Holds t v := by
   cases atEnd with
   | outer dst back =>
@@ -95,6 +95,21 @@ theorem peekBoundary (h : Context s p stop st xs m) (val : Holds m v)
     obtain ⟨t,run,ctx,out⟩ := checkTag h val ne.1 gas
     rw [ite_eq_right ne.2] at run
     exact ⟨_,t,Nat.le_refl _,run,ctx,out⟩
+
+theorem testProduct (h : Context s p stop st xs m) (val : Holds m v)
+    (boundary : OuterStack st) (gas : Nat) :
+    ∃ g t, gas ≤ g ∧ exec (gas+12) pc%L.atomReady m =
+        exec g (if head xs = 42 then pc%L.sumPush else pc%L.sumTest) t ∧
+      Context s p stop st xs t ∧ Holds t v := by
+  obtain ⟨g,u,fuel,run,ctx,out⟩ := peekBoundary h val boundary (gas+2)
+  obtain ⟨i,rfl⟩ := splitGas g 2
+  rw [run]
+  execute_pc L.productTest .. L.productTest_4
+  have test : (u.get .X1 == 42) = true ↔ head xs = 42 := by
+    rw [ctx.cur.val, beq_iff_eq]; exact Scan.byte_eq (v := 42)
+  simp only [compared_eq, test]
+  have fr : Frame u (compared u .X1 42) [] := Frame.refl.cmp
+  exact ⟨i,_,by omega,rfl,ctx.keep fr,out.frame fr⟩
 
 private def tests : List Test.Case := [⟨.eq,43,pc%L.sumPush⟩,⟨.eq,45,pc%L.sumPush⟩]
 

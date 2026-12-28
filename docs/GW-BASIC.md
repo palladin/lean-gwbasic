@@ -55,7 +55,7 @@ document. Some use features beyond our current interpreter. Their output
 is recorded here for future implementation work.
 
 The [Lean comparison script](../ComparePCBasic.lean) runs both project
-backends on 129 programs and checks them against [recorded PC-BASIC
+backends on 133 programs and checks them against [recorded PC-BASIC
 results](../Tests/PCBasic.lean). It checks display output, diagnostic text,
 line numbers and exit status. The file adapter removes the padding around
 a whole number printed alone and preserves the spaces in fractional,
@@ -95,13 +95,13 @@ commands, graphics, full-screen cursor movement, and resuming a stopped
 program with `CONT` are outside the implemented commands.
 
 [CompareSession.lean](../CompareSession.lean) checks both CLI backends
-against [the same 14 transcripts](../Tests/Transcripts.lean). It preserves
+against [the same 15 transcripts](../Tests/Transcripts.lean). It preserves
 echoed input, prompt placement, CRLF and numeric spaces. It skips each
 implementation's startup branding and memory lines, the initial screen
 clear and the PC-BASIC prompt and diagnostic marker. The recorded cases
-cover 200 typed lines. An optional live run sends them to an installed
+cover 214 typed lines. An optional live run sends them to an installed
 PC-BASIC executable with the GW-BASIC preset. The optional `--numeric`
-run compares [769 more commands](../Tests/NumericInputs.lean) against
+run compares [791 more commands](../Tests/NumericInputs.lean) against
 fresh reference output.
 
 ```sh
@@ -309,7 +309,7 @@ different intermediate types.
 When the right operand is the integer −32768, the 1983 `ISUB` routine
 subtracts in single precision, then calls [`$FI`](https://github.com/microsoft/GW-BASIC/blob/edf82c2ebf6bfe099c2054e0ae125c3efe5769c4/MATH2.ASM#L231-L286)
 to force the result back to an integer. That conversion can overflow.
-PC-BASIC prints `32768` for `?0-&H8000`. The [Lean arithmetic spec](../GWBasic/Spec/Numeric/Addition.lean)
+PC-BASIC prints `32768` for `?0-&H8000`. The [Lean arithmetic spec](../GWBasic/Spec/Numeric/Arithmetic.lean)
 keeps every fitting integer result and follows PC-BASIC for out-of-range
 results, including this case. The [word-level tests](../Tests/Spec/Numeric.lean)
 check the result types on both sides of the boundary. The DOS 3.23
@@ -323,6 +323,37 @@ were discarded. For opposite signs, cancellation can require repeated
 left shifts. The spec follows [PC-BASIC's guard-byte handling](https://github.com/robhagemans/pcbasic/blob/v2.0.8/pcbasic/basic/values/numbers.py#L982-L1025)
 before rounding. A floating overflow prints `Overflow` and continues with
 the largest representable value of the same sign and precision.
+
+For multiplication, Microsoft's [IMULT](https://github.com/microsoft/GW-BASIC/blob/edf82c2ebf6bfe099c2054e0ae125c3efe5769c4/MATH1.ASM#L2468-L2486)
+retains a signed 16-bit product when it fits. On overflow it multiplies
+the original operands in single precision. Both interpreters follow
+that rule. [PC-BASIC](https://github.com/robhagemans/pcbasic/blob/v2.0.8/pcbasic/basic/values/values.py#L769-L777)
+promotes two integers to single precision before multiplying. A double
+operand selects a double product in all three implementations.
+
+The [Lean product](../GWBasic/Spec/Numeric/Multiplication.lean) models
+[PC-BASIC's floating multiplication](https://github.com/robhagemans/pcbasic/blob/v2.0.8/pcbasic/basic/values/numbers.py#L600-L620).
+The two normalized fractions multiply to a value between 1/4 inclusive
+and 1 exclusive. One left shift suffices to restore the leading bit.
+Four guard bits remain. A guard digit of 9 becomes 8 before rounding
+halfway cases to even. For example, the exact product `16385*8201`
+is 134373385. PC-BASIC prints `134373376` for `CDBL(16385*8201)`
+and `134373385` for `16385#*8201#`.
+
+[Kraken](../GWBasic/AArch64/Interpreter/Multiplication.lean) uses integer
+registers. Two 24-bit single significands, each with eight guard bits,
+fit a 32×32 multiplication. Doubles need a 56×56 product. With the guard
+bits included, `UMULH` yields the top 64 bits of a 128-bit product.
+[The proof](../GWBasic/Proofs/Interactive/Multiplication/Bounds.lean)
+relates that instruction to division by 2⁶⁴ in the spec.
+
+One underflow case depends on the reference. PC-BASIC tests the working
+exponent against −31 before normalizing the product. This makes
+`1D-20*1D-10` print `0` and `1E-20*1E-10` print `1E-30`.
+Both implementations reproduce those results. Microsoft's 1983
+[exponent routine](https://github.com/microsoft/GW-BASIC/blob/edf82c2ebf6bfe099c2054e0ae125c3efe5769c4/MATH1.ASM#L2913-L2980)
+uses a shared bias check for both precisions. This behavior remains
+unconfirmed on the DOS 3.23 executable.
 
 ```basic
 10 PRINT 32768%;1.5%;&HFFFF;&O177777;&H8000
@@ -570,9 +601,9 @@ PC-BASIC output `"N? x\r\n?Redo from start\r\nN? 2.5\r\n 3 \r\n"`
    [Numeric proofs](../GWBasic/Proofs/Spec/Numeric.lean) and
    [byte-level tests](../Tests/Integration/Numeric.lean) cover storage
    and conversion. The [arithmetic proof](../GWBasic/Proofs/Interactive/Addition/Reduce.lean)
-   covers binary addition and subtraction. The [expression proof](../GWBasic/Proofs/Interactive/Expression/Chain.lean)
-   covers left association and nested groups. Higher-precedence binary
-   operators remain open.
+   covers binary addition, subtraction and multiplication. The [expression proof](../GWBasic/Proofs/Interactive/Expression/Chain.lean)
+   covers unary signs, product precedence, left association and nested groups.
+   Division and exponentiation remain open.
 2. The [Lean tokenizer](../GWBasic/Spec/Tokenizer.lean) and
    [AArch64 scanner](../GWBasic/AArch64/Interpreter/Scanner.lean)
    each handle both keyboard and file input. The [Lean parser](../GWBasic/Spec/Parser.lean)

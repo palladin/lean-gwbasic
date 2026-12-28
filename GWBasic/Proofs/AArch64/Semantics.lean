@@ -10,6 +10,10 @@ open Kraken.AArch64 (MachineState XReg Instr RegOrSp RegOrZr RegWidth)
 set_option maxRecDepth 8192
 set_option maxHeartbeats 3000000
 
+/-- High half of the full unsigned product, as defined by Kraken. -/
+def highProduct (a b : Word) : Word :=
+  (BitVec.ofInt 128 (a.unsigned * b.unsigned)).extractLsb' 64 64
+
 /-- Direct semantics of the Kraken instructions in Interpreter.code. A new
 operand form must have a simulation proof before the image is accepted. -/
 def rule (L : Kraken.Labels) (n i : Nat) : (ins : Instr) → Option (Rule L n i ins)
@@ -61,6 +65,12 @@ def rule (L : Kraken.Labels) (n i : Nat) : (ins : Instr) → Option (Rule L n i 
       intro d p
       change @Except.ok String MachineState ⟨compare d ((val d a).take 64)
         ((val d b).take 64 <<< k.toInt.toNat), p + 4⟩ = _
+      simp [BitVec.take])
+  | ⟨.W64, .UMULH (reg r) (reg a) (reg b)⟩ =>
+    writeReg r (fun get => highProduct (get a) (get b)) (by
+      intro d p
+      change @Except.ok String MachineState ⟨assign d r
+        (highProduct ((val d a).take 64) ((val d b).take 64)), p + 4⟩ = _
       simp [BitVec.take])
   | ⟨.W64, .MADD (reg r) (reg a) (reg b) zr⟩ =>
     writeReg r (fun get => get a * get b) (by

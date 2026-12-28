@@ -39,12 +39,26 @@ private def additions := [
   "A%=40:A%=A%+2:?A%", "A#=1D20:A#=A#+3D20:?A#-A#",
   "A%=32767:A%=A%+1", "?A%", "?1E-38-9E-39", "?1D-38-9D-39"]
 
+private def products := [
+  "?2+3*4;(2+3)*4;2*3+4;2*3*4;2+3*4-5*6", "?-2*-3;2*+3;1--2*3;-(2+3)*4",
+  "?1 + 2 * ( 3 + 4 * ( 5 - 2 ) )", "?2*3:?-4*5", "?1*", "?1**2", "?1+2*",
+  "?CINT(1.5*3);CDBL(1+2*3);CSNG(2*-3);CINT(2.5)*3", "?CINT(32767*2)",
+  "?32767*1;32767*2;181*181;182*182;&H8000*1;&H8000*-1;&H8000*&H8000",
+  "?1D-20*1D-10;1E-20*1E-10;1D-20*1D-9;1E-38*.5;1E-38*.1",
+  "?1E38*2;-1D38*2", "?1E38*2+3", "?1D38*2*0", "?CINT(40000)*0",
+  "A%=3:B!=1.25:C#=2.5#:?A%*B!*C#;A%+B!*C#", "A%=10:A%=A%*A%+2*3:?A%",
+  "?16777217#*1.5!;1.234567890123456#*9.876543210987654#",
+  "?CDBL(16385*8201*3);CDBL(16385*(8201*3))",
+  "?CDBL(16385*8201);CDBL(16385*8202);16385#*8201#",
+  "?16777217#*16777217#-281475010265088#", "?1E-30*1E-30;1D-30*1D-30"]
+
 private def pairs : List String :=
   let values := ["0", "1", "&H8000", "-2", "1.25!", "1.25#", "1E-30", "1D-30",
     "1E30", "1D30", "16777216!", "1234567890123456#"]
-  values.flatMap fun a => values.map fun b => s!"?{a}+{b};{a}-{b}"
+  values.flatMap fun a => values.map fun b => s!"?{a}+{b};{a}-{b};{a}*{b}"
 
 def suites : List (String × List String) := [
+  ("multiplication and precedence", products),
   ("addition and subtraction", additions),
   ("pairs of numeric types", pairs),
   ("syntax and range", syntaxAndRange),

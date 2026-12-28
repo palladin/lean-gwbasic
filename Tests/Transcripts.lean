@@ -182,6 +182,17 @@ def cases : List Case := [
     cmd "?-(-4+1)-2;CINT(1.5+2.25)" [" 1  4 "],
     cmd "?1E38+1E38" ["Overflow"," 1.701412E+38 "],
     cmd "?1+2-" ["Missing operand"], cmd "?&H8000-&H8000" [" 0 "]]⟩,
+  ⟨"multiplication and precedence", [
+    edit "10 A%=2+3*4", edit "20 B#=(2+3)*4", edit "30 PRINT A%;B#;A%*B#",
+    edit "40 PRINT 1.5#*3*2;32767*2",
+    cmd "LIST" ["10 A%=2+3*4", "20 B#=(2+3)*4", "30 PRINT A%;B#;A%*B#",
+      "40 PRINT 1.5#*3*2;32767*2"],
+    cmd "RUN" [" 14  20  280 ", " 9  65534 "],
+    cmd "?1+2*3*4;1*2-3*4" [" 25 -10 "],
+    cmd "?1D38*2;5" ["Overflow", " 1.701411834604692D+38  5 "],
+    cmd "?CINT(200*200)" ["Overflow"], cmd "?1+2*" ["Missing operand"],
+    cmd "?1**2" ["Syntax error"], cmd "?1*" ["Missing operand"],
+    cmd "?1*2+3*4" [" 14 "], cmd "?CDBL(1.234567!*7.654321!)" [" 9.449772834777832 "]]⟩,
   margins]
 
 end GWBasic.Tests.Transcripts

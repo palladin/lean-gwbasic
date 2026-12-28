@@ -15,21 +15,24 @@ set_option maxHeartbeats 3000000
 /-! The operator stack grows from X6. An infix frame is a packed left
 operand followed by its width, the operator and a zero tag. Each frame
 consumes at least two source tokens and occupies at most eleven bytes.
-Unary minus binds before a pending sum. Reduce a sum before starting
-the next one at the same nesting depth. -/
+Unary minus binds first. Only an incoming product can delay a pending
+sum. Equal precedence always reduces from the left. -/
 
 def addStack : Kraken.AArch64.Program := ⸨prog|
 atomReady:
   movz x0, #64000
   cmp x6, x0
-  b.eq sumTest
+  b.eq productTest
   sub x0, x6, #1
   add x27, x25, w0, uxth
   ldrb w8, [x27]
   cmp x8, #45
   b.eq popOperator
   cmp x8, #0
-  b.eq sumReduce
+  b.eq pendingOp
+productTest:
+  cmp x1, #42
+  b.eq sumPush
 sumTest:
   cmp x1, #43
   b.eq sumPush
@@ -54,6 +57,14 @@ sumPush:
   movz x15, #2
   movz x14, #0
   b unaryNext
+pendingOp:
+  cmp x1, #42
+  b.ne sumReduce
+  sub x0, x6, #2
+  add x27, x25, w0, uxth
+  ldrb w8, [x27]
+  cmp x8, #42
+  b.ne sumPush
 sumReduce:
   mov x3, x23
   mov x5, x15
@@ -69,8 +80,8 @@ sumReduce:
   mov x19, x6
   bl readPacked⸩
 
-/-- Two integers take the short signed path when the difference or
-sum fits a signed word. The original operands survive a retry in MBF. -/
+/-- Two integers take the short signed path when the result
+fits a signed word. The original operands survive a retry in MBF. -/
 def addInteger : Kraken.AArch64.Program := ⸨prog|
 sumTypes:
   cmp x15, #2
@@ -91,6 +102,9 @@ sumIntRight:
   movz x21, #0
   sub x21, x21, x16
 sumIntOp:
+  cmp x8, #42
+  b.eq productInt
+sumIntAdd:
   cmp x8, #45
   b.eq sumIntSub
   add x20, x20, x21
@@ -111,7 +125,10 @@ sumIntNegative:
   movz x17, #0
   sub x17, x17, x20
   movz x23, #1
-  b atomReady⸩
+  b atomReady
+productInt:
+  mul x20, x20, x21
+  b sumIntFit⸩
 
 /-- Use the wider precision. X3 holds the operator above the
 sign bit until X5 is free to hold it across the second conversion.
@@ -141,6 +158,9 @@ sumPromote:
   udiv x5, x23, x5
   sub x23, x23, x5, lsl #1
   bl convert
+  cmp x5, #42
+  b.eq productFloat
+sumSign:
   cmp x5, #45
   b.ne sumOrder
   movz x0, #1

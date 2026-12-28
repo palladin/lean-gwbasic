@@ -21,7 +21,7 @@ def evaluate (vars : Values) (xs : Code) := read vars (factor xs)
 def full (vars : Values) (xs : Code) := read vars (expression xs)
 
 def operator : Code → Bool
-  | .char op :: _ => ['*', '/'].contains op
+  | .char op :: _ => op == '/'
   | _ => false
 
 def check (rest : Code) (v : Value) : Result :=
@@ -59,7 +59,7 @@ theorem parsed (vars : Values) (h : operand xs = .ok (e, rest)) :
   | cons x tail =>
     cases x with
     | char op =>
-      by_cases test : op = '*' ∨ op = '/'
+      by_cases test : op = '/'
       · have checked : check (.char op :: tail) = fun _ => .error (trailingError (.char op :: tail)) := by
           funext v
           simp [check, operator, test]
@@ -102,16 +102,21 @@ theorem minus (vars : Values) (xs : Code) :
     simp only [check, Evaluation.bind]
     split <;> rfl
 
-theorem full_spaces (vars : Values) (xs : Code) : full vars (spaces xs) = full vars xs := by
-  have id : spaces (spaces xs) = spaces xs := by
-    induction xs with
-    | nil => rfl
-    | cons t xs ih =>
-      by_cases h : t = .char ' '
-      · subst t; exact ih
-      · simp [spaces, h]
+private theorem spaces_id (xs : Code) : spaces (spaces xs) = spaces xs := by
+  induction xs with
+  | nil => rfl
+  | cons t xs ih =>
+    by_cases h : t = .char ' '
+    · subst t; exact ih
+    · simp [spaces, h]
+
+theorem term_spaces (level : Spec.Parser.Level) (xs : Code) :
+    Spec.Parser.term level (spaces xs) = Spec.Parser.term level xs := by
   have same : factor (spaces xs) = factor xs := by rw [factor, operand_spaces, ← factor]
-  rw [full, expression, same, id, ← expression, ← full]
+  cases level <;> simp only [Spec.Parser.term, same, spaces_id]
+
+theorem full_spaces (vars : Values) (xs : Code) : full vars (spaces xs) = full vars xs := by
+  rw [full, expression, term_spaces, spaces_id, ← expression, ← full]
 
 def wrap (kind : Option NumericType) (e : Expr) :=
   match kind with

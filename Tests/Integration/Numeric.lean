@@ -39,7 +39,15 @@ private def packed : Option Bool := do
   guard ((← Mem.loadBytes j.data.dmem 512 2) == [42, 0])
   guard ((← Mem.loadBytes j.data.dmem 564 4) == [0, 0, 0x2a, 0x86])
   guard ((← Mem.loadBytes j.data.dmem 668 8) == [0, 0, 0, 0, 0, 0, 0, 0x81])
-  let cleared ← submit j "RUN"
+  -- Check a negative signed product, a single with guard digit 9 and
+  -- a double whose least significant byte changes on multiplication.
+  let k ← submit j "A%=A%*-2"
+  let l ← submit k "A!=16385*8201"
+  let m ← submit l "A#=16777217#*16777217#"
+  guard ((← Mem.loadBytes m.data.dmem 512 2) == [0xac, 0xff])
+  guard ((← Mem.loadBytes m.data.dmem 564 4) == [0, 0x26, 0, 0x9c])
+  guard ((← Mem.loadBytes m.data.dmem 668 8) == [0x80, 0, 0, 0, 1, 0, 0, 0xb1])
+  let cleared ← submit m "RUN"
   return (← Mem.loadBytes cleared.data.dmem 512 364).all (· == 0)
 
 #guard packed == some true
@@ -57,7 +65,7 @@ private def storedLine (text : String) : Option Bool := do
 
 #guard ["10 RUN A 1%23456", "20 LIST ? 99999%", "30 RUN PRINT 1.50",
         "40 ?0;28;29;31;34;58;256", "50 ?32767%0", "60 ?2.5!;1.265625#",
-        "70 A%=A%+2:?10-(3-2);A#-16777216!"].all
+        "70 A%=A%+2:?10-(3-2);A#-16777216!", "80 ?1+2*3;(1+2)*3"].all
   fun text => storedLine text == some true
 
 end GWBasic.Tests.Numeric

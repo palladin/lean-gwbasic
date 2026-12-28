@@ -6,7 +6,7 @@ namespace GWBasic.Proofs.Interactive.Entry.Arithmetic
 
 open GWBasic.Core GWBasic.AArch64
 open Kraken.AArch64 (XReg)
-open Spec (AddOp NumericType Value)
+open Spec (BinaryOp NumericType Value)
 open Spec.MBF Spec.MBF.Add Packed
 
 variable {s t : CPU.State} {p : Precision} {gas n : Nat} {neg : Bool} {x : Magnitude}
@@ -60,7 +60,7 @@ private theorem aligned (ok : Normal p x.m) : (x.rounded p true).m % 256 = 0 := 
 
 private theorem checked (num : Number p (x.rounded p true) s)
     (sign : s.get .X23 = signWord neg) (norm : Normal p x.m) (pos : 0 < x.e)
-    (hi : x.e ≤ 256) (lo : n+41 ≤ gas) :
+    (hi : x.e ≤ 382) (lo : n+41 ≤ gas) :
     Done s (exec gas pc%L.sumRound_12 s) n (finish p neg x) := by
   obtain ⟨valid, lower, upper⟩ := Rounding.rounded_normal (x := x) norm true
   obtain ⟨k,rfl⟩ := splitGas gas 2

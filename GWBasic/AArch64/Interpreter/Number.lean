@@ -286,8 +286,6 @@ finishBased:
 
 def atomEnd : Kraken.AArch64.Program := ⸨prog|
 atomEnd:
-  cmp x1, #42
-  b.eq trailingOperator
   cmp x1, #47
   b.eq trailingOperator
   b atomReady

@@ -65,15 +65,19 @@ def rejectAfter (operand : Expr) (error : Diagnostic) : Except Diagnostic Expr :
 
 def trailingError (rest : Code) : Diagnostic :=
   match rest with
-  | .char op :: tail =>
-    if ['+', '-', '*', '/'].contains op && (spaces tail).isEmpty then .missing
-    else .syntaxError
+  | .char '/' :: tail => if (spaces tail).isEmpty then .missing else .syntaxError
   | _ => .syntaxError
 
-def addend? : Code → Option (AddOp × Code)
-  | .char '+' :: tail => some (.plus, tail)
-  | .char '-' :: tail => some (.minus, tail)
-  | _ => none
+/-- The two supported levels of binary operator precedence. -/
+inductive Level where
+  | sum | product
+  deriving DecidableEq
+
+def operator? : Level → Code → Option (BinaryOp × Code)
+  | .sum, .char '+' :: tail => some (.plus, tail)
+  | .sum, .char '-' :: tail => some (.minus, tail)
+  | .product, .char '*' :: tail => some (.times, tail)
+  | _, _ => none
 
 mutual
 /-- Parse one operand, completing each conversion as its parenthesis closes. -/
@@ -103,31 +107,45 @@ termination_by xs => (xs.length, 0)
 def factor (tokens : Code) : Except Diagnostic (Expr × Code) := do
   let (expr, rest) ← operand tokens
   if let .char op :: _ := rest then
-    if ['*', '/'].contains op then
+    if op == '/' then
       return (← rejectAfter expr (trailingError rest), [])
   return (expr, rest)
 termination_by (tokens.length, 1)
 
-/-- Fold left so 10-3-2 parses as (10-3)-2. An invalid right operand
-must not discard a warning or failure from the left operand. -/
-def more (limit : Nat) (left : Expr) (rest : Code) : Except Diagnostic (Expr × Code) := do
-  let some (op, tail) := addend? rest | return (left, rest)
-  if _h : tail.length < limit then
-    match factor tail with
-    | .error d => return (← rejectAfter left d, [])
-    | .ok (right, next) => more tail.length (.binary op left right) next
-  else return (← rejectAfter left .syntaxError, [])
-termination_by (limit, 2)
-
-def expression (tokens : Code) : Except Diagnostic (Expr × Code) := do
-  let (left, rest) ← factor tokens
-  more (spaces tokens).length left rest
+/-- A sum consumes whole products. A product consumes individual factors. -/
+def term (level : Level) (tokens : Code) : Except Diagnostic (Expr × Code) :=
+  match level with
+  | .product => factor tokens
+  | .sum => do
+    let (left, rest) ← factor tokens
+    more .product (spaces tokens).length left rest
 termination_by (tokens.length, 3)
 decreasing_by
   all_goals
     have bound : (spaces tokens).length ≤ tokens.length := (List.dropWhile_suffix _).length_le
     simp_wf
-    first | exact Prod.Lex.left _ _ (by omega) | exact Prod.Lex.right _ (by omega) | grind
+    grind
+
+/-- Fold left so 10-3-2 parses as (10-3)-2. An invalid right operand
+must not discard a warning or failure from the left operand. -/
+def more (level : Level) (limit : Nat) (left : Expr) (rest : Code) : Except Diagnostic (Expr × Code) := do
+  let some (op, tail) := operator? level rest | return (left, rest)
+  if _h : tail.length < limit then
+    match term level tail with
+    | .error d => return (← rejectAfter left d, [])
+    | .ok (right, next) => more level tail.length (.binary op left right) next
+  else return (← rejectAfter left .syntaxError, [])
+termination_by (limit, 2)
+
+def expression (tokens : Code) : Except Diagnostic (Expr × Code) := do
+  let (left, rest) ← term .sum tokens
+  more .sum (spaces tokens).length left rest
+termination_by (tokens.length, 4)
+decreasing_by
+  all_goals
+    have bound : (spaces tokens).length ≤ tokens.length := (List.dropWhile_suffix _).length_le
+    simp_wf
+    grind
 
 end
 

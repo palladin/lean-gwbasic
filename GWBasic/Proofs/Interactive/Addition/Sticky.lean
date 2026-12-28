@@ -7,7 +7,7 @@ namespace GWBasic.Proofs.Interactive.Entry.Arithmetic
 
 open GWBasic.Core GWBasic.AArch64
 open Kraken.AArch64 (XReg)
-open Spec (AddOp NumericType Value)
+open Spec (BinaryOp NumericType Value)
 open Spec.MBF Spec.MBF.Add Packed
 
 variable {s t : CPU.State} {p : Precision} {gas n : Nat} {neg : Bool} {x : Magnitude}

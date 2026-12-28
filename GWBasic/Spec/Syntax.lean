@@ -1,4 +1,4 @@
-import GWBasic.Spec.Numeric.Addition
+import GWBasic.Spec.Numeric.Arithmetic
 
 /-! The syntax of one executable statement. A numbered line stays in
 token form until the interpreter reaches it, even after an edit. -/
@@ -19,7 +19,7 @@ inductive Expr where
   | literal (value : Value)
   | variable (var : Variable)
   | negate (operand : Expr)
-  | binary (op : AddOp) (left right : Expr)
+  | binary (op : BinaryOp) (left right : Expr)
   | convert (dest : NumericType) (operand : Expr)
   /-- Finish evaluating the operand before reporting a malformed suffix. -/
   | invalidAfter (operand : Expr) (error : Diagnostic)

@@ -132,8 +132,8 @@ fresh prompt.
   full-screen cursor movement remain unimplemented.
 - Statements can share a line using `:`. Assignments accept optional `LET`
   and single-letter names from A through Z. Expressions support numeric
-  literals, variables, unary signs, binary `+` and `-`, parentheses, and
-  conversions. Multiplication, division, longer names, string variables
+  literals, variables, unary signs, binary `+`, `-` and `*`, parentheses, and
+  conversions. Division, longer names, string variables
   and `DEFINT` remain open.
   Quoted text, `REM`, apostrophe comments and skipping `DATA` are supported.
 - `PRINT` starts a value on the next row if it would cross the right
@@ -277,6 +277,33 @@ saves `10` and the first minus sign at `sumPush`. Once it reads `3`,
 In `10-(3-2)`, the opening parenthesis keeps the outer subtraction
 pending until the inner one produces `1`.
 
+### Try multiplication and precedence
+
+[examples/multiplication.bas](examples/multiplication.bas) stores
+`2+3*4` in `A%` and `(2+3)*4` in `B#`, then prints both values and
+their product. The second row ends with `32767*2`, which exceeds the
+signed integer range and is evaluated in single precision.
+
+```sh
+lake exe gwbasic examples/multiplication.bas
+lake exe gwbasic --kraken examples/multiplication.bas
+./bin/gwbasic examples/multiplication.bas
+lake exe verify examples/multiplication.bas
+```
+
+```text
+ 14  20  280
+ 9  65534
+```
+
+Unary signs bind first, then `*`, then binary `+` and `-`.
+[`Parser.term`](GWBasic/Spec/Parser.lean) reads a whole product before
+returning it to the sum. In Kraken, `pendingOp` inspects the saved
+operator. In `2+3*4` the `+` stays on the stack while `3*4` produces
+`12`. In `2*3*4` the first `*` reduces before the second one is saved.
+The [precedence proof](GWBasic/Proofs/Interactive/Expression/Precedence.lean)
+connects these decisions to the two parser levels.
+
 The [stack invariant](GWBasic/Proofs/Interactive/Expression/Context.lean)
 reserves six bytes per unit of remaining token weight. Saving a left
 operand and an operator consumes at least two units and needs at most
@@ -365,8 +392,10 @@ values into the token stream. [MBF.lean](GWBasic/AArch64/Interpreter/MBF.lean)
 handles byte access, normalization, decimal scaling and rounding.
 [Number.lean](GWBasic/AArch64/Interpreter/Number.lean) evaluates operands
 and stores typed scalars. [Addition.lean](GWBasic/AArch64/Interpreter/Addition.lean)
-saves pending sums on the operator stack, promotes operands and handles
-carry, cancellation and overflow. [Format.lean](GWBasic/AArch64/Interpreter/Format.lean)
+saves pending operations on the stack, promotes operands and handles
+carry, cancellation and overflow. [Multiplication.lean](GWBasic/AArch64/Interpreter/Multiplication.lean)
+uses `MUL` for single precision and `UMULH` for the high half of a 128-bit
+double-precision product. [Format.lean](GWBasic/AArch64/Interpreter/Format.lean)
 supplies decimal digits for both `PRINT` and `LIST`. These Kraken quotations
 use integer instructions throughout.
 
@@ -433,7 +462,7 @@ The interpreter looks up its value when it executes the statement.
 |---|---|
 | Source | [Source.lean](GWBasic/Spec/Source.lean) defines `Token`, `Code` and numbered lines. `expand` supplies the spelling for `LIST` and `EDIT`. |
 | Tokenization | [Tokenizer.lean](GWBasic/Spec/Tokenizer.lean) recognizes keywords, shorthand and numeric spellings. `parseInput` distinguishes direct input from a numbered edit. |
-| Numbers | [Literal.lean](GWBasic/Spec/Numeric/Literal.lean) chooses precision. [MBF.lean](GWBasic/Spec/Numeric/MBF.lean) defines the packed words. [Conversion.lean](GWBasic/Spec/Numeric/Conversion.lean) converts values. [Addition.lean](GWBasic/Spec/Numeric/Addition.lean) defines `+` and `-`. [Format.lean](GWBasic/Spec/Numeric/Format.lean) generates decimal text. |
+| Numbers | [Literal.lean](GWBasic/Spec/Numeric/Literal.lean) chooses precision. [MBF.lean](GWBasic/Spec/Numeric/MBF.lean) defines the packed words. [Conversion.lean](GWBasic/Spec/Numeric/Conversion.lean) converts values. [Arithmetic.lean](GWBasic/Spec/Numeric/Arithmetic.lean) selects integer or MBF [addition and subtraction](GWBasic/Spec/Numeric/Addition.lean) and [multiplication](GWBasic/Spec/Numeric/Multiplication.lean). [Format.lean](GWBasic/Spec/Numeric/Format.lean) generates decimal text. |
 | Storage | [Store.lean](GWBasic/Spec/Store.lean) keeps numbered lines in order. Each line holds its tokens, including any syntax errors. |
 | Syntax | [Syntax.lean](GWBasic/Spec/Syntax.lean) defines `Statement`, `Expr`, `PrintItem` and line references. |
 | Parsing | [Parser.lean](GWBasic/Spec/Parser.lean) reads one statement. A jump can skip a later error on the same line. |
@@ -559,8 +588,8 @@ the parser and evaluator to the assembly routines used by
 | [`keyword_lookup`](GWBasic/Proofs/Interactive/Keywords.lean) | For every candidate word, the two keyword tables agree on the token byte and the scanner mode. |
 | [`Scan.tokenize`](GWBasic/Proofs/Interactive/Tokenizer.lean) | The scanner stages the source tokens, with matching numeric payloads, line references and overflow warnings. |
 | [`Store.edit_matches`](GWBasic/Proofs/Interactive/Store.lean) | All numbered edits preserve the workspace representation and line ordering. Deleting a missing line and exceeding program capacity report the same errors and leave the workspace intact. |
-| [`Arithmetic.reduce`](GWBasic/Proofs/Interactive/Addition/Reduce.lean) | Each addition or subtraction produces the specified typed value and any overflow warning. |
-| [`Expression.chain`](GWBasic/Proofs/Interactive/Expression/Chain.lean) | The operator stack implements the parser’s left-to-right evaluation, including grouped subexpressions and diagnostics. |
+| [`Arithmetic.reduce`](GWBasic/Proofs/Interactive/Addition/Reduce.lean) | Each addition, subtraction or multiplication produces the specified typed value and any overflow warning. |
+| [`Expression.chain`](GWBasic/Proofs/Interactive/Expression/Chain.lean) | The operator stack implements precedence, left association, grouped subexpressions and diagnostics. |
 | [`Format.format`](GWBasic/Proofs/Interactive/Format/Render.lean) | For every packed single or double, the assembly writes the same magnitude text as the spec and reports its byte count. |
 | [`Listing.renderLine`](GWBasic/Proofs/Interactive/Listing/Numbers.lean) | The line writer emits the expanded source for `LIST` and captures the editable prefix for `EDIT` and automatic correction. |
 | [`replay_correct`](GWBasic/Proofs/Interactive.lean) | Every finite key script gives `Agree` for all break replies, including programs that run forever. |
@@ -640,8 +669,8 @@ the exact strings.
 
 [Batch.load](GWBasic/Core/Batch.lean) submits the file rows to either
 interpreter. [Tests/Proofs/Validation.lean](Tests/Proofs/Validation.lean) checks agreement
-of their effect trees for all 129 recorded file cases. It also checks each
-of the 769 numeric commands as a separate one-line stored program. File
+of their effect trees for all 133 recorded file cases. It also checks each
+of the 791 numeric commands as a separate one-line stored program. File
 decoding and OS stream handling are outside the agreement theorem.
 
 ## Running the tests
@@ -654,7 +683,7 @@ lake exe compare_pcbasic
 ```
 
 [CompareSession.lean](CompareSession.lean) compares both interactive CLIs
-with [14 recorded PC-BASIC sessions](Tests/Transcripts.lean) covering 200
+with [15 recorded PC-BASIC sessions](Tests/Transcripts.lean) covering 214
 input lines, including exact numeric padding and CRLF. To check a live
 PC-BASIC installation or exercise the full 60,300-byte program store, run
 these optional checks.
@@ -665,7 +694,7 @@ lake exe compare_session --pcbasic /absolute/path/to/pcbasic --numeric
 lake exe compare_session --capacity
 ```
 
-The optional `--numeric` run takes [769 additional commands](Tests/NumericInputs.lean)
+The optional `--numeric` run takes [791 additional commands](Tests/NumericInputs.lean)
 through exponent limits, rounding boundaries, conversions, arithmetic and diagnostics.
 It obtains the expected bytes directly from PC-BASIC.
 
@@ -679,7 +708,7 @@ lake exe compare_pcbasic --native ./bin/gwbasic
 ```
 
 The [Lean comparison script](ComparePCBasic.lean) checks both command-line
-backends against 129 [recorded PC-BASIC cases](Tests/PCBasic.lean). It
+backends against 133 [recorded PC-BASIC cases](Tests/PCBasic.lean). It
 compares display output, diagnostics and exit status without requiring a
 local PC-BASIC installation. `lake test` also tokenizes the 42 BASIC programs
 in the [compatibility notes](docs/GW-BASIC.md).
@@ -701,9 +730,11 @@ run `lake exe bench --native ./bin/gwbasic`.
 
 Each file test runs one million BASIC statements after setup. `GOTO`
 jumps to itself. `PRINT` alternates `PRINT 42` and `GOTO 10`, producing
-500,000 rows. The arithmetic tests start at 1 and alternate `A=7-A+3`
-and `GOTO 20`, with the same type suffix on the variable and all literals.
-A separate check prints the first two results, 9 and 1.
+500,000 rows. Each arithmetic loop alternates one assignment with
+`GOTO 20`. The addition tests start at 1 and execute `A=7-A+3`. The
+multiplication tests start at 3 and execute `A=A*-1`. Each loop uses
+the same type suffix on the variable and all literals. A separate
+check prints the first two results, 9 and 1 or −3 and 3.
 
 `Session` pipes 1,000 repetitions of two numbered edits, `LIST`, `RUN`
 and `NEW` into one interactive session. The timer includes process launch

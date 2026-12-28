@@ -7,12 +7,12 @@ namespace GWBasic.Proofs.Interactive.Entry.Arithmetic
 
 open GWBasic.Core GWBasic.AArch64
 open Kraken.AArch64 (XReg)
-open Spec (AddOp NumericType Value)
+open Spec (BinaryOp NumericType Value)
 open Spec.MBF Spec.MBF.Add Packed
 
 variable {s t : CPU.State} {p : Precision} {gas n : Nat} {neg : Bool} {x : Magnitude}
 
-variable {v : Value} {op : AddOp}
+variable {v : Value} {op : BinaryOp}
 
 def Fits (p : Precision) (v : Value) := v.kind = .double → p = .double
 
@@ -53,10 +53,10 @@ theorem promoteCall (h : Holds s v) (target : s.get .X8 = width (dest p))
   · contradiction
 
 /-- Until X5 is free, the operator occupies bits above the low sign bit of X3. -/
-def tagged (op : AddOp) (negative : Bool) : Word :=
+def tagged (op : BinaryOp) (negative : Bool) : Word :=
   signWord negative + (opWord op <<< (1:Nat))
 
-structure Waiting (s : CPU.State) (v : Value) (op : AddOp) : Prop where
+structure Waiting (s : CPU.State) (v : Value) (op : BinaryOp) : Prop where
   tag : s.get .X3 = tagged op v.negative
   code : s.get .X5 = width v.kind
   expo : v.kind ≠ .integer → s.get .X7 = .ofInt 64 (magnitude v).e
@@ -70,7 +70,7 @@ theorem Waiting.frame {rs} (h : Waiting s v op) (fr : Frame s t rs)
 
 verify_pc L.sumPromote .. L.sumPromote_56
 
-private theorem unpackTag (op : AddOp) (neg : Bool) :
+private theorem unpackTag (op : BinaryOp) (neg : Bool) :
     tagged op neg / 2 = opWord op ∧
     tagged op neg - ((tagged op neg / 2) <<< (1:Nat)) = signWord neg := by
   cases op <;> cases neg <;> decide

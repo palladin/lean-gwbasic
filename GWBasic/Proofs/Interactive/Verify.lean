@@ -95,6 +95,8 @@ private def step (id : Ident) (addr : Nat) (ins : Instr) : M Unit := do
   | ⟨.W64, .SUB_s (reg r) (reg a) ⟨reg b, k, .LSL⟩⟩ =>
     put r (← `($(← get a) - $(← shifted b k)))
   | ⟨.W64, .SUBS_s zr (reg a) ⟨reg b, k, .LSL⟩⟩ => cmp a (← shifted b k)
+  | ⟨.W64, .UMULH (reg r) (reg a) (reg b)⟩ =>
+    put r (← `(CPU.highProduct $(← get a) $(← get b)))
   | ⟨.W64, .MADD (reg r) (reg a) (reg b) zr⟩ =>
     put r (← `($(← get a) * $(← get b)))
   | ⟨.W64, .MADD (reg r) (reg a) (reg b) (reg c)⟩ =>

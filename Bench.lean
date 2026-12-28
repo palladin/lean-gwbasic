@@ -56,13 +56,18 @@ private def workloads (dir spec native : FilePath) : IO (List Workload) := do
     (String.join (List.replicate (steps / 2) "42\n"))
   let mut cases := [jump]
   for (name, suffix) in [("Integer", "%"), ("Single", "!"), ("Double", "#")] do
-    let body := s!"10 A{suffix}=1{suffix}\n20 A{suffix}=7{suffix}-A{suffix}+3{suffix}\n"
-    -- Check two successive values before timing the silent loop.
-    let probe := dir / "probe.bas"
-    IO.FS.writeFile probe (body ++ "30 PRINT A" ++ suffix ++ "\n40 GOTO 20\n")
-    for exe in [spec, native] do
-      discard <| timed exe (fileRun probe 7 "9\n1\n")
-    cases := cases ++ [← listing dir name (body ++ "30 GOTO 20\n") 1]
+    let var := "A" ++ suffix
+    let add := s!"7{suffix}-{var}+3{suffix}"
+    let mul := s!"{var}*-1{suffix}"
+    for (label, start, expr, expected) in [(name, 1, add, "9\n1\n"),
+        ("Mul " ++ suffix, 3, mul, "-3\n3\n")] do
+      let body := s!"10 {var}={start}{suffix}\n20 {var}={expr}\n"
+      -- Check two successive values before timing the silent loop.
+      let probe := dir / "probe.bas"
+      IO.FS.writeFile probe (body ++ s!"30 PRINT {var}\n40 GOTO 20\n")
+      for exe in [spec, native] do
+        discard <| timed exe (fileRun probe 7 expected)
+      cases := cases ++ [← listing dir label (body ++ "30 GOTO 20\n") 1]
   return cases ++ [print, ⟨"Session", session 0, session sessions⟩]
 
 private def median (times : List Nat) : Nat :=

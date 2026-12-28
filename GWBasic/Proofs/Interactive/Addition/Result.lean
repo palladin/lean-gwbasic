@@ -8,7 +8,7 @@ namespace GWBasic.Proofs.Interactive.Entry.Arithmetic
 
 open GWBasic.Core GWBasic.AArch64
 open Kraken.AArch64 (XReg)
-open Spec (AddOp NumericType Value)
+open Spec (BinaryOp NumericType Value)
 open Spec.MBF Spec.MBF.Add Packed
 
 variable {s t : CPU.State} {p : Precision} {gas n : Nat} {neg : Bool} {x : Magnitude}
@@ -31,9 +31,9 @@ theorem Done.before {run answer rs} (h : Done t run n answer)
     exact .warning lo (((fr.weaken sub).weaken (by decide)).trans ft) col val step
 
 def Valid (p : Precision) (x : Magnitude) :=
-  x = ⟨0,0⟩ ∨ Normal p x.m ∧ 0 < x.e ∧ x.e ≤ 256
+  x = ⟨0,0⟩ ∨ Normal p x.m ∧ 0 < x.e ∧ x.e ≤ 382
 
-theorem expNat {e : Int} (lo : 0 ≤ e) (hi : e ≤ 257) :
+theorem expNat {e : Int} (lo : 0 ≤ e) (hi : e ≤ 383) :
     (BitVec.ofInt 64 e).toNat = e.toNat := by
   conv => lhs; rw [← Int.toNat_of_nonneg lo, BitVec.ofInt_natCast, BitVec.toNat_ofNat, Nat.mod_eq_of_lt (by omega)]
 

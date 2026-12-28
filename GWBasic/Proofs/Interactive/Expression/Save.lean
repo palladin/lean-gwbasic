@@ -3,31 +3,31 @@ import GWBasic.Proofs.Interactive.Assignment.Write
 import GWBasic.Proofs.Interactive.Addition.Operands
 import GWBasic.Proofs.Interactive.Store.Region
 
-/-! A pending sum saves its left operand in the same packed format as a variable. Width, operator and a zero tag follow it. -/
+/-! A pending binary operator saves its left operand in the same packed format as a variable. Width, operator and a zero tag follow it. -/
 
 namespace GWBasic.Proofs.Interactive.Entry.Flow.Expression
 
 open GWBasic.Core GWBasic.AArch64
 open Kraken.AArch64 (XReg)
-open Spec (Code Token Keyword Expr Value Values NumericType Evaluation Diagnostic spaces AddOp)
-open Spec.Parser (operand factor expression primary rejectAfter trailingError addend?)
+open Spec (Code Token Keyword Expr Value Values NumericType Evaluation Diagnostic spaces BinaryOp)
+open Spec.Parser (operand factor expression primary rejectAfter trailingError)
 open Packed
 
 variable {s : Spec.State} {p : Spec.Cursor} {m t : CPU.State} {gas stop n : Nat}
   {xs ys tail : Code} {v : Value} {x : Token} {rs : List XReg} {st : Stack}
-  {op : AddOp}
+  {op : BinaryOp}
 
 open Arithmetic (byte opWord)
 
 def payload (v : Value) := valueBytes (storageValue v)
-def pending (v : Value) (op : AddOp) := payload v ++ [(bytes v.kind).toUInt8, byte op, 0]
-def Stack.save (st : Stack) (v : Value) (op : AddOp) :=
+def pending (v : Value) (op : BinaryOp) := payload v ++ [(bytes v.kind).toUInt8, byte op, 0]
+def Stack.save (st : Stack) (v : Value) (op : BinaryOp) :=
   {st with ops := st.ops ++ pending v op}
 
 theorem payload_length (v : Value) : (payload v).length = bytes v.kind := by
   rw [payload,Packed.size,storageValue_kind]
 
-theorem pending_length (v : Value) (op : AddOp) :
+theorem pending_length (v : Value) (op : BinaryOp) :
     (pending v op).length = bytes v.kind + 3 := by simp [pending,payload_length]
 
 verify_pc L.sumPush .. L.sumPush_64

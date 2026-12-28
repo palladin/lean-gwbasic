@@ -7,12 +7,12 @@ namespace GWBasic.Proofs.Interactive.Entry.Arithmetic
 
 open GWBasic.Core GWBasic.AArch64
 open Kraken.AArch64 (XReg)
-open Spec (AddOp NumericType Value)
+open Spec (BinaryOp NumericType Value)
 open Spec.MBF Spec.MBF.Add Packed
 
 variable {s t : CPU.State} {p : Precision} {gas n : Nat} {neg : Bool} {x : Magnitude}
 
-variable {a b : Int16} {op : AddOp} {l r : Value}
+variable {a b : Int16} {op : BinaryOp} {l r : Value}
 
 verify_pc L.sumTypes .. L.sumTypes_16
 verify_pc L.sumIntFit_16 .. L.sumIntNegative_12
@@ -48,22 +48,22 @@ private theorem returnInt {z : Int} (fmt : s.get .X15 = 2)
 
 private theorem useInt (left : Holds s (.integer a)) (right : Other s (.integer b))
     (oper : s.get .X8 = opWord op) (bias : s.get .X0 = 32768)
-    (lo : n+1767 ≤ gas) :
-    Done s (exec gas pc%L.sumInt s) n (Value.add op (.integer a) (.integer b)) := by
-  obtain ⟨j,rfl⟩ := splitGas gas 18
+    (lo : n+1771 ≤ gas) :
+    Done s (exec gas pc%L.sumInt s) n (Value.binary op (.integer a) (.integer b)) := by
+  obtain ⟨j,rfl⟩ := splitGas gas 20
   obtain ⟨g,t,fuel,run,fr,z⟩ := intRun left right oper bias j
-  rw [run,Value.add]
-  by_cases fit : inRange (result op a b)
-  · rw [ite_eq_left fit,ite_eq_left (by simpa only [result,inRange] using fit)]
+  rw [run,Value.binary]
+  by_cases fit : inRange (op.integer a b)
+  · rw [ite_eq_left fit,ite_eq_left (by simpa only [inRange] using fit)]
     exact (returnInt (gas := g) (n := n) ((fr.reg _ (by decide)).trans left.2.1) z
       ((fr.reg _ (by decide)).trans bias) fit (by omega)).before fr
-  rw [ite_eq_right fit,ite_eq_right (by simpa only [result,inRange] using fit)]
+  rw [ite_eq_right fit,ite_eq_right (by simpa only [inRange] using fit)]
   exact (floatRun (gas := g) (n := n) (left.frame fr) (right.frame fr)
     ((fr.reg _ (by decide)).trans oper) (by omega)).before fr
 
 private theorem bothInt (left : Holds s (.integer a)) (right : Other s (.integer b))
     (oper : s.get .X8 = opWord op) (lo : n+1772 ≤ gas) :
-    Done s (exec gas pc%L.sumTypes_16 s) n (Value.add op (.integer a) (.integer b)) := by
+    Done s (exec gas pc%L.sumTypes_16 s) n (Value.binary op (.integer a) (.integer b)) := by
   obtain ⟨k,rfl⟩ := splitGas gas 1
   rw [more (step%L.sumTypes_16 _)]
   have fr : Frame s (s.put .X0 32768) [.X0] := Frame.refl.put (by decide)
@@ -74,10 +74,10 @@ private theorem integer (k : NumericType) : width k = 2#64 ↔ k = .integer := b
 
 theorem reduce (left : Holds s l) (right : Other s r) (oper : s.get .X8 = opWord op)
     (lo : n+1776 ≤ gas) :
-    Done s (exec gas pc%L.sumTypes s) n (Value.add op l r) := by
+    Done s (exec gas pc%L.sumTypes s) n (Value.binary op l r) := by
   have fallback {g t} (fr : Frame s t []) (different : l.kind ≠ .integer ∨ r.kind ≠ .integer)
-      (enough : n+1749 ≤ g) : Done s (exec g pc%L.sumFloat t) n (Value.add op l r) := by
-    have answer : Value.add op l r = floating op (precision l.kind r.kind) l r := by
+      (enough : n+1751 ≤ g) : Done s (exec g pc%L.sumFloat t) n (Value.binary op l r) := by
+    have answer : Value.binary op l r = floating op (precision l.kind r.kind) l r := by
       cases l <;> cases r <;> first | rfl | simp [Value.kind] at different
     rw [answer]
     exact (floatRun (left.frame fr) (right.frame fr) ((fr.reg _ (by decide)).trans oper) enough).before fr

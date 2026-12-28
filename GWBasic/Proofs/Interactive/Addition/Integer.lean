@@ -6,14 +6,15 @@ namespace GWBasic.Proofs.Interactive.Entry.Arithmetic
 
 open GWBasic.Core GWBasic.AArch64
 open Kraken.AArch64 (XReg)
-open Spec (AddOp NumericType Value)
+open Spec (BinaryOp NumericType Value)
 open Spec.MBF Spec.MBF.Add Packed
 
 variable {s t : CPU.State} {p : Precision} {gas n : Nat} {neg : Bool} {x : Magnitude}
 
-variable {a b : Int16} {op : AddOp}
+variable {a b : Int16} {op : BinaryOp}
 
 verify_pc L.sumInt .. L.sumIntFit_12
+verify_pc L.productInt .. L.productInt_4
 
 private theorem signed {v : Word} (z : Int16) (mag : v.toNat = z.toInt.natAbs) :
     (if signWord (Value.integer z).negative = 0#64 then v else 0#64-v) = BitVec.ofInt 64 z.toInt := by
@@ -61,26 +62,33 @@ private theorem second (h : Other s (.integer b)) (gas : Nat) :
   · keep_registers
   · simp only [get_put,get_compared,ite_true,reduceCtorEq,ite_false,BitVec.shiftLeft_zero]; exact val
 
-def result (op : AddOp) (a b : Int16) : Int :=
-  if op == .minus then a.toInt - b.toInt else a.toInt + b.toInt
-
 private theorem calculate (opCode : s.get .X8 = opWord op)
     (l : s.get .X20 = .ofInt 64 a.toInt) (r : s.get .X21 = .ofInt 64 b.toInt) (gas : Nat) :
-    ∃ g t, gas ≤ g ∧ exec (gas+4) pc%L.sumIntOp s = exec g pc%L.sumIntFit t ∧
-      Frame s t [.X20] ∧ t.get .X20 = .ofInt 64 (result op a b) := by
+    ∃ g t, gas ≤ g ∧ exec (gas+6) pc%L.sumIntOp s = exec g pc%L.sumIntFit t ∧
+      Frame s t [.X20] ∧ t.get .X20 = .ofInt 64 (op.integer a b) := by
   execute_pc L.sumIntOp .. L.sumIntOp_4
+  by_cases mul : op = .times
+  · subst op
+    rw [ite_eq_left (by simp [compared_eq,opCode,isTimes])]
+    execute_pc L.productInt .. L.productInt_4
+    refine ⟨_,_,by omega,rfl,?_,?_⟩
+    · keep_registers
+    · simp [get_put,get_compared,l,r,BinaryOp.integer,BitVec.ofInt_mul]
+  rw [ite_eq_right (by simp [compared_eq,opCode,isTimes,mul])]
+  execute_pc L.sumIntAdd .. L.sumIntAdd_4
   cases op with
+  | times => contradiction
   | plus =>
-    rw [ite_eq_right (by simp [compared_eq,opCode,isMinus])]
-    execute_pc L.sumIntOp_8 .. L.sumIntOp_12
+    rw [ite_eq_right (by simp [compared_eq,get_compared,opCode,isMinus])]
+    execute_pc L.sumIntAdd_8 .. L.sumIntAdd_12
     refine ⟨_,_,by omega,rfl,?_,?_⟩
     · keep_registers
-    · simp [get_put,get_compared,l,r,result,BitVec.ofInt_add]
+    · simp [get_put,get_compared,l,r,BinaryOp.integer,BitVec.ofInt_add]
   | minus =>
-    rw [ite_eq_left (by simp [compared_eq,opCode,isMinus]),more (step%L.sumIntSub _)]
+    rw [ite_eq_left (by simp [compared_eq,get_compared,opCode,isMinus]),more (step%L.sumIntSub _)]
     refine ⟨_,_,by omega,rfl,?_,?_⟩
     · keep_registers
-    · simp [get_put,get_compared,l,r,result,Int.sub_eq_add_neg,BitVec.ofInt_add,
+    · simp [get_put,get_compared,l,r,BinaryOp.integer,Int.sub_eq_add_neg,BitVec.ofInt_add,
         BitVec.ofInt_neg,BitVec.sub_eq_add_neg]
 
 def inRange (z : Int) := -32768 ≤ z ∧ z ≤ 32767
@@ -90,7 +98,7 @@ instance (z : Int) : Decidable (inRange z) := by unfold inRange; infer_instance
 abbrev intRegs : List XReg := [.X20,.X21,.X22]
 
 private theorem test {z : Int} (sum : s.get .X20 = .ofInt 64 z) (bias : s.get .X0 = 32768)
-    (lo : -65536 ≤ z) (hi : z ≤ 65535) (gas : Nat) :
+    (lo : -1073741824 ≤ z) (hi : z ≤ 1073741824) (gas : Nat) :
     ∃ t, exec (gas+4) pc%L.sumIntFit s =
       exec gas (if inRange z then pc%L.sumIntFit_16 else pc%L.sumFloat) t ∧ Frame s t [.X21,.X22] := by
   execute_pc L.sumIntFit .. L.sumIntFit_12
@@ -108,20 +116,23 @@ private theorem test {z : Int} (sum : s.get .X20 = .ofInt 64 z) (bias : s.get .X
 
 theorem intRun (l : Holds s (.integer a)) (r : Other s (.integer b))
     (oper : s.get .X8 = opWord op) (bias : s.get .X0 = 32768) (gas : Nat) :
-    ∃ g t, gas ≤ g ∧ exec (gas+18) pc%L.sumInt s =
-      exec g (if inRange (result op a b) then pc%L.sumIntFit_16 else pc%L.sumFloat) t ∧
-      Frame s t intRegs ∧ t.get .X20 = .ofInt 64 (result op a b) := by
-  obtain ⟨g,u,fuel,run,fr,left⟩ := first l (gas+13)
+    ∃ g t, gas ≤ g ∧ exec (gas+20) pc%L.sumInt s =
+      exec g (if inRange (op.integer a b) then pc%L.sumIntFit_16 else pc%L.sumFloat) t ∧
+      Frame s t intRegs ∧ t.get .X20 = .ofInt 64 (op.integer a b) := by
+  obtain ⟨g,u,fuel,run,fr,left⟩ := first l (gas+15)
   obtain ⟨k,rfl⟩ := splitGas g 5
   obtain ⟨g,v,fuel',run',fv,right⟩ := second (r.frame fr) k
   have prior : Frame s v intRegs := (fr.weaken (by decide)).trans (fv.weaken (by decide))
-  obtain ⟨j,rfl⟩ := splitGas g 4
+  obtain ⟨j,rfl⟩ := splitGas g 6
   obtain ⟨g,w,fuel'',run'',fw,z⟩ := calculate ((prior.reg _ (by decide)).trans oper)
     ((fv.reg _ (by decide)).trans left) right j
   have frame := prior.trans (fw.weaken (by decide))
-  have range : -65536 ≤ result op a b ∧ result op a b ≤ 65535 := by
+  have range : -1073741824 ≤ op.integer a b ∧ op.integer a b ≤ 1073741824 := by
     have := a.le_toInt; have := a.toInt_lt; have := b.le_toInt; have := b.toInt_lt
-    unfold result; split <;> omega
+    have bound := Nat.mul_le_mul (show a.toInt.natAbs ≤ 32768 by omega)
+      (show b.toInt.natAbs ≤ 32768 by omega)
+    rw [← Int.natAbs_mul] at bound
+    cases op <;> simp only [BinaryOp.integer] <;> omega
   obtain ⟨i,rfl⟩ := splitGas g 4
   obtain ⟨t,check,ft⟩ := test z ((frame.reg _ (by decide)).trans bias) range.1 range.2 i
   exact ⟨i,t,by omega,run.trans (run'.trans (run''.trans check)),frame.trans (ft.weaken (by decide)),

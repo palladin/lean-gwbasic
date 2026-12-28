@@ -1,7 +1,6 @@
 import GWBasic.Proofs.Interactive.Expression.Stack
 
-/-! A factor ends before the next addition or subtraction. The
-unsupported multiplicative operators retain their diagnostics. -/
+/-! Division remains unsupported. Preserve the missing operand diagnostic for a trailing slash. -/
 
 namespace GWBasic.Proofs.Interactive.Entry.Flow.Expression
 
@@ -15,7 +14,7 @@ variable {s : Spec.State} {p : Spec.Cursor} {m t : CPU.State} {gas stop n : Nat}
   {xs ys tail : Code} {v : Value} {x : Token} {rs : List XReg}
 variable {st : Stack} {b : UInt8}
 
-verify_pc L.atomEnd .. L.atomEnd_16
+verify_pc L.atomEnd .. L.atomEnd_8
 verify_pc L.trailingOperator .. L.trailingOperator_28
 
 abbrev Finish := Nat → Value → Code → Spec.Response
@@ -46,21 +45,20 @@ abbrev Step (s : Spec.State) (p : Spec.Cursor) (stop : Nat) (st : Stack)
   ∀ finish, Success s p stop st xs budget finish → Sim (present s p r finish) run
 
 private def tests : List Test.Case :=
-  [⟨.eq,42,pc%L.trailingOperator⟩,⟨.eq,47,pc%L.trailingOperator⟩]
+  [⟨.eq,47,pc%L.trailingOperator⟩]
 
-private theorem branches : Test.Chain .X1 pc%L.atomEnd_16 pc%L.atomEnd tests := by
-  test_chain L.atomEnd to L.atomEnd_16
+private theorem branches : Test.Chain .X1 pc%L.atomEnd_8 pc%L.atomEnd tests := by
+  test_chain L.atomEnd to L.atomEnd_8
 
-private theorem target : ∀ b : UInt8, Test.select pc%L.atomEnd_16 (CPU.widen b) tests =
-    if b = 42 ∨ b = 47 then pc%L.trailingOperator else pc%L.atomEnd_16 := by decide +kernel
+private theorem target : ∀ b : UInt8, Test.select pc%L.atomEnd_8 (CPU.widen b) tests =
+    if b = 47 then pc%L.trailingOperator else pc%L.atomEnd_8 := by decide +kernel
 
 theorem opTest (ok : Store.CodeOK xs) :
-    head xs = 42 ∨ head xs = 47 ↔
+    head xs = 47 ↔
       operator (splitArgs xs).1 = true := by
   have eq (b : UInt8) (lo : 32 ≤ b.toNat) (hi : b.toNat ≤ 126)
       (n : b ≠ 58) (a : b ≠ 39) := split_begins ok lo hi n a
-  rw [eq 42 (by decide) (by decide) (by decide) (by decide),
-      eq 47 (by decide) (by decide) (by decide) (by decide)]
+  rw [eq 47 (by decide) (by decide) (by decide) (by decide)]
   cases (splitArgs xs).1 with
   | nil => simp [begins, operator]
   | cons x tail => cases x <;> simp [begins, operator] <;> rfl
@@ -72,16 +70,7 @@ private theorem trailing (h : Context s p stop st xs m)
     (op : operator (splitArgs xs).1 = true) (enough : reserve p + 14 + 6*size xs ≤ gas) :
     Sim (Spec.report .terminal s p.line (trailingError (splitArgs xs).1)) (exec gas pc%L.trailingOperator m) := by
   have raw := (opTest h.cur.ok).mpr op
-  have char : ∃ c ys, xs = .char c :: ys ∧ ['*', '/'].contains c = true := by
-    rcases raw with eq | eq
-    · obtain ⟨ys, e⟩ := (head_char (b := 42) h.cur.ok (by decide) (by decide)).mp eq
-      exact ⟨_, ys, e, by decide⟩
-    · obtain ⟨ys, e⟩ := (head_char (b := 47) h.cur.ok (by decide) (by decide)).mp eq
-      exact ⟨_, ys, e, by decide⟩
-  obtain ⟨c, ys, rfl, allowed⟩ := char
-  have plain : c ≠ ':' ∧ c ≠ '\'' ∧ c ≠ '"' := by
-    simp at allowed
-    rcases allowed with rfl | rfl <;> decide
+  obtain ⟨ys, rfl⟩ := (head_char (b := 47) h.cur.ok (by decide) (by decide)).mp raw
   have used : leading (packed ys) ≤ size ys := leading_le _
   rw [size_cons] at enough
   obtain ⟨k, rfl⟩ : ∃ k, gas = k+5+leading (packed ys)*5+2 :=
@@ -90,12 +79,9 @@ private theorem trailing (h : Context s p stop st xs m)
   change exec (k+5+leading (packed ys)*5+1) pc%L.nextChar (m.put .X30 pc%L.trailingOperator_4) = _ at read
   obtain ⟨g, t, lo, run, ft, _⟩ := cur.testEnd boundary (by omega : reserve p + 1 + 6 ≤ k)
   have active := (h.status.keep fr).keep ft
-  rw [more (step%L.trailingOperator _), read, run, split_cons _ (by simp [plain.1]) (by simp [plain.2.1])
-    (by simp [plain.2.2])]
+  rw [more (step%L.trailingOperator _), read, run, split_cons _ (by decide) (by decide) (by decide)]
   dsimp only
-  have all : ['+', '-', '*', '/'].contains c = true := by simp at allowed ⊢; grind
-  rw [trailingError, all, Bool.true_and, split_spaces]
-  dsimp only
+  rw [show Char.ofNat (47 : UInt8).toNat = '/' by rfl, trailingError, split_spaces]
   by_cases empty : spaces (splitArgs ys).1 = []
   · rw [ite_eq_left empty, empty]
     exact diagnostic .missing active (by omega)
@@ -109,18 +95,18 @@ theorem checkEnd (h : Context s p stop st xs m) (val : Holds m v)
     (k : ∀ {g t}, gas ≤ g+8 → Context s p stop st xs t → Holds t v →
       operator (splitArgs xs).1 = false → Sim (finish s.column v (splitArgs xs).1) (exec g pc%L.atomReady t)) :
     Sim (present s p (check (splitArgs xs).1 v) finish) (exec gas pc%L.atomEnd m) := by
-  obtain ⟨j, rfl⟩ := splitGas gas 4
+  obtain ⟨j, rfl⟩ := splitGas gas 2
   obtain ⟨g, t, fuel, branch, fr, _⟩ := h.cur.tests branches j
   rw [target] at branch
   simp only [opTest h.cur.ok] at branch
-  have step : exec (j+4) pc%L.atomEnd m = _ := branch
+  have step : exec (j+2) pc%L.atomEnd m = _ := branch
   rw [step, check]
   by_cases op : operator (splitArgs xs).1 = true
   · rw [ite_eq_left op, ite_eq_left op]
     exact trailing (h.keep fr) op (by omega)
   · rw [ite_eq_right op, ite_eq_right op]
     obtain ⟨l, rfl⟩ := splitGas g 1
-    rw [more (step%L.atomEnd_16 _)]
+    rw [more (step%L.atomEnd_8 _)]
     exact k (by omega) (h.keep fr) (val.frame fr) (by simpa using op)
 
 theorem resolved {budget : Nat} (h : Context s p stop st ys m) (val : Holds m v)
