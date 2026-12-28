@@ -1,5 +1,7 @@
-import GWBasic
-import GWBasic.Session.Terminal
+import App
+import GWBasic.Spec
+import GWBasic.AArch64.Batch
+import GWBasic.AArch64.Runner
 
 open GWBasic
 
@@ -72,63 +74,9 @@ private def parseArgs (args : List String) (file : Option String := none)
     | some _ => throw "Expected only one BASIC file"
     | none => parseArgs rest (some arg) command
 
-private def encodingMessage : AArch64.EncodingError → String
-  | .lineOutOfRange n => s!"Line number {n} exceeds the unsigned 64-bit range"
-  | .targetOutOfRange n t => s!"Line {n}: GOTO target {t} exceeds the unsigned 64-bit range"
-  | .valueOutOfRange n v => s!"Line {n}: integer literal {v} is outside the signed 64-bit range"
-
-private def showExpr : Expr → String
-  | .literal value => toString value
-  | .variable v => v.name
-
-private def showStatement : Statement → String
-  | .assign dest expr => s!"LET {dest.name} = {showExpr expr}"
-  | .print expr => s!"PRINT {showExpr expr}"
-  | .goto target => s!"GOTO {target}"
-  | .endProgram => "END"
-  | .skip => "<skip>"
-  | .invalid err => s!"<error {err.code}: {err}>"
-
-private def showToken : Token → String
-  | .keyword word => word
-  | .name stem sigil =>
-    let name := match sigil with
-      | some s => stem.push s.char
-      | none => stem
-    s!"name({name})"
-  | .decimal n => s!"decimal({n})"
-  | .hex n => s!"hex({n})"
-  | .octal n => s!"octal({n})"
-  | .target n => s!"line({n})"
-  | .symbol c => String.singleton c
-  | .quoted s => reprStr s
-  | .comment s => s!"REM({reprStr s})"
-  | .data s => s!"DATA({reprStr s})"
-
-private def showTokens (lines : List SourceLine) : IO Unit := do
-  for line in lines do
-    let tokens := line.tokens.map fun t => s!"@{t.column} {showToken t.token}"
-    IO.println s!"{line.number}    {String.intercalate "  " tokens}"
-
-/-- Display the words read back from the byte image at the loader's base address. -/
-private def dumpListing (listing : Listing) : IO Unit := do
-  let image ← match AArch64.encode listing with
-    | .ok image => pure image
-    | .error err => throw (IO.userError (encodingMessage err))
-  let some records := AArch64.unpack? image | throw (IO.userError "Incomplete listing record")
-  IO.println s!"{image.size} bytes ({records.length} × {AArch64.Record.byteSize}), little-endian"
-  IO.println "Address     Line                Opcode              Operand             BASIC"
-  for (r, i) in records.zipIdx do
-    let some (line, stmt) := r.toLine? | throw (IO.userError "Invalid listing record")
-    let address := "0x" ++ String.ofList
-      (Nat.toDigits 16 (AArch64.listingBase.toNat + i * AArch64.Record.byteSize))
-    let padding := String.ofList (List.replicate (11 - address.length) ' ')
-    let words := s!"0x{r.line.toHex}  0x{r.opcode.toHex}  0x{r.operand.toHex}"
-    IO.println s!"{address}{padding} {words}  {line} {showStatement stmt}"
-
 /-- File presentation consumes the same display bytes as the terminal.
 Only a tagged integer row loses the spaces reserved for its sign and suffix. -/
-private def handle (trace : Bool) (tree : Session.Tree)
+private def handle (trace : Bool) (tree : Core.Tree)
     (steps := 0) (integer := false) (diagnostic := false) : IO UInt32 := do
   match tree with
   | .impure .step k =>
@@ -169,16 +117,16 @@ private def runFile (file : String) (command : Command) : IO UInt32 := do
   let atFile := fun msg : String => s!"{file}: {msg}"
   match command with
   | .tokens =>
-    showTokens (← IO.ofExcept ((tokenizeListing source).mapError atFile))
+    Reference.tokens file source
     return 0
   | .dump =>
-    dumpListing (← IO.ofExcept ((parseListing source).mapError atFile))
+    Reference.dump file source
     return 0
   | .run ⟨backend, steps, trace⟩ =>
-    let rows ← IO.ofExcept ((Session.Batch.read source).mapError atFile)
+    let rows ← IO.ofExcept ((Core.Batch.read source).mapError atFile)
     let execution := match backend with
-      | .lean => Session.Batch.run Session.Batch.lean rows
-      | .kraken => Session.Batch.run Session.Batch.kraken rows
+      | .lean => Core.Batch.run Spec.batch rows
+      | .kraken => Core.Batch.run AArch64.batch rows
     handle trace (execution.run (steps.getD defaultSteps))
 
 def main (args : List String) : IO UInt32 := do
@@ -195,9 +143,9 @@ def main (args : List String) : IO UInt32 := do
       match file, command with
       | some name, cmd => runFile name cmd
       | none, .run ⟨.lean, steps, trace⟩ =>
-        Session.Terminal.run Session.cycle Session.boot steps trace
+        Core.Terminal.run Spec.Session.cycle Spec.Session.boot steps trace
       | none, .run ⟨.kraken, steps, trace⟩ =>
-        Session.Terminal.run Session.AArch64.cycle Session.AArch64.initial steps trace
+        Core.Terminal.run AArch64.cycle AArch64.initial steps trace
       | none, .dump | none, .tokens =>
         IO.eprintln "Missing BASIC file"
         return 2

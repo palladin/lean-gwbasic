@@ -1,5 +1,3 @@
-import GWBasic.Language.Tokenizer
-
 /-! Reference results from PC-BASIC 2.0.8 in GW-BASIC mode. The executable
 subset compares integer values and diagnostics. See docs/GW-BASIC.md for
 the original output formatting and examples beyond this subset. -/
@@ -76,18 +74,5 @@ def cases : List Case :=
   ]
 
 #guard cases.length == 108
-
--- The notes also cover features that only the tokenizer can handle so far.
-private def documentedPrograms : List String :=
-  let notes := (include_str "../docs/GW-BASIC.md").crlfToLf
-  ((notes.splitOn "\n```basic\n").drop 1).filterMap fun block => do
-    let source :: _ :: _ := block.splitOn "\n```" | none
-    return source
-
-#guard documentedPrograms.length == 42
-#guard documentedPrograms.all fun source =>
-  match tokenizeListing source with
-  | .ok (_ :: _) => true
-  | _ => false
 
 end GWBasic.Tests.PCBasic

@@ -108,7 +108,7 @@ The capacity check uses the project's own record sizes. It fills the
 program area and checks that a failed insertion and an oversized
 replacement preserve the final line. It then deletes that line and runs
 a new line in the freed space.
-[Device tests](../Tests/Session.lean) separately exercise screen clears,
+[Device tests](../Tests/Integration/Session.lean) separately exercise screen clears,
 Backspace correction, `EDIT`, interrupted execution and fuel exhaustion.
 
 ## Reading and executing lines
@@ -524,23 +524,23 @@ PC-BASIC output `"N? x\r\n?Redo from start\r\nN? 2.5\r\n 3 \r\n"`
 
 ## Implications for this Lean project
 
-1. Keep the existing [agreement proof](../GWBasic/AArch64/Correctness.lean)
-   as a baseline. It compares our two interpreters after a successful load.
+1. Keep the [integer reference model’s agreement proof](../Reference/AArch64/Correctness.lean)
+   as a baseline for programs that load successfully in that model.
    The examples here independently test what the specification should mean.
 2. Start the next milestone with typed literals, default type resolution,
    MBF conversion and assignment. Test both the stored value and formatted
    output of the first program. Then add arithmetic with per-operation
    promotion and separate assignment conversion.
-3. The [Lean tokenizer](../GWBasic/Session/Basic/Tokenizer.lean) and
-   [AArch64 scanner](../GWBasic/Session/AArch64/Command/Scanner.lean)
-   each handle both keyboard and file input. The [Lean parser](../GWBasic/Session/Basic/Parser.lean)
-   reads a statement when execution reaches it. The [file driver](../GWBasic/Session/Batch.lean)
-   and the [native file reader](../GWBasic/Session/Native/Session.lean)
+3. The [Lean tokenizer](../GWBasic/Spec/Tokenizer.lean) and
+   [AArch64 scanner](../GWBasic/AArch64/Interpreter/Scanner.lean)
+   each handle both keyboard and file input. The [Lean parser](../GWBasic/Spec/Parser.lean)
+   reads a statement when execution reaches it. The [file driver](../GWBasic/Core/Batch.lean)
+   and the [native file reader](../GWBasic/AArch64/Native/Session.lean)
    submit numbered lines and issue `RUN`. See the [executable subset](../README.md#supported-file-source).
-4. [File validation](../GWBasic/Session/Validation.lean) and
-   [session replay](../GWBasic/Session/Replay.lean) prove agreement of the
-   independent Lean semantics and Kraken for inputs that pass the checker.
-   The [instruction proof](../GWBasic/Session/AArch64/Correctness.lean)
+4. [File validation](../GWBasic/Proofs/Validation.lean) and
+   [session replay](../GWBasic/Proofs/Replay.lean) support the
+   [agreement theorems](../GWBasic/Proofs/Correctness.lean) for inputs that pass the checker.
+   The [instruction proof](../GWBasic/Proofs/AArch64/Correctness.lean)
    relates the CPU model to Kraken for arbitrary inputs. The general
    source-level agreement proof remains open. Native linkage and terminal
    handling are checked through executable comparisons.

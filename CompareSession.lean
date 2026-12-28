@@ -1,5 +1,5 @@
 import Tests.Transcripts
-import GWBasic.Session.Protocol
+import GWBasic.Core.Effects
 
 open GWBasic.Tests.Transcripts
 
@@ -14,7 +14,7 @@ private def check (c : Case) (who got : String) : IO Unit := do
 
 private def compareCli (who : String) (exe : System.FilePath) (c : Case) (args : Array String) : IO Unit := do
   let r ← IO.Process.output { cmd := exe.toString, args } (some c.input)
-  let startup := "\x0c" ++ String.fromUTF8! (ByteArray.mk GWBasic.Session.banner.toArray)
+  let startup := "\x0c" ++ String.fromUTF8! (ByteArray.mk GWBasic.Core.banner.toArray)
   unless r.exitCode == 0 && r.stderr.isEmpty && r.stdout.startsWith startup do
     throw <| IO.userError s!"{c.name} failed with status {r.exitCode}, {repr r.stderr}"
   check c who (r.stdout.drop startup.length).copy

@@ -1,4 +1,4 @@
-import GWBasic.Session.Native.Assembly
+import GWBasic.AArch64.Native.Assembly
 
 /-! Build one standalone GW-BASIC interpreter. Only the resulting executable
 takes BASIC input. -/
@@ -14,7 +14,7 @@ private def build (out : System.FilePath) : IO Unit := do
   if ← out.isDir then throw (IO.userError s!"{out} is a directory. Choose an executable path.")
   IO.FS.withTempDir fun dir => do
     let asm := dir / "Interpreter.s"
-    IO.FS.writeFile asm GWBasic.Session.Native.source
+    IO.FS.writeFile asm GWBasic.AArch64.Native.source
     -- Lake puts Lean's bundled clang first. The Darwin driver selects the system SDK.
     let result ← IO.Process.output {
       cmd := "/usr/bin/clang"
@@ -27,7 +27,7 @@ def main (args : List String) : IO UInt32 := do
   try
     match args with
     | ["--help"] => IO.println usage
-    | ["--asm"] => IO.print GWBasic.Session.Native.source
+    | ["--asm"] => IO.print GWBasic.AArch64.Native.source
     | [] =>
       IO.FS.createDirAll "bin"
       build "bin/gwbasic"

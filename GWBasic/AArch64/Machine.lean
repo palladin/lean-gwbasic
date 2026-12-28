@@ -1,47 +1,91 @@
-import GWBasic.AArch64.Code
-import GWBasic.AArch64.Representation
+module
+
+public import GWBasic.AArch64.Interpreter.Code
+
+@[expose] public section
 
 namespace GWBasic.AArch64
 
-open Kraken.AArch64 (MachineState)
+abbrev Word := BitVec 64
 
-def listingBase : UInt64 := 0x1000
-
-/-- The loader allocates exactly 26 words for BASIC's mutable variables. -/
-def zeroSlots : List UInt8 := List.replicate (26 * 8) 0
-
-inductive LoadError where
-  | encoding (error : EncodingError)
-  | addressOverflow
+inductive Port where
+  | put | clear | tick | accept | close | edit
+  | prompt | diagnostic | integer | listing
   deriving Repr, DecidableEq
 
-/-- Load the same interpreter for every listing, with a separate read-only data image.
-The one-past-the-end address must fit because PRINT increments X19 before checking X22. -/
-def load (program : Listing) : Except LoadError MachineState :=
-  match encode program with
-  | .error e => .error (.encoding e)
-  | .ok image =>
-    if listingBase.toNat + image.size < 2^64 then
-      let count := UInt64.ofNat program.statements.length
-      .ok {
-        pc := executable.startAddr
-        data := {
-          regs := { X19 := listingBase, X20 := listingBase, X21 := count, X22 := count }
-          dmem := Mem.storeBytes (image.data.toList.At listingBase.toBitVec) envBase zeroSlots
-        }
-      }
-    else .error .addressOverflow
+def Port.label : Port → String
+  | .put => "device_put"
+  | .clear => "device_clear"
+  | .tick => "device_tick"
+  | .accept => "device_accept"
+  | .close => "device_close"
+  | .edit => "device_edit"
+  | .prompt => "device_prompt"
+  | .diagnostic => "device_diagnostic"
+  | .integer => "device_integer"
+  | .listing => "device_listing"
 
-/-- Inspect the table in Kraken memory through its base and count registers. -/
-def readLine? (s : MachineState) (i : Nat) : Option Line :=
-  if i < s.data.regs.X21.toNat then
-    let address := s.data.regs.X20.toBitVec + BitVec.ofNat 64 (i * Record.byteSize)
-    let bytes := Mem.loadBytes s.data.dmem address Record.byteSize
-    (bytes.bind Record.read?).bind Record.toLine?
-  else none
+def Port.all : List Port :=
+  [.put, .clear, .tick, .accept, .close, .edit, .prompt, .diagnostic, .integer, .listing]
 
-/-- Run one instruction with Kraken's concrete evaluator. -/
-def cpu (s : MachineState) : Except String MachineState :=
-  (Kraken.AArch64.Executable.step executable s .done).run 0
+def offset (i : Nat) : Int64 := Int64.ofNat (4 * i)
+def index (pc : Int64) : Nat := pc.toInt.toNat / 4
 
+def mask (x : Word) : Word := x &&& 65535
+
+namespace Machine
+
+open Kraken.AArch64
+
+/-- Index the quoted instructions once, without changing any operands.
+Kraken resolves branch labels in the original instructions at execution. -/
+structure Image where
+  code : Array Instr
+  labels : Kraken.Labels
+  ports : Std.HashMap Int64 Port
+
+def indexCode (source : Kraken.AArch64.Program) : Except String Image := do
+  let mut code := #[]
+  let mut names : Std.HashMap String Int64 := ∅
+  for directive in source do
+    match directive with
+    | .instr i => code := code.push i
+    | .label name =>
+      if names.contains name then throw s!"Duplicate label {name}"
+      names := names.insert name (offset code.size)
+    | _ => throw "Expected an instruction or label in the interpreter"
+  let mut ports := ∅
+  for port in Port.all do
+    let some pc := names[port.label]? | throw s!"Missing device {port.label}"
+    let some ⟨.W64, .RET (.low (.reg .X30) _)⟩ := code[index pc]?
+      | throw s!"Expected RET at {port.label}"
+    ports := Std.HashMap.insert ports pc port
+  unless names["Lsubmit"]? == some 0 && names["Linterrupt"]? == some (offset 1) do
+    throw "Invalid interpreter entry points"
+  return ⟨code, ⟨fun name => names[name]?⟩, ports⟩
+
+/-- One fetched instruction at the actual PC with four-byte fallthrough. -/
+def cpu (labels : Kraken.Labels) (s : MachineState) (i : Instr) : Except String MachineState :=
+  letI := labels
+  let next := s.pc + 4
+  (i.interp s.data ⟨s.pc, next⟩ (fun d => .done ⟨d, next⟩)
+    (fun addr d => .done ⟨d, addr⟩)).run 0
+
+def step (image : Image) (s : MachineState) : Except String MachineState := do
+  let some i := image.code[index s.pc]? | throw "Invalid interpreter PC"
+  cpu image.labels s i
+
+def initial : MachineState := {
+  pc := 0
+  data.dmem := Mem.storeBytes ∅ 0 (List.replicate 65536 0)
+}
+
+def transfer (d : MachineData) (a : Word) (b : UInt8) : MachineData :=
+  { d with dmem := Mem.storeBytes d.dmem (mask a) [b] }
+
+/-- Pass the raw bytes from the line editor into the command workspace. -/
+def submit (s : MachineState) (line : List UInt8) : MachineState :=
+  ⟨(line ++ [0]).zipIdx.foldl (fun d (b, i) => transfer d (.ofNat 64 i) b) s.data, 0⟩
+
+end Machine
 end GWBasic.AArch64

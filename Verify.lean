@@ -1,7 +1,7 @@
-import GWBasic.Session.Replay
-import GWBasic.Session.Terminal
+import GWBasic.Core.Display
+import GWBasic.Proofs.Correctness
 
-open GWBasic.Session GWBasic.Session.Validation
+open GWBasic.Core GWBasic.Proofs
 
 private def usage := "Usage: lake exe verify [--session] FILE [SEARCH_DEPTH]"
 
