@@ -15,7 +15,7 @@ structure Workspace where
   deriving Repr, DecidableEq
 
 def used (lines : List Line) : Nat :=
-  lines.foldl (fun n line => n + 3 + line.body.length) 0
+  lines.foldl (fun n line => n + 3 + (line.body.map Token.size).sum) 0
 
 /-- Only commit an edit if the resulting listing fits. All successful
 edits clear the scalar environment, including replacement and deletion. -/

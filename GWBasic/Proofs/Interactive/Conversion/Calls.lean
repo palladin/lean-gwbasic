@@ -1,0 +1,58 @@
+import GWBasic.Proofs.Interactive.Conversion.Convert
+
+/-! A pair of BL instructions invokes convert and checkValue at
+every conversion site, including the integer check for CLS. -/
+
+namespace GWBasic.Proofs.Interactive.Entry.Conversion
+
+open GWBasic.AArch64
+open Kraken.AArch64 (XReg)
+open Spec (NumericType Value Evaluation)
+open Spec.MBF
+open Packed
+
+variable {s t : CPU.State} {v : Value} {kind : NumericType} {p : Precision}
+  {x : Magnitude} {gas n : Nat} {neg : Bool} {rs : List XReg}
+
+verify_pc 4936 .. 4940
+verify_pc 10420 .. 10424
+verify_pc 10708 .. 10712
+
+abbrev callRegs : List XReg := .X30 :: regs
+
+structure Calls (pc mid dst : Int64) : Prop where
+  first : ∀ gas s, exec (gas+1) pc s = exec gas 9648 (s.put .X30 mid.toUInt64.toBitVec)
+  second : ∀ gas s, exec (gas+1) mid s = exec gas 9780 (s.put .X30 dst.toUInt64.toBitVec)
+
+theorem cls : Calls 4936 4940 4944 :=
+  ⟨fun _ _ => more (at4936 _), fun _ _ => more (at4940 _)⟩
+
+theorem atom : Calls 10420 10424 10428 :=
+  ⟨fun _ _ => more (at10420 _), fun _ _ => more (at10424 _)⟩
+
+theorem store : Calls 10708 10712 10716 :=
+  ⟨fun _ _ => more (at10708 _), fun _ _ => more (at10712 _)⟩
+
+theorem Calls.run {pc mid dst : Int64} (c : Calls pc mid dst) (h : Holds s v)
+    (dest : s.get .X8 = width kind) (gas : Nat) :
+    ∃ g t, gas ≤ g ∧ exec (gas+364) pc s = exec g (exitPC (v.coerceTo kind) dst) t ∧
+      Frame s t callRegs ∧ Result t (v.coerceTo kind) := by
+  let a := s.put .X30 mid.toUInt64.toBitVec
+  have link : Frame s a [.X30] := Frame.refl.put (by decide)
+  obtain ⟨g, u, addr, fuel, run, fr, out⟩ := convert (h.frame link)
+    ((link.reg _ (by decide)).trans dest) (gas+12)
+  have prior : Frame s u callRegs := (link.weaken (by decide)).trans (fr.weaken (by decide))
+  rw [show CPU.returnPC a .X30 = mid by unfold CPU.returnPC a; rw [get_put, ite_eq_left rfl]] at out
+  rw [c.first, run]
+  rcases out with ⟨rfl, stage⟩ | ⟨rfl, bad⟩
+  · obtain ⟨j, rfl⟩ := splitGas g 12
+    let b := u.put .X30 dst.toUInt64.toBitVec
+    have post : Frame u b [.X30] := Frame.refl.put (by decide)
+    obtain ⟨l, t, enough, done, ft, result⟩ := checkValue (stage.frame post) j
+    rw [show CPU.returnPC b .X30 = dst by unfold CPU.returnPC b; rw [get_put, ite_eq_left rfl]] at done
+    exact ⟨l, t, by omega, (c.second _ _).trans done,
+      prior.trans ((post.weaken (by decide)).trans (ft.weaken (by decide))), result⟩
+  · rw [bad]
+    exact ⟨g, u, by omega, rfl, prior, .inl rfl⟩
+
+end GWBasic.Proofs.Interactive.Entry.Conversion

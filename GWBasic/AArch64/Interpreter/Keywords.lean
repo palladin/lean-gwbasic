@@ -11,7 +11,8 @@ namespace GWBasic.AArch64.Interpreter
 open Kraken.AArch64 Kraken.AArch64.Parser
 
 /-- The scanner, statement dispatcher and LIST all use this table.
-Only REM and DATA change the scanning rules for the text that follows. -/
+scanPlain and scanTarget select the treatment of subsequent digits.
+REM and DATA switch to literal text. -/
 structure Keyword where
   word : String
   token : UInt16
@@ -19,20 +20,24 @@ structure Keyword where
   scanNext : String
 
 def keywords : List Keyword := [
-  ⟨"PRINT", 0x91, "print", "scan"⟩,
-  ⟨"GOTO", 0x89, "goto", "scan"⟩,
-  ⟨"RUN", 0x8a, "run", "scan"⟩,
-  ⟨"LIST", 0x93, "list", "scan"⟩,
-  ⟨"NEW", 0x94, "new", "scan"⟩,
-  ⟨"EDIT", 0xa6, "editCmd", "scan"⟩,
-  ⟨"CLS", 0xc0, "cls", "scan"⟩,
-  ⟨"END", 0x81, "end", "scan"⟩,
+  ⟨"PRINT", 0x91, "print", "scanPlain"⟩,
+  ⟨"GOTO", 0x89, "goto", "scanTarget"⟩,
+  ⟨"RUN", 0x8a, "run", "scanTarget"⟩,
+  ⟨"LIST", 0x93, "list", "scanTarget"⟩,
+  ⟨"NEW", 0x94, "new", "scanPlain"⟩,
+  ⟨"EDIT", 0xa6, "editCmd", "scanTarget"⟩,
+  ⟨"CLS", 0xc0, "cls", "scanPlain"⟩,
+  ⟨"END", 0x81, "end", "scanPlain"⟩,
   ⟨"REM", 0x8f, "endLine", "literalTail"⟩,
-  ⟨"STOP", 0x90, "stop", "scan"⟩,
+  ⟨"STOP", 0x90, "stop", "scanPlain"⟩,
   ⟨"DATA", 0x84, "data", "dataFields"⟩,
-  ⟨"LET", 0x88, "let", "scan"⟩,
+  ⟨"LET", 0x88, "let", "scanPlain"⟩,
+  -- Private one-byte codes for the extended numeric functions.
+  ⟨"CINT", 0xd8, "syntax", "scanPlain"⟩,
+  ⟨"CSNG", 0xd9, "syntax", "scanPlain"⟩,
+  ⟨"CDBL", 0xda, "syntax", "scanPlain"⟩,
   -- A private single-byte encoding for the extended SYSTEM token.
-  ⟨"SYSTEM", 0xfe, "system", "scan"⟩]
+  ⟨"SYSTEM", 0xfe, "system", "scanPlain"⟩]
 
 #guard (keywords.map (·.token)).Nodup
 #guard (keywords.map (·.word)).Nodup

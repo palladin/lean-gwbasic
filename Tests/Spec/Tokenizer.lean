@@ -14,7 +14,12 @@ example : expand (tokenize "data \"a:b\",x:?x") = "DATA \"a:b\",x:PRINT X" := by
 example : expand (tokenize "?1'keep ?a") = "PRINT 1'keep ?a" := by rfl
 
 -- LIST expands normalized numeric spellings.
-example : expand (tokenize "?&h000a;3.40;3.000") = "PRINT &HA;3.4;3!" := by rfl
+example : expand (tokenize "?&h000a;3.40;3.000") = "PRINT &HA;3.4;3!" := by
+  decide +kernel
+
+-- A percent ends the integer token even when another digit follows.
+example : tokenize "32767%0" = [.numeric (.integer 32767), .numeric (.integer 0)] := by
+  decide +kernel
 
 -- Classify a numbered line before looking at statement syntax.
 example : parseInput "1 0 let a=".toUTF8.data.toList = .edit ⟨10, tokenize "LET A="⟩ := by rfl

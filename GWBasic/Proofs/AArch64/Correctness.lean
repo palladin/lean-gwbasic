@@ -19,7 +19,7 @@ theorem Workspace.initial : Workspace {} Machine.initial :=
 
 theorem Workspace.submit {s t} (h : Workspace s t) (line : List UInt8) :
     Workspace (CPU.submit s line) (Machine.submit t line) :=
-  ⟨CPU.submit_represents h.machine _, CPU.Safe.submit _ h.safe _⟩
+  ⟨CPU.submit_represents h.machine _, CPU.Safe.submit interpreter h.safe _⟩
 
 inductive Represents : Model.State → State → Prop where
   | input {s t w v} (editor : Keyboard.Represents s t) (work : Workspace w v) :
@@ -112,7 +112,7 @@ theorem advance_spec (device : Device) (R : α → β → Prop)
       | true =>
         exact .next (runs _ ⟨⟨rfl, machine.data.pc _⟩, safe.atPC interpreter.interrupt⟩)
 
-private theorem execute_spec (cap : Capture) {s t} (h : Workspace s t) :
+theorem execute_spec (cap : Capture) {s t} (h : Workspace s t) :
     Matches Represents (Model.execute cap s) (execute cap t) :=
   advance_spec .terminal Represents Model.accept accept Model.State.running State.running
     accept_spec (fun _ {_ _} h => .running h) slice cap h

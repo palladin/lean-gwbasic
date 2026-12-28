@@ -47,10 +47,11 @@ theorem Checked.fetch (g : Checked) {s : State} (h : Safe g.image.code.size s) :
   simp only [addressOK, decide_eq_true_eq] at pos
   have ok := g.valid
   rw [AArch64.valid, Bool.and_eq_true, List.all_eq_true] at ok
-  have v := ok.2 (index s.pc) (by rw [List.mem_range, index]; omega)
-  cases eq : g.image.code[index s.pc]? with
-  | none => rw [eq] at v; contradiction
-  | some ins => rw [eq] at v; exact ⟨ins, rfl, v⟩
+  have bound : index s.pc < g.image.code.size := by rw [index]; omega
+  have eq := Array.getElem?_eq_getElem bound
+  refine ⟨_, eq, ok.2 (_, index s.pc) ?_⟩
+  rw [List.mem_zipIdx_iff_getElem?]
+  simp [eq]
 
 theorem Checked.start (g : Checked) : addressOK g.image.code.size 0 := by
   have := g.bounds

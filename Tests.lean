@@ -3,11 +3,13 @@ import Tests.Core.Batch
 import Tests.Core.Display
 import Tests.Core.Program
 import Tests.Spec.Tokenizer
+import Tests.Spec.Numeric
 import Tests.Spec.Parser
 import Tests.Spec.Execute
 import Tests.AArch64.Checked
 import Tests.AArch64.Native
 import Tests.Integration.Batch
+import Tests.Integration.Numeric
 import Tests.Integration.Session
 import Tests.Proofs.Simulation
 import Tests.Proofs.Validation

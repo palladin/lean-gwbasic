@@ -113,33 +113,30 @@ item:
   cmp x1, #34
   b.eq printString
   bl atom
+  cmp x15, #2
+  b.eq measureInteger
+  movz x7, #0
+  bl format
+  b checkIntegerRow
+measureInteger:
+  mov x16, x17
+  bl measure
+  movz x3, #1
+checkIntegerRow:
   cmp x13, #0
-  b.ne measureNumber
-  cmp x14, x15
-  b.ne measureNumber
+  b.ne padding
+  cmp x3, #0
+  b.eq padding
   cmp x1, #0
   b.eq integerRow
   cmp x1, #39
   b.eq integerRow
   cmp x1, #58
-  b.eq integerRow
-  b measureNumber
+  b.ne padding
 integerRow:
-  bl device_integer
-measureNumber:
-  mov x16, x17
-  bl measure
-  cmp x14, x15
-  b.eq padding
-  cmp x17, #0
-  b.ne fractionWidth
-  movz x6, #0
-fractionWidth:
-  sub x20, x15, x14
-  add x6, x6, x20
-  add x6, x6, #1⸩
+  bl device_integer⸩
 
-/-- Render the sign cell, integer digits, optional fractional slice and suffix. -/
+/-- Reserve the full number, including the sign and suffix cells. -/
 def printNumber : Kraken.AArch64.Program := ⸨prog|
 padding:
   add x6, x6, #2
@@ -150,26 +147,12 @@ padding:
   movz x0, #45
 writeSign:
   bl device_put
-  cmp x17, #0
-  b.ne integerPart
-  cmp x14, x15
-  b.ne fractionPart
+  cmp x15, #2
+  b.eq integerPart
+  bl putMagnitude
+  b numberSpace
 integerPart:
   bl digits
-  cmp x14, x15
-  b.eq numberSpace
-fractionPart:
-  movz x0, #46
-  bl device_put
-  b moreFraction
-writeFraction:
-  add x27, x25, w14, uxth
-  ldrb w0, [x27]
-  bl device_put
-  add x14, x14, #1
-moreFraction:
-  cmp x14, x15
-  b.cc writeFraction
 numberSpace:
   movz x0, #32
   bl device_put

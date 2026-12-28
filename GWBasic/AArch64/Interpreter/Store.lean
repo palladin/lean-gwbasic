@@ -15,7 +15,8 @@ set_option maxHeartbeats 2000000
 /-- Insert, replace or delete X7. Move the suffix in the overlap-safe direction. -/
 def editProgram : Kraken.AArch64.Program := ⸨prog|
 edit:
-  sub x6, x3, #253
+  movz x0, #61437
+  sub x6, x3, x0
   cmp x1, #0
   b.ne locateEdit
   movz x6, #0
@@ -29,6 +30,21 @@ pastOldLine:
   add x27, x25, w2, uxth
   ldrb w20, [x27]
   add x2, x2, #1
+  cmp x20, #28
+  b.ne pastSingle
+  add x2, x2, #2
+  b pastOldLine
+pastSingle:
+  cmp x20, #29
+  b.ne pastDouble
+  add x2, x2, #4
+  b pastOldLine
+pastDouble:
+  cmp x20, #31
+  b.ne pastOther
+  add x2, x2, #8
+  b pastOldLine
+pastOther:
   cmp x20, #0
   b.ne pastOldLine
   b resize
@@ -83,7 +99,7 @@ writeRecord:
   add x27, x25, w10, uxth
   strb w20, [x27]
   add x10, x10, #1
-  movz x2, #256
+  movz x2, #61440
   add x3, x3, #1
   b moreRecord
 copyRecord:
@@ -276,6 +292,12 @@ listBody:
   add x4, x4, #1
   cmp x1, #0
   b.eq listEol
+  cmp x1, #28
+  b.eq listInteger
+  cmp x1, #29
+  b.eq listSingle
+  cmp x1, #31
+  b.eq listDouble
   cmp x1, #12
   b.ne tryOctal
   movz x0, #38
@@ -298,9 +320,38 @@ def listTail : Kraken.AArch64.Program := ⸨prog|
   mov x0, x1
   bl device_put
   b listBody
+listInteger:
+  movz x15, #2
+  mov x19, x4
+  bl readPacked
+  mov x4, x19
+  mov x16, x17
+  bl unsigned
+  b listBody
+listSingle:
+  movz x15, #4
+  b listFloating
+listDouble:
+  movz x15, #8
+listFloating:
+  mov x19, x4
+  bl readPacked
+  mov x4, x19
+  mov x2, x8
+  movz x7, #1
+  bl format
+  mov x8, x2
+  bl putMagnitude
+  b listBody
 afterToken:
   add x27, x25, w4, uxth
   ldrb w1, [x27]
+  cmp x1, #28
+  b.eq listSpace
+  cmp x1, #29
+  b.eq listSpace
+  cmp x1, #31
+  b.eq listSpace
   cmp x1, #48
   b.cc checkListLetter
   cmp x1, #58

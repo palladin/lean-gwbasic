@@ -80,11 +80,37 @@ lineNumberReady:
   b.ne directInput
   add x4, x4, #1⸩
 
-/-- Scan from X2 into the staging page at X3. Quoted and comment text stays verbatim. -/
+/-- Trim before packing. A floating payload may itself end in a space or zero byte.
+The staging area at 61440 can hold nine bytes for each of the 255 input characters. -/
 def scanner : Kraken.AArch64.Program := ⸨prog|
 directInput:
   mov x2, x4
-  movz x3, #256
+inputEnd:
+  add x27, x25, w2, uxth
+  ldrb w1, [x27]
+  cmp x1, #0
+  b.eq inputTrim
+  add x2, x2, #1
+  b inputEnd
+inputTrim:
+  cmp x2, x4
+  b.eq startScan
+  sub x2, x2, #1
+  add x27, x25, w2, uxth
+  ldrb w1, [x27]
+  cmp x1, #32
+  b.ne startScan
+  movz x0, #0
+  strb w0, [x27]
+  b inputTrim
+startScan:
+  mov x2, x4
+  movz x3, #61440
+scanPlain:
+  movz x12, #0
+  b scan
+scanTarget:
+  movz x12, #1
 scan:
   add x27, x25, w2, uxth
   ldrb w1, [x27]
@@ -101,6 +127,7 @@ scan:
   cmp x1, #63
   b.ne foldCase
   movz x1, #145
+  b copyByte
 foldCase:
   cmp x1, #97
   b.cc tryWord
@@ -118,6 +145,10 @@ tryDecimal:
   cmp x1, #58
   b.cc decimal
 copyChar:
+  cmp x1, #58
+  b.ne copyByte
+  movz x12, #0
+copyByte:
   add x27, x25, w3, uxth
   strb w1, [x27]
   add x2, x2, #1
@@ -283,7 +314,7 @@ wideGoto:
   add x27, x25, w14, uxth
   strb w1, [x27]
   add x3, x14, #1
-  b scan⸩
+  b scanTarget⸩
 
 /-- Preserve the hexadecimal or octal marker and trim leading zeroes. -/
 def radix : Kraken.AArch64.Program := ⸨prog|
@@ -314,7 +345,7 @@ skipZeros:
   add x27, x25, w2, uxth
   ldrb w1, [x27]
   cmp x1, #48
-  b.ne scan
+  b.ne radixDigit
   add x20, x2, #1
   add x27, x25, w20, uxth
   ldrb w1, [x27]
@@ -326,139 +357,59 @@ skipZeros:
 checkNextDigit:
   cmp x1, #48
   b.cc checkHexDigit
+  cmp x1, #56
+  b.cc skipZero
+  cmp x8, #12
+  b.ne lastZero
   cmp x1, #58
   b.cc skipZero
 checkHexDigit:
   cmp x8, #12
+  b.ne lastZero
+  cmp x1, #65
+  b.cc lastZero
+  cmp x1, #71
+  b.cs lastZero
+skipZero:
+  add x2, x2, #1
+  b skipZeros
+lastZero:
+  movz x1, #48
+  b radixCopy
+radixNext:
+  add x27, x25, w2, uxth
+  ldrb w1, [x27]
+radixDigit:
+  cmp x1, #48
+  b.cc scan
+  cmp x1, #56
+  b.cc radixCopy
+  cmp x8, #12
   b.ne scan
+  cmp x1, #58
+  b.cc radixCopy
+  cmp x1, #97
+  b.cc radixLetter
+  sub x1, x1, #32
+radixLetter:
   cmp x1, #65
   b.cc scan
   cmp x1, #71
   b.cs scan
-skipZero:
+radixCopy:
+  add x27, x25, w3, uxth
+  strb w1, [x27]
   add x2, x2, #1
-  b skipZeros⸩
+  add x3, x3, #1
+  b radixNext⸩
 
-/-- Decimal numbers ignore embedded blanks. Trim trailing fractional zeroes. -/
-def decimal : Kraken.AArch64.Program := ⸨prog|
-decimal:
-  mov x14, x3
-  cmp x1, #46
-  b.eq leadingDot
-decimalDigit:
-  cmp x1, #48
-  b.ne keepDigit
-  cmp x14, x3
-  b.eq skipDigit
-keepDigit:
-  add x27, x25, w3, uxth
-  strb w1, [x27]
-  add x3, x3, #1
-skipDigit:
-  add x2, x2, #1
-  mov x20, x2
-decimalSpace:
-  add x27, x25, w2, uxth
-  ldrb w1, [x27]
-  cmp x1, #32
-  b.ne decimalNext
-  add x2, x2, #1
-  b decimalSpace
-decimalNext:
-  cmp x1, #48
-  b.cc decimalTail
-  cmp x1, #58
-  b.cc decimalDigit
-decimalTail:
-  cmp x1, #46
-  b.eq decimalPoint
-  mov x2, x20
-  cmp x14, x3
-  b.ne scan
-  movz x1, #48
-  add x27, x25, w3, uxth
-  strb w1, [x27]
-  add x3, x3, #1
-  b scan
-leadingDot:
-  add x20, x2, #1
-  add x27, x25, w20, uxth
-  ldrb w20, [x27]
-  cmp x20, #48
-  b.cc copyDot
-  cmp x20, #58
-  b.cc decimalPoint
-copyDot:
-  add x27, x25, w3, uxth
-  strb w1, [x27]
-  add x2, x2, #1
-  add x3, x3, #1
-  b scan
-decimalPoint:
-  add x27, x25, w3, uxth
-  strb w1, [x27]
-  add x2, x2, #1
-  add x3, x3, #1
-  mov x19, x3
-  mov x15, x3
-fractionDigits:
-  mov x20, x2
-fractionSpace:
-  add x27, x25, w2, uxth
-  ldrb w1, [x27]
-  cmp x1, #32
-  b.ne fractionNext
-  add x2, x2, #1
-  b fractionSpace
-fractionNext:
-  cmp x1, #48
-  b.cc trimFraction
-  cmp x1, #58
-  b.cs trimFraction
-  add x27, x25, w3, uxth
-  strb w1, [x27]
-  add x2, x2, #1
-  add x3, x3, #1
-  cmp x1, #48
-  b.eq fractionAdvance
-  mov x15, x3
-fractionAdvance:
-  b fractionDigits
-trimFraction:
-  mov x2, x20
-  mov x3, x15
-  cmp x3, x19
-  b.ne scan
-  sub x3, x3, #1
-  cmp x14, x3
-  b.ne singleMarker
-  movz x1, #48
-  add x27, x25, w3, uxth
-  strb w1, [x27]
-  add x3, x3, #1
-singleMarker:
-  movz x1, #33
-  add x27, x25, w3, uxth
-  strb w1, [x27]
-  add x3, x3, #1
-  b scan⸩
-
-/-- Drop trailing spaces and terminate the token stream. Route edits to the store. -/
+/-- Terminate the token stream and route edits to the store. -/
 def finishScan : Kraken.AArch64.Program := ⸨prog|
 scanned:
-  cmp x3, #256
-  b.eq trimmed
-  sub x3, x3, #1
-  add x27, x25, w3, uxth
-  ldrb w1, [x27]
-  cmp x1, #32
-  b.eq scanned
-  add x3, x3, #1
-trimmed:
   movz x1, #0
   add x27, x25, w3, uxth
   strb w1, [x27]
-  movz x4, #256
+  movz x4, #61440
 skipTokenSpace:
   add x27, x25, w4, uxth
   ldrb w1, [x27]

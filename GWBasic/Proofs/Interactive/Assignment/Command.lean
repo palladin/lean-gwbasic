@@ -1,0 +1,179 @@
+import GWBasic.Proofs.Interactive.Assignment.Store
+
+/-! The two assignment spellings meet at scalar. The left-hand side is
+resolved before the right-hand expression is read. -/
+
+namespace GWBasic.Proofs.Interactive.Entry.Flow.Assignment
+
+open GWBasic.Core GWBasic.AArch64
+open Kraken.AArch64 (XReg)
+open Spec (Code Token Keyword Expr Value Values NumericType Evaluation Diagnostic spaces)
+open Expression (reserve diagnostic reserve_le)
+open Spec.Parser (assignment variableName)
+open Packed
+
+open Expression (EndTest nextCall singleCall whole whole_spec deliver)
+open Expression.Scalar (letter Spelling)
+
+variable {s : Spec.State} {p : Spec.Cursor} {m t : CPU.State} {gas stop n : Nat}
+  {xs ys tail : Code} {v : Value} {x : Token} {rs : List XReg}
+variable {i : Fin 26} {kind : NumericType} {c : Char}
+
+verify_pc 10628 .. 10676
+
+private def tests : List Test.Case := [⟨.eq,0,10680⟩,⟨.eq,39,10680⟩,⟨.ne,58,10872⟩]
+
+private theorem endTest : EndTest 10656 10680 := by
+  constructor
+  intro xs m stop gas cur
+  have test : Test.Chain .X1 10680 10656 tests := by
+    test_chain 10656 to 10680
+  obtain ⟨g, t, lo, run, fr, _⟩ := cur.tests test (gas+1)
+  have eq : ∀ b : UInt8, Test.select 10680 (CPU.widen b) tests =
+      if b = 0 ∨ b = 39 ∨ b = 58 then 10680 else 10872 := by decide +kernel
+  rw [eq] at run
+  simp only [split_empty cur.ok]
+  exact ⟨g, t, by omega, run, fr⟩
+
+private def rhs (name : Spec.Variable) (xs : Code) : Except Diagnostic Spec.Statement := do
+  let .char '=' :: more := xs | throw .syntaxError
+  return .assign name (← Spec.Parser.singleExpression more)
+
+private theorem rhs_spec (s : Spec.State) (p : Spec.Cursor) (x : Spec.Variable) (tail xs : Code) :
+    respond s p tail (rhs x (.char '=' :: xs)) = whole s p (spaces xs) (action s p tail x) := by
+  rw [show whole s p (spaces xs) (action s p tail x) = whole s p xs (action s p tail x) by
+    rw [whole, Expression.evaluate_spaces]; rfl, whole_spec]
+  rw [rhs]
+  cases Spec.Parser.singleExpression xs with
+  | error => rfl
+  | ok e =>
+    change Spec.executeStatement _ _ _ (.assign x e) = _
+    dsimp only [deliver]
+    rw [Spec.executeStatement, Expression.deliver_bind]
+    congr 1
+    funext col out
+    cases out <;> rfl
+
+theorem right (h : Status s p stop m) (cur : Cursor stop xs m)
+    (shape : Reach xs) (dest : m.get .X19 = .ofNat 64 (slot i kind))
+    (lo : reserve p + 164000 ≤ gas) :
+    Sim (respond s p (splitArgs xs).2 (rhs (name i kind) (splitArgs xs).1)) (exec gas 10636 m) := by
+  obtain ⟨j, rfl⟩ := splitGas gas 3
+  let a := compared (m.put .X2 (m.get .X19)) .X1 61
+  have fr : Frame m a [.X2] := (Frame.refl.put (by decide)).cmp
+  have pos : a.get .X2 = .ofNat 64 (slot i kind) := by simp [a, get_compared, get_put, dest]
+  have test : (!a.equal) = true ↔ head xs ≠ 61 := by
+    simp only [a, compared_eq, get_put, reduceCtorEq, ite_false, cur.val, Bool.not_eq_true',
+      beq_eq_false_iff_ne]
+    exact not_congr (Scan.byte_eq (v := 61))
+  execute_pc 10636 .. 10644
+  by_cases eq : head xs = 61
+  case neg =>
+    have ne : ¬begins (.char '=') (splitArgs xs).1 :=
+      mt (split_begins (b := 61) cur.ok (by decide) (by decide) (by decide) (by decide)).mpr eq
+    rw [ite_eq_left (test.mpr eq), rhs]
+    · exact diagnostic .syntaxError (h.keep fr) (by omega)
+    · exact fun ys e => ne ⟨ys,e⟩
+  rw [ite_eq_right (mt test.mp (not_not_intro eq))]
+  obtain ⟨ys, e⟩ : ∃ ys, xs = .char '=' :: ys :=
+    (head_char (b := 61) cur.ok (by decide) (by decide)).mp eq
+  subst xs
+  have len := Nat.le_trans (size_le (List.suffix_cons _ _)) cur.bound
+  have used : leading (packed ys) ≤ size ys := leading_le _
+  obtain ⟨u, rfl⟩ : ∃ u, j = u+1+5+leading (packed ys)*5+2 :=
+    ⟨j-(8+leading (packed ys)*5), by omega⟩
+  have after := cur.keep fr
+  obtain ⟨t, read, ft, next⟩ := nextCall after.toBuffer after.ptr rfl 10652 (u+1)
+  change exec (u+1+5+leading (packed ys)*5+1) 9624 (a.put .X30 10652) = _ at read
+  rw [more (at10648 _), read, more (at10652 _), split_cons _ (by decide) (by decide) (by decide)]
+  dsimp only
+  rw [rhs_spec, ← show (splitArgs (spaces ys)).1 = spaces (splitArgs ys).1 by rw [split_spaces],
+    ← show (splitArgs (spaces ys)).2 = (splitArgs ys).2 by rw [split_spaces]]
+  apply singleCall ((h.keep fr).keep ft) next shape.tail.spaces (spaces_twice _) endTest (by omega)
+  intro col g rest v b status cursor source edge held saved fuel
+  exact assignValue status cursor source edge held (saved.trans ((ft.reg _ (by decide)).trans pos)) fuel
+
+private theorem parsedName (spelling : Spelling c xs ys kind)
+    (alpha : c.isAlpha = true) (range : 65 ≤ c.toNat ∧ c.toNat < 91) :
+    assignment (splitArgs (.char c :: xs)).1 = rhs ⟨c,kind⟩ (splitArgs ys).1 := by
+  have no := Expression.Scalar.plain range
+  rw [split_cons _ (by simp [no.1]) (by simp [no.2.1]) (by simp [no.2.2.1])]
+  simp [assignment, alpha, spelling.parse, rhs]
+  split <;> split <;> grind
+
+theorem left (h : Status s p stop m) (cur : Cursor stop (.char c :: xs) m)
+    (shape : Reach (.char c :: xs)) (range : 65 ≤ c.toNat ∧ c.toNat < 91)
+    (lo : reserve p + 178000 ≤ gas) :
+    Sim (respond s p (splitArgs (.char c :: xs)).2 (assignment (splitArgs (.char c :: xs)).1))
+      (exec gas 10632 m) := by
+  have alpha := (upperChar (shape.shape.char rfl)).mpr range
+  have len := Nat.le_trans (size_le (List.suffix_cons _ _)) cur.bound
+  obtain ⟨j, rfl⟩ : ∃ j, gas = j+6*size xs+24+1 := ⟨gas-(25+6*size xs), by omega⟩
+  obtain ⟨g, t, ys, k, i, fuel, step, fr, out, spelling, letter, _, pos⟩ :=
+    Expression.Scalar.call cur shape range 10636 j
+  change exec (j+6*size xs+24) 9524 (m.put .X30 10636) = _ at step
+  rw [more (at10632 _), step, parsedName spelling alpha range, ← spelling.used.rest, letter]
+  exact right (h.keep fr) out spelling.shape pos (by omega)
+
+private theorem bad (cur : Cursor stop xs m) (shape : Reach xs) (invalid : ¬letter (head xs)) :
+    assignment (splitArgs xs).1 = .error .syntaxError := by
+  cases xs with
+  | nil => rfl
+  | cons x xs =>
+    rw [splitArgs, Spec.Parser.splitStatement.split]
+    split
+    · rfl
+    split
+    · rfl
+    cases x with
+    | char c =>
+      have no := mt (Expression.Scalar.nameTest cur).mpr invalid
+      have alpha : c.isAlpha = false := Bool.eq_false_iff.mpr (mt (upperChar (shape.shape.char rfl)).mp no)
+      simp [assignment, alpha]; rfl
+    | _ => rfl
+
+private theorem args (h : Status s p stop m) (cur : Cursor stop xs m) (shape : Reach xs)
+    (lo : reserve p + 178000 ≤ gas) :
+    Sim (respond s p (splitArgs xs).2 (assignment (splitArgs xs).1)) (exec gas 10632 m) := by
+  by_cases valid : letter (head xs)
+  · have eq := valid
+    unfold letter at eq
+    obtain ⟨ys, e⟩ := (head_char (b := head xs) cur.ok (by omega) (by omega)).mp rfl
+    generalize head xs = b at valid e
+    subst xs
+    exact left h cur shape (by rw [Reader.char_code]; exact valid) lo
+  obtain ⟨u, rfl⟩ : ∃ u, gas = u+4+1 := ⟨gas-5, by omega⟩
+  have link : Frame m (m.put .X30 10636) [.X30] := Frame.refl.put (by decide)
+  obtain ⟨g, t, fuel, step, ft⟩ := Expression.Scalar.validate (cur.keep link) u
+  rw [ite_eq_right valid] at step
+  rw [more (at10632 _), step, bad cur shape valid]
+  exact diagnostic .syntaxError ((h.keep link).keep ft) (by omega)
+
+theorem explicitLet : Handle (.keyword .letVar) := by
+  intro s p stop gas m xs h start _ cur lo
+  have room := Expression.enough p
+  unfold capacity at room
+  have shape := h.tokens start
+  have len := Nat.le_trans (size_le (List.suffix_cons _ _)) cur.bound
+  have used : leading (packed xs) ≤ size xs := leading_le _
+  obtain ⟨u, rfl⟩ : ∃ u, gas = u+5+leading (packed xs)*5+2 :=
+    ⟨gas-(7+leading (packed xs)*5), by omega⟩
+  obtain ⟨t, read, ft, next⟩ := nextCall cur.toBuffer cur.ptr rfl 10632 u
+  change exec (u+5+leading (packed xs)*5+1) 9624 (m.put .X30 10632) = _ at read
+  change Sim _ (exec _ 10628 m)
+  rw [perform start (by decide), more (at10628 _), read]
+  exact args (h.keep ft) next shape.tail.spaces (by omega)
+
+theorem implicitLet (c : Char) (range : 65 ≤ c.toNat ∧ c.toNat < 91) : Handle (.char c) := by
+  intro s p stop gas m xs h start plain cur lo
+  have room := Expression.enough p
+  unfold capacity at room
+  have shape := h.tokens start
+  have parse : Spec.execute .terminal s p =
+      respond s p (splitArgs (.char c :: xs)).2 (assignment (splitArgs (.char c :: xs)).1) := by
+    rw [Spec.execute, implicitParse start (by intro eq; exact plain (by rw [eq]))]
+    cases assignment (splitArgs (.char c :: xs)).1 <;> rfl
+  rw [parse, tokenPC, ite_eq_left range]
+  exact left h cur shape range (by omega)
+
+end GWBasic.Proofs.Interactive.Entry.Flow.Assignment

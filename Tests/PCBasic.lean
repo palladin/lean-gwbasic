@@ -1,17 +1,37 @@
 /-! Reference results from PC-BASIC 2.0.8 in GW-BASIC mode. The executable
-subset compares integer values and diagnostics. See docs/GW-BASIC.md for
+subset compares display bytes and diagnostics. See docs/GW-BASIC.md for
 the original output formatting and examples beyond this subset. -/
 
 namespace GWBasic.Tests.PCBasic
 
 structure Case where
   source : String
-  output : List Int
+  stdout : String
   diagnostic : Option String
 
 private def program (source : String) (output : List Int)
     (diagnostic : Option String := none) : Case :=
-  ⟨source, output, diagnostic⟩
+  ⟨source, String.join (output.map fun n => s!"{n}\n"), diagnostic⟩
+
+/-- File mode retains padding on fractional, scientific and multi-item rows. -/
+private def numeric : List Case := [
+  ⟨"10 A=16777217\n20 PRINT A\n30 PRINT CDBL(A)", " 1.677722E+07 \n16777216\n", none⟩,
+  ⟨"10 A=1.5:PRINT A", " 1.5 \n", none⟩,
+  ⟨"10 A#=.1#:A!=A#:A%=1.5:?A%;A;A#;CDBL(A)", " 2  .1  .1  .1000000014901161 \n", none⟩,
+  ⟨"10 ?CDBL(CSNG(16777219#));CDBL(16777219!)", " 16777220  16777218 \n", none⟩,
+  ⟨"10 ?1E-7;1E-8;1D+16", " .0000001  1E-08  1D+16 \n", none⟩,
+  ⟨"10 ?1E-39;1E-38;1D-38", " 0  1E-38  1D-38 \n", none⟩,
+  ⟨"10 ?CDBL(1.234567890123456789)", " 1.234567890123457 \n", none⟩,
+  ⟨"10 ?1.5%;&HDEAD", " 1.5 -8531 \n", none⟩,
+  program "10 Z%=32767.4:?Z%" [32767],
+  program "10 A%=-32768.4:?A%" [-32768],
+  program "10 ?CINT(.5):?CINT(-2.5)" [1, -3],
+  program "10 A%=32767.5" [] (some "Overflow in 10"),
+  program "10 A%=-32768.5" [] (some "Overflow in 10"),
+  program "10 ?1:?CINT(32768)" [1] (some "Overflow in 10"),
+  program "10 Z#=16777217:Y#=Z#:?Y#" [16777217],
+  program "10 A!=32768:?A" [32768]
+]
 
 private def listings : List Case := [
   program (include_str "../examples/compound.bas") [42, -7],
@@ -61,7 +81,7 @@ private def values : List (String × Int) := [
 ]
 
 def cases : List Case :=
-  listings ++
+  numeric ++ listings ++
   errors "Syntax error" [
     "LET 1=2", "LET A B", "LET A==B", "GOTO", "GOTO -1", "END 20",
     "UNKNOWN", "GOTO20", "PRINT (1", "PRINT *", "A=)"] ++
@@ -73,6 +93,6 @@ def cases : List Case :=
     program s!"10 PRINT {expr}" [value]
   ]
 
-#guard cases.length == 108
+#guard cases.length == 124
 
 end GWBasic.Tests.PCBasic

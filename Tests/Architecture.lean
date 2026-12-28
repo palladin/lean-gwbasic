@@ -1,4 +1,5 @@
 import Lean.Elab.Command
+import Lean.Util.CollectAxioms
 import GWBasic
 
 /-! Inspect Lean's resolved imports, including private imports in quotation modules.
@@ -28,5 +29,12 @@ run_cmd
       for dep in data.imports do
         unless allowed src dep.module do
           throwError "Unexpected dependency from {src} to {dep.module}"
+
+-- A placeholder or an unchecked computation anywhere in the proof
+-- would add a dependency beyond Lean's standard axioms.
+run_cmd
+  for dep in ← collectAxioms ``GWBasic.Proofs.interpreter_correct do
+    unless [``propext, ``Classical.choice, ``Quot.sound].contains dep do
+      throwError "interpreter_correct depends on the unexpected axiom {dep}"
 
 end GWBasic.Tests.Architecture

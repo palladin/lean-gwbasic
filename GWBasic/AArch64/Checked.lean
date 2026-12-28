@@ -62,16 +62,11 @@ def supported (image : Machine.Image) (i : Nat) (ins : Instr) : Bool :=
 
 def valid (image : Machine.Image) : Bool :=
   decide (2 ≤ image.code.size ∧ image.code.size < 65536) &&
-    (List.range image.code.size).all fun i => image.code[i]?.any (supported image i)
+    image.code.toList.zipIdx.all fun (ins, i) => supported image i ins
 
 structure Checked where
   image : Machine.Image
   valid : AArch64.valid image
-
-instance : Inhabited Checked where
-  default :=
-    let ret : Instr := ⟨.W64, .RET XReg.X30⟩
-    ⟨⟨#[ret, ret], ⟨fun _ => none⟩, ∅⟩, by decide⟩
 
 def checkedProgram : Except String Checked := do
   let image ← Machine.indexCode Interpreter.code
@@ -82,12 +77,23 @@ def checkedProgram : Except String Checked := do
       throw s!"Unsupported instruction at {offset i}: {Kraken.AArch64.print [.instr ins]}"
   throw "Invalid interpreter size"
 
-#guard checkedProgram.isOk
+set_option maxHeartbeats 4000000 in
+set_option maxRecDepth 18000 in
+/-- The actual quoted program loads and passes every instruction check. -/
+theorem checkedProgram_ok : checkedProgram.isOk = true := by decide +kernel
 
-def interpreter : Checked :=
-  match checkedProgram with
-  | .ok g => g
-  | .error msg => panic! msg
+private def verified : (x : Except String Checked) → x.isOk = true → {g // x = .ok g}
+  | .ok image, _ => ⟨image, rfl⟩
+  | .error _, h => nomatch h
+
+/-- Keep lifting and validation out of ordinary kernel reductions.
+interpreter_loaded exposes the exact result for proofs about its code. -/
+private opaque loaded : {g // checkedProgram = .ok g} :=
+  verified checkedProgram checkedProgram_ok
+
+def interpreter : Checked := loaded.val
+
+theorem interpreter_loaded : checkedProgram = .ok interpreter := loaded.property
 
 def program := interpreter.image
 

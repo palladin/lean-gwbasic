@@ -37,7 +37,58 @@ private def margins : Case := ⟨"right margin and print zones", [
   cmd s!"? \"{fill 55}\",5" [fill 55 ++ "  5 "],
   cmd s!"? \"{fill 56}\",5" [fill 56, " 5 "]]⟩
 
+private def numericTypes : Case := ⟨"typed assignments and conversion", [
+  cmd "A=16777217:A#=16777217:A%=1.5",
+  cmd "?A;A!;A#;A%" [" 1.677722E+07  1.677722E+07  16777217  2 "],
+  cmd "?CDBL(A);CDBL(A!);CDBL(A#)" [" 16777216  16777216  16777217 "],
+  cmd "A!=-1.5:A%=-2.5", cmd "?A;A!;A%;A#" ["-1.5 -1.5 -3  16777217 "],
+  cmd "A%=32767.5" ["Overflow"], cmd "?A%" ["-3 "],
+  cmd "A%=-32768.4:?A%" ["-32768 "], cmd "A%=-32768.5" ["Overflow"],
+  cmd "?A%" ["-32768 "],
+  cmd "?CINT(.5);CINT(-.5);CINT(2.5);CINT(-2.5)" [" 1 -1  3 -3 "],
+  cmd "?CDBL(.1!);.1#;CSNG(.1#)" [" .1000000014901161  .1  .1 "],
+  cmd "?CDBL(CSNG(16777219#));CDBL(16777219!)" [" 16777220  16777218 "],
+  cmd "?CINT(32768)" ["Overflow"]]⟩
+
+private def numericDisplay : Case := ⟨"MBF display and limits", [
+  cmd "?9999999999999999.50#;9999999999999999.75#" [" 9999999999999999  1000000000000000 "],
+  edit "10 ?9999999999999999.75#", cmd "LIST" ["10 PRINT 1000000000000000#"],
+  cmd "?1E-7;1E-8;1E+07;1D+16" [" .0000001  1E-08  1E+07  1D+16 "],
+  cmd "?1E-39;1E-38;1D-38" [" 0  1E-38  1D-38 "],
+  cmd "?1E+39" ["Overflow", " 1.701412E+38 "],
+  cmd "?1D+39" ["Overflow", " 1.701411834604692D+38 "],
+  cmd "?32768%;1.5%;&HFFFF;&HDEAD;&O177777;&H8000" [" 32768  1.5 -1 -8531 -1 -32768 "],
+  cmd "?CDBL(CSNG(1.0000000596046448#))" [" 1 "],
+  cmd "?CDBL(CSNG(1.0000001788139343#))" [" 1.00000011920929 "],
+  cmd "?CDBL(1.234567890123456789)" [" 1.234567890123457 "],
+  cmd "?CDBL(1E-37);CDBL(.001)" [" 9.99999991097579D-38  1.000000047497451D-03 "],
+  cmd "?1E-40;1D-40;1D38;1.25E-5" [" 0  0  1D+38  .0000125 "]]⟩
+
+private def numericListing : Case := ⟨"packed numeric tokens and edits", [
+  edit "10 LET A=16777217", edit "20 PRINT A", edit "30 PRINT CDBL(A)",
+  cmd "LIST" ["10 LET A=16777217#", "20 PRINT A", "30 PRINT CDBL(A)"],
+  cmd "RUN" [" 1.677722E+07 ", " 16777216 "],
+  edit "10 A#=12345678:A!=.125:A%=2.5", edit "20 ?A#;A;A%",
+  edit "30 ?1E+4;3.40#;32768;12345678!;1E-9;1D22",
+  cmd "LIST" ["10 A#=12345678#:A!=.125:A%=2.5", "20 PRINT A#;A;A%",
+    "30 PRINT 10000!;3.4#;32768!;1.234568E+07;1E-09;1D+22"],
+  cmd "RUN" [" 12345678  .125  3 ", " 10000  3.4  32768  1.234568E+07  1E-09  1D+22 "],
+  edit "20", cmd "RUN" [" 10000  3.4  32768  1.234568E+07  1E-09  1D+22 "],
+  cmd "NEW", cmd "?A;A!;A#;A%" [" 0  0  0  0 "]]⟩
+
+private def numericEdges : Case := ⟨"conversion warnings and scalar boundaries", [
+  cmd "?0E1;0E0;0E-1;0.0E1" [" 1.469368E-38  0  0  0 "],
+  cmd "?1E2%;1E- 2" [" 100  .01 "],
+  cmd "?1;CSNG(-1.7014118D38);2" [" 1 Overflow", "-1.701412E+38  2 "],
+  cmd "A=1.7014118D38" ["Overflow"],
+  cmd "?A;CDBL(A)" [" 1.701412E+38  1.701411733192644D+38 "],
+  cmd "?CINT(CSNG(-1.7014118D38))" ["Overflow", "Overflow"],
+  cmd "Z%=32767:Z=-2.5!:Z#=1D20:?Z%;Z!;Z#" [" 32767 -2.5  1D+20 "],
+  cmd "?A#;A!;A%" [" 0  1.701412E+38  0 "],
+  cmd "CLS 32768" ["Overflow"]]⟩
+
 def cases : List Case := [
+  numericTypes, numericDisplay, numericListing, numericEdges,
   ⟨"direct", [
     cmd "PRINT \"HELLO WORLD\"" ["HELLO WORLD"],
     cmd "PRINT 42" [" 42 "],
@@ -116,6 +167,13 @@ def cases : List Case := [
       "30 PRINT 3.4; 3!", "40 PRINT &HA; &O17"],
     cmd "RUN 20" [" .125 -1.005 ", " 3.4  3 ", " 10  15 "],
     cmd "? &8" [" 0  8 "], cmd "? &O9" [" 0  9 "], cmd "NEW"]⟩,
+  ⟨"literal boundaries and line references", [
+    cmd "?32767%0" [" 32767  0 "], cmd "?&O99999" [" 0  99999 "],
+    cmd "RUN CINT(32768)" ["Overflow"], cmd "?CINT(32768)+" ["Overflow"],
+    cmd "A=CINT(32768)x" ["Overflow"], cmd "RUN .5" ["Syntax error"],
+    edit "10 RUN A 1%23456", edit "20 LIST ? 99999%", edit "30 GOTO 1.50", edit "40 LIST .005",
+    cmd "LIST" ["10 RUN A 1%23456", "20 LIST PRINT 99999%", "30 GOTO 1.50", "40 LIST .5"],
+    cmd "NEW"]⟩,
   margins]
 
 end GWBasic.Tests.Transcripts

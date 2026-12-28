@@ -7,7 +7,7 @@ private def checkCase (exe : System.FilePath) (flags : Array String) (test : Cas
   let source := test.source.crlfToLf
   let input := (if source.endsWith "\n" then source else source ++ "\n").replace "\n" "\r\n"
   let result ← IO.Process.output { cmd := exe.toString, args := flags.push "-" } (some input)
-  let stdout := String.join (test.output.map fun n => s!"{n}\n")
+  let stdout := test.stdout
   let stderr := (test.diagnostic.map (· ++ "\n")).getD ""
   let code : UInt32 := if test.diagnostic.isSome then 1 else 0
   unless result.exitCode == code && result.stdout.crlfToLf == stdout &&

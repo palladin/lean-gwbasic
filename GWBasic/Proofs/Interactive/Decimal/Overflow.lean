@@ -1,0 +1,138 @@
+import GWBasic.Proofs.Interactive.Decimal.StoreFloat
+import GWBasic.Proofs.Interactive.Packed.Round
+import GWBasic.Proofs.Interactive.Message
+
+/-! Literal overflow emits exactly one warning before the largest
+finite MBF value is stored. Underflow stores zero silently. -/
+
+namespace GWBasic.Proofs.Interactive.Entry.Scan.Decimal
+
+open GWBasic.AArch64 GWBasic.Core
+open Kraken.AArch64 (XReg)
+open Spec.MBF (Precision Magnitude)
+open Packed (Number Normal Storable)
+
+variable {w : Spec.Workspace} {n i gas reserve : Nat} {xs out : List UInt8}
+  {s t : CPU.State} {prec : Precision} {x : Magnitude}
+
+structure Sink (w : Spec.Workspace) (n i : Nat) (xs out : List UInt8)
+    (prec : Precision) (s : CPU.State) : Prop where
+  tape : Tape w n i xs out false s
+  code : s.get .X15 = widthCode prec
+  sign : s.get .X23 = 0
+  room : out.length + 9 + 9*xs.length ≤ 9 * capacity
+
+def protectedRegs : List XReg := [.X15, .X23]
+
+theorem Sink.frame {rs : List XReg} (sink : Sink w n i xs out prec s)
+    (fr : Frame s t rs) (fixed : ∀ r ∈ stable, r ∉ rs := by decide)
+    (keep : ∀ r ∈ protectedRegs, r ∉ rs := by decide) : Sink w n i xs out prec t :=
+  ⟨tape_frame sink.tape fr fixed, (fr.reg _ (keep _ (by decide))).trans sink.code,
+    (fr.reg _ (keep _ (by decide))).trans sink.sign, sink.room⟩
+
+theorem Sink.cmp (sink : Sink w n i xs out prec s) (r v) :
+    Sink w n i xs out prec (compared s r v) :=
+  ⟨sink.tape.cmp r v, sink.code, sink.sign, sink.room⟩
+
+theorem Sink.store (sink : Sink w n i xs out prec s) (regs : Number prec x s)
+    (ok : Storable prec x) (fuel : reserve + 4 + allowance xs + 90 ≤ gas) :
+    Written w n out xs reserve (Spec.MBF.pack prec false x, false) (exec gas 4000 s) :=
+  store_float sink.tape regs ok sink.sign sink.room fuel
+
+def maximum (prec : Precision) : Magnitude := ⟨(2^prec.width-1)*256, 255⟩
+
+theorem maximum_normal (prec : Precision) : Storable prec (maximum prec) := by
+  cases prec <;> unfold Storable Normal maximum <;> decide +kernel
+
+theorem overflow_message : Message 3880 3960 "Overflow\r\n".toUTF8.data.toList := by emit_bytes
+
+private theorem saturate (code : s.get .X15 = widthCode prec) (gas : Nat) :
+    ∃ g t, gas ≤ g ∧ exec (gas+8) 3960 s = exec g 4000 t ∧
+      Frame s t [.X14, .X17, .X0] ∧ Number prec (maximum prec) t := by
+  execute_pc 3960 .. 3972
+  cases prec with
+  | single =>
+    rw [ite_eq_right (by simp [compared_eq, get_put, code, widthCode])]
+    execute_pc 3976 .. 3988
+    refine ⟨_, _, by omega, rfl, ?_, ?_, ?_, ?_⟩
+    · keep_registers
+    all_goals simp [get_put, get_compared, code, widthCode, maximum, Precision.width]
+  | double =>
+    rw [ite_eq_left (by simp [compared_eq, get_put, code, widthCode])]
+    execute_pc 3984 .. 3988
+    refine ⟨_, _, by omega, rfl, ?_, ?_, ?_, ?_⟩
+    · keep_registers
+    all_goals simp [get_put, get_compared, code, widthCode, maximum, Precision.width]
+
+theorem overflow (sink : Sink w n i xs out prec s)
+    (fuel : reserve + 4 + allowance xs + 128 ≤ gas) :
+    Written w n out xs reserve (Spec.MBF.largest prec false, true) (exec gas 3880 s) := by
+  obtain ⟨k, rfl⟩ : ∃ k, gas = k+8+30 := ⟨gas-38, by omega⟩
+  obtain ⟨t, fr, run⟩ := overflow_message.frame s (k+8)
+  obtain ⟨g, u, enough, go, fu, regs⟩ := saturate (sink.frame fr).code k
+  obtain ⟨rest, reached, eq⟩ := ((sink.frame fr).frame fu).store (gas := g) (reserve := reserve)
+    regs (maximum_normal prec) (by omega)
+  change exec (k+8+30) 3880 s = warning (exec (k+8) 3960 t) at run
+  change exec g 4000 u = rest at eq
+  exact ⟨rest, reached, run.trans (congrArg warning (go.trans eq))⟩
+
+theorem underflow (sink : Sink w n i xs out prec s)
+    (fuel : reserve + 4 + allowance xs + 92 ≤ gas) :
+    Written w n out xs reserve (Spec.MBF.pack prec false ⟨0, 0⟩, false) (exec gas 3992 s) := by
+  obtain ⟨k, rfl⟩ := splitGas gas 2
+  execute_pc 3992 .. 3996
+  have fr : Frame s ((s.put .X14 0).put .X17 0) [.X14, .X17] :=
+    (Frame.refl.put (by decide)).put (by decide)
+  apply (sink.frame fr).store _ (Or.inl rfl) (by omega)
+  refine ⟨(sink.frame fr).code, ?_, ?_⟩
+  all_goals simp [get_put]
+
+def finishValue (prec : Precision) (raw : Magnitude) :=
+  let x := raw.rounded prec true
+  if raw.e ≤ 0 then (Spec.MBF.pack prec false ⟨0, 0⟩, false)
+  else if x.e > 255 then (Spec.MBF.largest prec false, true)
+  else (Spec.MBF.pack prec false x, false)
+
+theorem finish_overflow (prec : Precision) (large : 255 < x.e) :
+    finishValue prec x = (Spec.MBF.largest prec false, true) := by
+  have up : 255 < (x.rounded prec true).e := by
+    rw [Packed.Rounding.rounded_spec]
+    cases Packed.Rounding.up true x.m <;> simp <;> split <;> simp <;> omega
+  simp [finishValue, show ¬x.e ≤ 0 from by omega, up]
+
+theorem exponent_nat (regs : Number prec x s) (lo : 0 ≤ x.e) (hi : x.e ≤ 512) :
+    (s.get .X14).toNat = x.e.toNat := by
+  rw [regs.exponent, ← Int.toNat_of_nonneg lo, BitVec.ofInt_natCast, BitVec.toNat_ofNat]
+  omega
+
+theorem round_store (sink : Sink w n i xs out prec s) (regs : Number prec x s)
+    (ok : Normal prec x.m) (pos : 0 < x.e) (bound : x.e ≤ 255)
+    (fuel : reserve + 4 + allowance xs + 159 ≤ gas) :
+    Written w n out xs reserve (finishValue prec x) (exec gas 3868 s) := by
+  obtain ⟨k, rfl⟩ : ∃ k, gas = k+28+1 := ⟨gas-29, by omega⟩
+  have link : Frame s (s.put .X30 3872) [.X30] := Frame.refl.put (by decide)
+  obtain ⟨g, t, enough, fr, next, run⟩ := Packed.Rounding.round (regs.frame link) ok true k
+  have run := segment_exec run
+  obtain ⟨l, rfl⟩ := splitGas g 2
+  have pc : CPU.returnPC (s.put .X30 3872) .X30 = 3872 := by
+    rw [CPU.returnPC, get_put, ite_eq_left rfl]; rfl
+  change exec (k+28) 8548 _ = exec (l+2) _ t at run
+  rw [pc] at run
+  rw [more (at3868 _), run]
+  execute_pc 3872 .. 3876
+  have saved := ((sink.frame link).frame fr).cmp .X14 256
+  obtain ⟨normal, le, hi⟩ := Packed.Rounding.rounded_normal ok true
+  have exp := exponent_nat next (by omega) (by omega)
+  have cmp : 256 ≤ t.get .X14 ↔ (x.rounded prec true).e > 255 := by
+    rw [BitVec.le_def, exp]
+    change 256 ≤ _ ↔ _
+    omega
+  unfold finishValue
+  simp only [show ¬x.e ≤ 0 from by omega, ite_false, compared_ge, Bool.not_eq_true',
+    decide_eq_false_iff_not, cmp, ite_not]
+  split
+  · exact overflow saved (by omega)
+  · exact saved.store ⟨saved.code, next.exponent, next.mantissa⟩
+      (Or.inr ⟨normal, by omega, by omega⟩) (by omega)
+
+end GWBasic.Proofs.Interactive.Entry.Scan.Decimal

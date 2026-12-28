@@ -1,19 +1,24 @@
-import GWBasic.Spec.Source
+import GWBasic.Spec.Numeric.Literal
 
 /-! Tokenize a line for storage or direct execution. No statement syntax
 is checked here, so even a malformed line can be listed and edited. -/
 
 namespace GWBasic.Spec
 
+def Keyword.all : List Keyword :=
+  [.print, .goTo, .run, .list, .new, .edit, .cls, .finish, .rem, .stop, .data, .letVar,
+   .cint, .csng, .cdbl, .system]
+
 def Keyword.read (name : String) : Option Keyword :=
-  let all : List Keyword :=
-    [.print, .goTo, .run, .list, .new, .edit, .cls, .finish, .rem, .stop, .data, .letVar, .system]
-  all.find? (·.spelling == name)
+  Keyword.all.find? (·.spelling == name)
+
+def Keyword.expectsLine (k : Keyword) : Bool :=
+  [.goTo, .edit, .list, .run].contains k
 
 namespace Tokenizer
 
 /-- A colon ends a DATA field only outside quotes. Keep both quote marks. -/
-private def dataFields (quoted : Bool) : List Char → List Char × List Char
+def dataFields (quoted : Bool) : List Char → List Char × List Char
   | [] => ([], [])
   | c :: tail =>
     if c == ':' && !quoted then ([], c :: tail)
@@ -21,31 +26,11 @@ private def dataFields (quoted : Bool) : List Char → List Char × List Char
       let (xs, rest) := dataFields (if c == '"' then !quoted else quoted) tail
       (c :: xs, rest)
 
-/-- Extract a decimal digit sequence, preserving trailing spaces for LIST. -/
-private def digits : List Char → List Char × List Char
-  | [] => ([], [])
-  | c :: tail =>
-    if c.isDigit then
-      let (ds, rest) := digits tail
-      (c :: ds, rest)
-    else if c == ' ' then
-      let (ds, rest) := digits tail
-      if ds.isEmpty then ([], c :: tail) else (ds, rest)
-    else ([], c :: tail)
+def radixDigit (base : Token) (c : Char) : Bool :=
+  if base == .octal then '0' ≤ c && c ≤ '7'
+  else c.isDigit || ('A' ≤ c.toUpper && c.toUpper ≤ 'F')
 
-private def decimal (source : List Char) : List Char × List Char :=
-  let (whole, rest) := digits source
-  let trimmed := whole.dropWhile (· == '0')
-  let integer := if trimmed.isEmpty then ['0'] else trimmed
-  match rest.dropWhile (· == ' ') with
-  | '.' :: xs =>
-    let (frac, tail) := digits xs
-    let significant := (frac.reverse.dropWhile (· == '0')).reverse
-    if significant.isEmpty then (integer ++ ['!'], tail)
-    else (trimmed ++ '.' :: significant, tail)
-  | _ => (integer, rest)
-
-private def radix (source : List Char) : Token × List Char :=
+def radix (source : List Char) : Token × List Char :=
   let (base, xs) := match source with
     | c :: xs =>
       if c.toUpper == 'H' then (Token.hex, xs)
@@ -53,18 +38,17 @@ private def radix (source : List Char) : Token × List Char :=
       else (.octal, source)
     | [] => (.octal, [])
   let rest := xs.dropWhile (· == '0')
-  let more := rest.head?.any fun c =>
-    c.isDigit || (base == .hex && 'A' ≤ c.toUpper && c.toUpper ≤ 'F')
+  let more := rest.head?.any (radixDigit base)
   (base, if xs != rest && !more then '0' :: rest else rest)
 
-private def spacedGoto (rest : List Char) : Option (List Char) := do
+def spacedGoto (rest : List Char) : Option (List Char) := do
   let ' ' :: more := rest | none
   let t :: o :: tail := more.dropWhile (· == ' ') | none
   guard (t.toUpper == 'T' && o.toUpper == 'O')
   guard (more.head? == some ' ' || !tail.head?.any wordChar)
   return tail
 
-private def quoted (rest : List Char) : Code × List Char :=
+def quoted (rest : List Char) : Code × List Char :=
   let text := rest.takeWhile (· != '"')
   let tail := rest.drop text.length
   let chars := '"' :: text ++ if tail.isEmpty then [] else ['"']
@@ -72,7 +56,7 @@ private def quoted (rest : List Char) : Code × List Char :=
 
 /-- Only a whole word can be a keyword. REM and DATA switch to literal
 text, while GO TO accepts the spaced form of GOTO. -/
-private def word (first : Char) (rest : List Char) : Code × List Char :=
+def word (first : Char) (rest : List Char) : Code × List Char :=
   let chars := first :: rest.takeWhile wordChar
   let name := String.ofList (chars.map Char.toUpper)
   let tail := (first :: rest).drop chars.length
@@ -88,31 +72,53 @@ private def word (first : Char) (rest : List Char) : Code × List Char :=
     | none => (name.toList.map Token.char, tail)
 
 /-- Consume the first character and return the tokens and unread text. -/
-private def read (first : Char) (rest : List Char) : Code × List Char :=
+def read (first : Char) (rest : List Char) : Code × List Char :=
   match first with
   | '\'' => ((first :: rest).map Token.char, [])
   | '"' => quoted rest
   | '?' => ([.keyword .print], rest)
   | '&' =>
     let (base, tail) := radix rest
-    ([base], tail)
-  | c =>
-    if c.isAlpha then word c rest
-    else if c.isDigit || (c == '.' && rest.head?.any Char.isDigit) then
-      let (number, tail) := decimal (c :: rest)
-      (number.map Token.char, tail)
-    else ([.char c], rest)
+    let ds := tail.takeWhile (radixDigit base)
+    (base :: ds.map (fun d => .char d.toUpper), tail.drop ds.length)
+  | c => if c.isAlpha then word c rest else ([.char c], rest)
 
-/-- Each call to read consumes at least one character. -/
-def scan (text : List Char) : Code :=
-  let chars := (text.reverse.dropWhile (· == ' ')).reverse
-  loop chars.length chars
+def trim (text : List Char) : List Char :=
+  (text.reverse.dropWhile (· == ' ')).reverse
+
+/-- In a line reference a dot stands on its own. Digits after it
+begin another reference, as in LIST .005. -/
+def chunk (target : Bool) (first : Char) (rest : List Char) : Code × List Char × Bool :=
+  if first.isDigit || (!target && first == '.' && rest.head?.any Char.isDigit) then
+    decimal target (first :: rest)
+  else
+    let (tokens, tail) := read first rest
+    (tokens, tail, false)
+
+/-- A spelled keyword selects a new mode. An unrecognized name
+or the '?' shorthand leaves line-reference digits in text. -/
+def nextMode (target : Bool) (first : Char) (tokens : Code) : Bool :=
+  match tokens.head? with
+  | some (.keyword k) => if first == '?' then target else k.expectsLine
+  | some (.char ':') => false
+  | _ => target
+
+def scanLine (text : List Char) : Code × Nat :=
+  let chars := trim text
+  loop chars.length false chars
 where
-  loop : Nat → List Char → Code
-    | 0, _ | _, [] => []
-    | n + 1, first :: rest =>
-      let (tokens, tail) := read first rest
-      tokens ++ loop n tail
+  loop : Nat → Bool → List Char → Code × Nat
+    | 0, _, _ | _, _, [] => ([], 0)
+    | n + 1, target, first :: rest =>
+      let (tokens, tail, overflow) := chunk target first rest
+      let (after, warnings) := loop n (nextMode target first tokens) tail
+      (tokens ++ after, if overflow then warnings + 1 else warnings)
+
+def scan (text : List Char) : Code := (scanLine text).1
+
+def input (build : Code → Input) (text : List Char) : Input :=
+  let (tokens, warnings) := scanLine text
+  Nat.repeat Input.overflow warnings (build tokens)
 
 end Tokenizer
 
@@ -143,11 +149,11 @@ def parseInput (bytes : List UInt8) : Input :=
   let text := ((bytes.takeWhile (· != 0)).map (Char.ofNat ·.toNat)).dropWhile (· == ' ')
   if text.isEmpty then .blank else
   match lineNumber (text.map Token.char) with
-  | none => .direct (Tokenizer.scan text)
+  | none => Tokenizer.input .direct text
   | some (number, rest) =>
     if (spaces rest).head?.any (·.digit?.isSome) then .invalid else
     let body := text.drop (text.length - rest.length)
     let source := if body.head? == some ' ' then body.tail else body
-    .edit ⟨number, Tokenizer.scan source⟩
+    Tokenizer.input (fun tokens => .edit ⟨number, tokens⟩) source
 
 end GWBasic.Spec

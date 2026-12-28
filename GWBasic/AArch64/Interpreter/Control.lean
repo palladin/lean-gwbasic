@@ -69,6 +69,21 @@ skipTail:
   add x27, x25, w4, uxth
   ldrb w1, [x27]
   add x4, x4, #1
+  cmp x1, #28
+  b.ne skipSingle
+  add x4, x4, #2
+  b skipTail
+skipSingle:
+  cmp x1, #29
+  b.ne skipDouble
+  add x4, x4, #4
+  b skipTail
+skipDouble:
+  cmp x1, #31
+  b.ne skipOther
+  add x4, x4, #8
+  b skipTail
+skipOther:
   cmp x1, #0
   b.ne skipTail
   mov x10, x4
@@ -180,6 +195,21 @@ seekNext:
   add x27, x25, w10, uxth
   ldrb w20, [x27]
   add x10, x10, #1
+  cmp x20, #28
+  b.ne seekSingle
+  add x10, x10, #2
+  b seekNext
+seekSingle:
+  cmp x20, #29
+  b.ne seekDouble
+  add x10, x10, #4
+  b seekNext
+seekDouble:
+  cmp x20, #31
+  b.ne seekOther
+  add x10, x10, #8
+  b seekNext
+seekOther:
   cmp x20, #0
   b.ne seekNext
   b seekRecord
@@ -215,12 +245,13 @@ clsArgument:
   b.eq clsMode
   b syntax
 clsMode:
+  movz x8, #2
+  bl convert
+  bl checkValue
   cmp x23, #0
   b.ne illegal
   cmp x17, #3
   b.cs illegal
-  cmp x14, x15
-  b.ne illegal
   cmp x17, #1
   b.eq afterStatement
 clearText:

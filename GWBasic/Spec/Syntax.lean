@@ -1,3 +1,5 @@
+import GWBasic.Spec.Numeric.Conversion
+
 /-! The syntax of one executable statement. A numbered line stays in
 token form until the interpreter reaches it, even after an edit. -/
 
@@ -7,20 +9,19 @@ inductive Diagnostic where
   | syntaxError | missing | undefinedLine | illegal | typeMismatch | memory | overflow | stopped | file
   deriving Repr, DecidableEq
 
-/-- The current subset stores integer scalars and can print decimal
-literals. Fractional digits are retained exactly, including leading zeros. -/
-structure Number where
-  negative : Bool
-  whole : Nat
-  fraction : String := ""
+/-- A bare variable and its ! spelling select the same single-precision slot. -/
+structure Variable where
+  name : Char
+  kind : NumericType := .single
   deriving Repr, DecidableEq
 
-def Number.ofInt (n : Int) : Number := ⟨n < 0, n.natAbs, ""⟩
-
 inductive Expr where
-  | literal (value : Number)
-  | variable (name : Char)
+  | literal (value : Value)
+  | variable (var : Variable)
   | negate (operand : Expr)
+  | convert (dest : NumericType) (operand : Expr)
+  /-- Finish evaluating the operand before reporting a malformed suffix. -/
+  | invalidAfter (operand : Expr) (error : Diagnostic)
   deriving Repr, DecidableEq
 
 /-- A dot in LIST or EDIT refers to the current line at execution time. -/
@@ -44,10 +45,11 @@ inductive PrintItem where
   deriving Repr, DecidableEq
 
 inductive Statement where
-  | assign (name : Char) (value : Expr)
+  | assign (name : Variable) (value : Expr)
   | print (items : List PrintItem)
   | goTo (target : Nat)
   | run (start : Option Nat)
+  | runExpression (arg : Expr)
   | list (range : LineRange)
   | edit (line : LineRef)
   | cls (mode : Option Expr)

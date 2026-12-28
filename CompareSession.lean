@@ -1,31 +1,33 @@
 import Tests.Transcripts
+import Tests.NumericInputs
 import GWBasic.Core.Effects
 
 open GWBasic.Tests.Transcripts
 
-private def check (c : Case) (who got : String) : IO Unit := do
-  unless got == c.transcript do
-    let expected := c.transcript.splitOn "\r\n"
+private def check (name want who got : String) : IO Unit := do
+  unless got == want do
+    let expected := want.splitOn "\r\n"
     let actual := got.splitOn "\r\n"
     for i in [:max expected.length actual.length] do
       if expected[i]? != actual[i]? then
         throw <| IO.userError
-          s!"{c.name}, {who}, row {i+1}. Expected {repr expected[i]?}, got {repr actual[i]?}."
+          s!"{name}, {who}, row {i+1}. Expected {repr expected[i]?}, got {repr actual[i]?}."
 
-private def compareCli (who : String) (exe : System.FilePath) (c : Case) (args : Array String) : IO Unit := do
-  let r ← IO.Process.output { cmd := exe.toString, args } (some c.input)
+private def compareCli (name input want who : String)
+    (exe : System.FilePath) (args : Array String) : IO Unit := do
+  let r ← IO.Process.output { cmd := exe.toString, args } (some input)
   let startup := "\x0c" ++ String.fromUTF8! (ByteArray.mk GWBasic.Core.banner.toArray)
   unless r.exitCode == 0 && r.stderr.isEmpty && r.stdout.startsWith startup do
-    throw <| IO.userError s!"{c.name} failed with status {r.exitCode}, {repr r.stderr}"
-  check c who (r.stdout.drop startup.length).copy
+    throw <| IO.userError s!"{name} failed with status {r.exitCode}, {repr r.stderr}"
+  check name want who (r.stdout.drop startup.length).copy
 
 /-- An optional external oracle. Run the installed PC-BASIC CLI without
 a display, in an isolated profile, typing the very same lines. The DOS
 stream contains a non-printing FFh marker on prompts and diagnostics. -/
-private def compareReference (exe : String) (c : Case) : IO Unit :=
+private def reference (exe input : String) : IO String :=
   IO.FS.withTempDir fun dir => do
     let out := dir / "screen.txt"
-    let keys := c.input.replace "\r\n" "\\r"
+    let keys := input.replace "\r\n" "\\r"
     let r ← IO.Process.output {
       cmd := exe
       args := #["--interface=none", "--sound=none", "--preset=gwbasic",
@@ -39,7 +41,7 @@ private def compareReference (exe : String) (c : Case) : IO Unit :=
       | throw <| IO.userError "Unexpected bytes in the PC-BASIC transcript"
     let rows := text.splitOn "\r\n"
     -- Skip only the implementation/version, copyright and memory lines.
-    check c "PC-BASIC" (String.intercalate "\r\n" (rows.drop 3))
+    return String.intercalate "\r\n" (rows.drop 3)
 
 /-- The private workspace stores a line number in two bytes, a REM token,
 a space, the comment and a terminator. Fill all 239 × 252 + 72 bytes of
@@ -58,22 +60,31 @@ def main (args : List String) : IO Unit := do
   let (native, flags) := match args with
     | "--native" :: path :: rest => (some (System.FilePath.mk path), rest)
     | _ => (none, args)
-  let compareAll (c : Case) : IO Unit := do
-    compareCli "Lean" exe c #[]
-    compareCli "Kraken" exe c #["--kraken"]
-    if let some bin := native then compareCli "native" bin c #[]
+  let compareAll (name input want : String) : IO Unit := do
+    let compare := compareCli name input want
+    compare "Lean" exe #[]
+    compare "Kraken" exe #["--kraken"]
+    if let some bin := native then compare "native" bin #[]
   let tested := if native.isSome then "Lean, Kraken and native arm64" else "Lean and Kraken"
   if flags == ["--capacity"] then
-    compareAll fullWorkspace
+    compareAll fullWorkspace.name fullWorkspace.input fullWorkspace.transcript
     IO.println s!"{tested} filled all 60300 bytes, rejected expansion and insertion, and reused freed space."
     return
-  let reference ← match flags with
+  if let ["--pcbasic", path, "--numeric"] := flags then
+    let suites := GWBasic.Tests.NumericInputs.suites
+    for (name, lines) in suites do
+      let input := String.intercalate "\r\n" (lines ++ ["SYSTEM", ""])
+      compareAll name input (← reference path input)
+    let count := (suites.map (·.2.length)).sum
+    IO.println s!"{tested} matched live PC-BASIC on {count} numeric commands."
+    return
+  let oracle ← match flags with
     | [] => pure none
     | ["--pcbasic", path] => pure (some path)
-    | _ => throw <| IO.userError "Usage: lake exe compare_session [--native ./bin/gwbasic] [--pcbasic /path/to/pcbasic | --capacity]"
+    | _ => throw <| IO.userError "Usage: lake exe compare_session [--native ./bin/gwbasic] [--pcbasic /path/to/pcbasic [--numeric] | --capacity]"
   for c in cases do
-    if let some path := reference then compareReference path c
-    compareAll c
+    if let some path := oracle then check c.name c.transcript "PC-BASIC" (← reference path c.input)
+    compareAll c.name c.input c.transcript
   let total := (cases.map (·.lines.length)).sum
-  let mode := if reference.isSome then "live PC-BASIC" else "recorded PC-BASIC"
+  let mode := if oracle.isSome then "live PC-BASIC" else "recorded PC-BASIC"
   IO.println s!"{tested} matched {mode} across {cases.length} sessions ({total} input lines)."

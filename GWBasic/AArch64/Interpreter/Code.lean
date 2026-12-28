@@ -6,6 +6,9 @@ public import GWBasic.AArch64.Interpreter.Control
 public import GWBasic.AArch64.Interpreter.Store
 public import GWBasic.AArch64.Interpreter.Print
 public import GWBasic.AArch64.Interpreter.Number
+public import GWBasic.AArch64.Interpreter.MBF
+public import GWBasic.AArch64.Interpreter.Literal
+public import GWBasic.AArch64.Interpreter.Format
 
 @[expose] public section
 
@@ -86,12 +89,15 @@ def mkInterpreter (devices : Devices) : Kraken.AArch64.Program :=
     b submit
   Linterrupt:
     b break⸩ ++
-  readLineNumber ++ lineReader ++ scanner ++ fields ++ goTo ++ radix ++ decimal ++ finishScan ++
+  readLineNumber ++ lineReader ++ scanner ++ fields ++ goTo ++ radix ++
+  decimal ++ exponentPart ++ floatToken ++ finishScan ++
   dispatch ++ nextStatement ++ runCommand ++ seekLine ++ screenAndData ++ exits ++
   editProgram ++ editCommand ++ listCommand ++ listRange ++ listProgram ++
   listTail ++ newCommand ++
   printDigits ++ beginItem ++ printCommand ++ printNumber ++ printString ++ separators ++
-  atom ++ magnitude ++ based ++ atomEnd ++ assignment ++ clearVariables ++
+  scalarIO ++ normalise ++ scaleDecimal ++ rounding ++
+  formatScale ++ formatDigits ++ formatScientific ++
+  scalar ++ conversion ++ atom ++ based ++ atomEnd ++ assignment ++ clearVariables ++
   diagnostics ++
   ⸨prog|
   device_put:

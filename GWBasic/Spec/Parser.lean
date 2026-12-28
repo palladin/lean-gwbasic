@@ -10,7 +10,7 @@ namespace Parser
 
 /- Numeric expressions -/
 
-private def digit (base : Nat) (t : Token) : Option Nat := do
+def digit (base : Nat) (t : Token) : Option Nat := do
   let .char c := t | none
   let n ← if c.isDigit then some (c.toNat - '0'.toNat)
           else if 'A' ≤ c && c ≤ 'F' then some (c.toNat - 'A'.toNat + 10)
@@ -18,7 +18,7 @@ private def digit (base : Nat) (t : Token) : Option Nat := do
   guard (n < base)
   return n
 
-private def unsigned (base : Nat) (n : Nat) : Code → Nat × Code
+def unsigned (base : Nat) (n : Nat) : Code → Nat × Code
   | [] => (n, [])
   | .char ' ' :: rest => unsigned base n rest
   | t :: rest =>
@@ -26,64 +26,88 @@ private def unsigned (base : Nat) (n : Nat) : Code → Nat × Code
     | some d => unsigned base (n * base + d) rest
     | none => (n, t :: rest)
 
-private def based (base : Nat) (xs : Code) : Except Diagnostic (Expr × Code) := do
+def based (base : Nat) (xs : Code) : Except Diagnostic (Expr × Code) := do
   let (n, tail) := unsigned base 0 xs
   if n ≥ 65536 then throw .overflow
-  let signed := if n ≥ 32768 then (n : Int) - 65536 else (n : Int)
-  return (.literal (Number.ofInt signed), tail)
+  return (.literal (.integer n.toInt16), tail)
 
-private def optionalSuffix (c : Char) (xs : Code) : Code :=
-  if xs.head? == some (.char c) then spaces xs.tail else xs
-
-private def decimalValue (xs : Code) : Except Diagnostic (Expr × Code) := do
-  let (n, tail) := unsigned 10 0 xs
-  if n ≥ 2^64 then throw .overflow
-  let rest := optionalSuffix '!' (optionalSuffix '%' tail)
+/-- Only an adjacent suffix participates in the variable name. -/
+def variableName (name : Char) (rest : Code) : Variable × Code :=
   match rest with
-  | .char '.' :: after =>
-    let ds := after.takeWhile (·.digit?.isSome)
-    let fraction := String.ofList (ds.filterMap fun | .char c => some c | _ => none)
-    return (.literal ⟨false, n, fraction⟩, spaces (after.drop ds.length))
-  | _ => return (.literal ⟨false, n, ""⟩, rest)
+  | .char '%' :: tail => (⟨name, .integer⟩, spaces tail)
+  | .char '#' :: tail => (⟨name, .double⟩, spaces tail)
+  | .char '!' :: tail => (⟨name, .single⟩, spaces tail)
+  | _ => (⟨name, .single⟩, spaces rest)
 
-private def primary (tokens : Code) : Except Diagnostic (Expr × Code) :=
+def primary (tokens : Code) : Except Diagnostic (Expr × Code) :=
   match tokens with
+  | .numeric v :: tail => .ok (.literal v, spaces tail)
   | .hex :: tail => based 16 tail
   | .octal :: tail => based 8 tail
   | .char '"' :: _ => .error .typeMismatch
   | .char c :: tail =>
-    if c.isAlpha then .ok (.variable c, spaces tail)
-    else if c.isDigit || c == '.' then decimalValue tokens
+    if c.isAlpha then
+      let (name, rest) := variableName c tail
+      .ok (.variable name, rest)
+    else if c.isDigit then
+      let (n, rest) := unsigned 10 0 tokens
+      if n < 32768 then .ok (.literal (.integer n.toInt16), rest) else .error .overflow
+    else if c == '.' then .ok (.literal (.single ⟨0⟩), spaces tail)
     else .error .syntaxError
   | _ => .error .syntaxError
 
-/-- The current subset supports signed literals, variables and parentheses.
-Leave the next item or separator for the caller. -/
+/-- A conversion can warn or fail before a later malformed token is
+reached. A plain literal or variable has no such effect. -/
+def rejectAfter (operand : Expr) (error : Diagnostic) : Except Diagnostic Expr :=
+  match operand with
+  | .literal _ | .variable _ => .error error
+  | _ => .ok (.invalidAfter operand error)
+
+def trailingError (rest : Code) : Diagnostic :=
+  match rest with
+  | .char op :: tail =>
+    if ['+', '-', '*', '/'].contains op && (spaces tail).isEmpty then .missing
+    else .syntaxError
+  | _ => .syntaxError
+
+/-- Parse one operand, completing each conversion as its parenthesis closes. -/
+def operand : Code → Except Diagnostic (Expr × Code)
+  | [] => .error .missing
+  | .char ' ' :: tail | .char '+' :: tail => operand tail
+  | .char '-' :: tail => do
+    let (arg, rest) ← operand tail
+    return (.negate arg, rest)
+  | .char '(' :: tail => do
+    let (arg, rest) ← operand tail
+    match rest with
+    | .char ')' :: more => return (arg, spaces more)
+    | _ => return (← rejectAfter arg (trailingError rest), [])
+  | .keyword k :: tail => do
+    let dest ← match k with
+      | .cint => pure NumericType.integer
+      | .csng => pure NumericType.single
+      | .cdbl => pure NumericType.double
+      | _ => throw .syntaxError
+    unless (spaces tail).head? == some (.char '(') do throw .syntaxError
+    let (arg, rest) ← operand tail
+    return (.convert dest arg, rest)
+  | tokens => primary tokens
+
 def expression (tokens : Code) : Except Diagnostic (Expr × Code) := do
-  let (expr, rest) ← match tokens with
-    | [] => throw .missing
-    | .char ' ' :: tail | .char '+' :: tail => expression tail
-    | .char '-' :: tail =>
-      let (operand, rest) ← expression tail
-      pure (.negate operand, rest)
-    | .char '(' :: tail =>
-      let (operand, .char ')' :: rest) ← expression tail | throw .syntaxError
-      pure (operand, spaces rest)
-    | _ => primary tokens
-  -- Binary arithmetic is outside the subset. A dangling operator has
-  -- its own diagnostic in GW-BASIC.
-  if let .char op :: tail := rest then
+  let (expr, rest) ← operand tokens
+  if let .char op :: _ := rest then
     if ['+', '-', '*', '/'].contains op then
-      throw (if (spaces tail).isEmpty then .missing else .syntaxError)
+      return (← rejectAfter expr (trailingError rest), [])
   return (expr, rest)
 
-private def singleExpression (tokens : Code) : Except Diagnostic Expr := do
-  let (expr, []) ← expression tokens | throw .syntaxError
-  return expr
+def singleExpression (tokens : Code) : Except Diagnostic Expr := do
+  let (expr, rest) ← expression tokens
+  if rest.isEmpty then return expr
+  rejectAfter expr .syntaxError
 
 /- PRINT consumes a sequence of values and separators. -/
 
-private def printItems (args : Code) : List PrintItem :=
+def printItems (args : Code) : List PrintItem :=
   loop args.length args
 where
   -- Each item consumes at least one token.
@@ -102,12 +126,12 @@ where
 
 /- Line references and ranges -/
 
-private def lineRef (tokens : Code) : Option (LineRef × Code) :=
+def lineRef (tokens : Code) : Option (LineRef × Code) :=
   match tokens with
   | .char '.' :: rest => some (.current, spaces rest)
   | _ => (lineNumber tokens).map fun (n, rest) => (.number n, spaces rest)
 
-private def lineRange (args : Code) : Except Diagnostic LineRange := do
+def lineRange (args : Code) : Except Diagnostic LineRange := do
   if args.isEmpty then return {}
   let (first, rest) ← match args with
     | .char '-' :: _ => pure (none, args)
@@ -125,32 +149,33 @@ private def lineRange (args : Code) : Except Diagnostic LineRange := do
 
 /- Statement forms -/
 
-private def assignment (args : Code) : Except Diagnostic Statement := do
+def assignment (args : Code) : Except Diagnostic Statement := do
   let .char name :: rest := args | throw .syntaxError
   unless name.isAlpha do throw .syntaxError
-  let .char '=' :: rhs := spaces rest | throw .syntaxError
+  let (name, tail) := variableName name rest
+  let .char '=' :: rhs := tail | throw .syntaxError
   return .assign name (← singleExpression rhs)
 
-private def runCommand (args : Code) : Except Diagnostic Statement := do
+def runCommand (args : Code) : Except Diagnostic Statement := do
   match args with
   | [] => return .run none
   | .char '"' :: _ => throw .file
   | .char '.' :: _ => throw .syntaxError
   | _ =>
     if let some (n, _) := lineNumber args then return .run (some n)
-    discard <| expression args
-    throw .typeMismatch
+    let (arg, _) ← expression args
+    return .runExpression arg
 
-private def editCommand (args : Code) : Except Diagnostic Statement := do
+def editCommand (args : Code) : Except Diagnostic Statement := do
   if args.isEmpty then throw .undefinedLine
   let some (line, rest) := lineRef args | throw .illegal
   unless rest.isEmpty do throw .syntaxError
   return .edit line
 
-private def standalone (statement : Statement) (args : Code) : Except Diagnostic Statement :=
+def standalone (statement : Statement) (args : Code) : Except Diagnostic Statement :=
   if args.isEmpty then .ok statement else .error .syntaxError
 
-private def command (keyword : Keyword) (args : Code) : Except Diagnostic Statement := do
+def command (keyword : Keyword) (args : Code) : Except Diagnostic Statement := do
   match keyword with
   | .letVar => assignment args
   | .print => return .print (printItems args)
@@ -168,13 +193,14 @@ private def command (keyword : Keyword) (args : Code) : Except Diagnostic Statem
   | .stop => standalone .stop args
   | .system => standalone .system args
   | .rem | .data => return .skip
+  | .cint | .csng | .cdbl => throw .syntaxError
 
-private def skipSeparators (xs : Code) :=
+def skipSeparators (xs : Code) :=
   xs.dropWhile (fun t => t == .char ' ' || t == .char ':')
 
 /-- A colon outside quotes ends the statement. An apostrophe starts a
 separate comment step, except inside DATA. REM takes the entire line. -/
-private def splitStatement (tokens : Code) : Code × Code :=
+def splitStatement (tokens : Code) : Code × Code :=
   match tokens with
   | [] | .char '\'' :: _ => ([], [])
   | .keyword .rem :: _ => (tokens, [])

@@ -1,6 +1,7 @@
 import GWBasic.Proofs.Replay
 import GWBasic.Core.Display
 import Tests.PCBasic
+import Tests.NumericInputs
 
 namespace GWBasic.Tests
 
@@ -27,12 +28,37 @@ private def onKey (b : UInt8) : Cycle Unit :=
 #guard checkFile (lines ["10 GOTO 10"]) 6
 #guard checkFile (lines ["10 PRINT 42", "20 GOTO 10"]) 10
 #guard checkFile (lines ["10 PRINT 1;:RUN"]) 128
+-- Erase A, submit a blank line, reject two invalid line numbers, then EOF.
+#guard checkSession (keys "A\x08\r \r65530 ?1\r6 5 5 3 0\r") 32
 #guard checkSession (keys "10 PRINT 42\r20 GOTO 10\rRUN\r") 50
 #guard checkSession (keys "10 ?7\rEDIT .\r\x089\rRUN\rLIST\rSYSTEM\r") 70
 #guard checkSession (keys "10 BAD\rRUN\r\x08\x08\x08?99\rRUN\r") 49
 
+-- Inspect both answers to each break poll during typed evaluation.
+#guard checkFile (lines ["10 A=1.5:PRINT A:GOTO 10"]) 12
+#guard checkFile (lines ["10 A=1.7014118D38:?A"]) 3
+#guard checkSession (keys "A%=-2.5\rA%=32768\r?A%\rSYSTEM\r") 42
+#guard checkSession (keys "10 A#=.1#:?CSNG(A#)\rLIST\rRUN\rSYSTEM\r") 52
+
+-- These MBF payloads contain the bytes for space, colon, quote and NUL.
+-- LIST and EDIT must consume each complete payload before scanning again.
+#guard checkSession (keys "10 A=2.5!:B=1.453125!:C#=1.265625#\rLIST\rEDIT 10\r\rRUN\rSYSTEM\r") 85
+
+-- Packed integer bytes may themselves be NUL, quote, colon or another
+-- number marker. Exercise record scans, replacement, deletion and RUN.
+#guard checkSession (keys "10 ?28;29;31;34;58;256\r20 ?32767%0\rLIST\rRUN\r10 ?0\r20\rRUN\rSYSTEM\r") 100
+#guard checkSession (keys "?32767%0\r?&O99999\r?CINT(32768)+\rA=CINT(32768)x\rRUN CINT(32768)\rSYSTEM\r") 100
+
+-- Keep line-reference digits separate across unknown names and '?'.
+#guard checkSession (keys "10 RUN A 1%23456\r20 LIST ? 99999%\r30 GOTO 1.50\r40 LIST .005\rLIST\rRUN .5\rSYSTEM\r") 125
+
 -- Check the complete file effect trees in addition to the CLI transcripts.
 #guard GWBasic.Tests.PCBasic.cases.all fun test =>
   (Batch.read test.source).toOption.any (checkFile · 50)
+
+-- Run each live numeric probe as a one-line stored program as well.
+-- This comparison of the two effect trees needs no external executable.
+#guard NumericInputs.suites.all fun (_, commands) =>
+  commands.all fun command => checkFile (lines ["10 " ++ command]) 4
 
 end GWBasic.Tests

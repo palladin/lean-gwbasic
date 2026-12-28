@@ -1,6 +1,7 @@
 module
 
 public import GWBasic.AArch64.Interpreter.Code
+public import Std.Data.TreeMap
 
 @[expose] public section
 
@@ -38,28 +39,33 @@ namespace Machine
 open Kraken.AArch64
 
 /-- Index the quoted instructions once, without changing any operands.
-Kraken resolves branch labels in the original instructions at execution. -/
+Use ordered string comparisons so the kernel can evaluate label lookups.
+Accumulating a reversed list avoids reducing a long chain of array pushes. -/
 structure Image where
   code : Array Instr
   labels : Kraken.Labels
-  ports : Std.HashMap Int64 Port
+  ports : Std.TreeMap Int64 Port
 
 def indexCode (source : Kraken.AArch64.Program) : Except String Image := do
-  let mut code := #[]
-  let mut names : Std.HashMap String Int64 := ∅
+  let mut reversed := []
+  let mut count := 0
+  let mut names : Std.TreeMap String Int64 := ∅
   for directive in source do
     match directive with
-    | .instr i => code := code.push i
+    | .instr i =>
+      reversed := i :: reversed
+      count := count + 1
     | .label name =>
       if names.contains name then throw s!"Duplicate label {name}"
-      names := names.insert name (offset code.size)
+      names := names.insert name (offset count)
     | _ => throw "Expected an instruction or label in the interpreter"
+  let code := reversed.reverse.toArray
   let mut ports := ∅
   for port in Port.all do
     let some pc := names[port.label]? | throw s!"Missing device {port.label}"
     let some ⟨.W64, .RET (.low (.reg .X30) _)⟩ := code[index pc]?
       | throw s!"Expected RET at {port.label}"
-    ports := Std.HashMap.insert ports pc port
+    ports := Std.TreeMap.insert ports pc port
   unless names["Lsubmit"]? == some 0 && names["Linterrupt"]? == some (offset 1) do
     throw "Invalid interpreter entry points"
   return ⟨code, ⟨fun name => names[name]?⟩, ports⟩

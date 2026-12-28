@@ -45,7 +45,7 @@ def prompt (device : Device) (s : State) : Response :=
     | .terminal => emit "Ok\r\n" (accept s.work)
     | .file => close)
 
-private def prefill (w : Workspace) (line : Line) : Response :=
+def prefill (w : Workspace) (line : Line) : Response :=
   let bytes := line.text.toUTF8.data.toList.take capacity
   output bytes (accept { w with current := line.number } bytes)
 
@@ -72,16 +72,16 @@ def beginLine (device : Device) (s : State) : List Line → Response
   | line :: rest =>
     poll s (some line.number) (.statement ⟨some line.number, line.body, rest⟩)
 
-private def advance (device : Device) (s : State) (next : Cursor) : Response :=
+def advance (device : Device) (s : State) (next : Cursor) : Response :=
   if next.body.isEmpty then beginLine device s next.following
   else poll s next.line (.statement next)
 
-private def jump (device : Device) (s : State) (pos : Cursor) (target : Nat) : Response :=
+def jump (device : Device) (s : State) (pos : Cursor) (target : Nat) : Response :=
   match s.work.target target with
   | none => report device s pos.line .undefinedLine
   | some lines => beginLine device s lines
 
-private def listLines (device : Device) (s : State) (loc : Option Nat)
+def listLines (device : Device) (s : State) (loc : Option Nat)
     (lines : List Line) : Response :=
   match lines with
   | [] => prompt device s
@@ -90,24 +90,29 @@ private def listLines (device : Device) (s : State) (loc : Option Nat)
     | .terminal => poll s loc (.listing loc lines)
     | .file => emit (String.join (lines.map fun l => l.text ++ "\r\n")) close
 
-private def editLine (device : Device) (s : State) (origin : Option Nat) (ref : LineRef) : Response :=
+def editLine (device : Device) (s : State) (origin : Option Nat) (ref : LineRef) : Response :=
   let n := s.work.resolve ref
   let work := { s.work with current := n }
   match (work.target n).bind List.head? with
   | none => report device { s with work } origin .undefinedLine
   | some line => startLine s.column (if device == .file then close else prefill work line)
 
-private def clearScreen (device : Device) (s : State) (next : Cursor) (mode : Number) : Response :=
-  if mode.negative || mode.whole > 2 || !mode.fraction.isEmpty then
-    report device s next.line .illegal
-  else if mode.whole == 1 then advance device s next
-  else clear (advance device { s with column := 0 } next)
+def clearScreen (device : Device) (s : State) (next : Cursor) (mode : Value) : Response :=
+  match mode.convert .integer with
+  | some (.integer n) =>
+    if n < 0 || n > 2 then report device s next.line .illegal
+    else if n == 1 then advance device s next
+    else clear (advance device { s with column := 0 } next)
+  | _ => report device s next.line .overflow
 
 /-- The cursor already points past this statement. Fall through with
 advance, jump to a different line, or return to the prompt. -/
 def executeStatement (device : Device) (s : State) (next : Cursor) : Statement → Response
   | .assign name expr =>
-    match assign s.work.vars name (expr.eval s.work.vars) with
+    let assignment := (expr.eval s.work.vars).bind (assign s.work.vars name)
+    assignment.deliver s.column fun column result =>
+    let s := { s with column }
+    match result with
     | .error d => report device s next.line d
     | .ok vars => advance device { s with work.vars := vars } next
   | .print items =>
@@ -116,6 +121,12 @@ def executeStatement (device : Device) (s : State) (next : Cursor) : Statement �
       | none => advance device { s with column } next
       | some d => report device { s with column } next.line d
   | .goTo target => jump device s next target
+  | .runExpression arg =>
+    (arg.eval s.work.vars).deliver s.column fun column result =>
+    let d := match result with
+      | .ok _ => Diagnostic.typeMismatch
+      | .error d => d
+    report device { s with column } next.line d
   | .run start =>
     let fresh := { s with work.vars := [] }
     match start with
@@ -124,8 +135,12 @@ def executeStatement (device : Device) (s : State) (next : Cursor) : Statement �
   | .list range => listLines device s next.line (s.work.range range)
   | .edit ref => editLine device s next.line ref
   | .cls mode =>
-    let value := mode.elim (Number.ofInt 0) (fun expr => expr.eval s.work.vars)
-    clearScreen device s next value
+    let arg := mode.elim (Evaluation.ok (.integer 0)) (fun expr => expr.eval s.work.vars)
+    arg.deliver s.column fun column result =>
+    let s := { s with column }
+    match result with
+    | .error d => report device s next.line d
+    | .ok value => clearScreen device s next value
   | .new => prompt device { s with work := {} }
   | .finish => prompt device s
   | .stop => report device s next.line .stopped
@@ -138,6 +153,16 @@ def execute (device : Device) (s : State) (pos : Cursor) : Response :=
   | .error d => report device s pos.line d
   | .ok (statement, rest) => executeStatement device s { pos with body := rest } statement
 
+def processInput (device : Device) (s : State) : Input → Response
+  | .overflow rest => emit "Overflow\r\n" (processInput device s rest)
+  | .blank => accept s.work
+  | .invalid => report device s none .syntaxError
+  | .direct body => execute device s ⟨none, body, []⟩
+  | .edit line =>
+    match s.work.edit line with
+    | .error d => report device s none d
+    | .ok w => accept w
+
 def step (device : Device) (s : State) : Response :=
   match s.pending with
   | .input line => accept s.work line
@@ -147,14 +172,6 @@ def step (device : Device) (s : State) : Response :=
   | .listing loc (line :: rest) =>
     let next := { s with column := 0, work.current := line.number }
     emit (line.text ++ "\r\n") (listLines device next loc rest)
-  | .submit bytes =>
-    match parseInput bytes with
-    | .blank => accept s.work
-    | .invalid => report device s none .syntaxError
-    | .direct body => execute device s ⟨none, body, []⟩
-    | .edit line =>
-      match s.work.edit line with
-      | .error d => report device s none d
-      | .ok w => accept w
+  | .submit bytes => processInput device s (parseInput bytes)
 
 end GWBasic.Spec

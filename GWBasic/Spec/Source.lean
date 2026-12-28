@@ -1,3 +1,5 @@
+import GWBasic.Spec.Numeric.Format
+
 /-! Editable source. A keyword occupies one storage unit. The original
 text of strings, comments and DATA fields survives LIST and EDIT. -/
 
@@ -5,6 +7,7 @@ namespace GWBasic.Spec
 
 inductive Keyword where
   | print | goTo | run | list | new | edit | cls | finish | rem | stop | data | letVar | system
+  | cint | csng | cdbl
   deriving Repr, DecidableEq
 
 def Keyword.spelling : Keyword → String
@@ -21,15 +24,26 @@ def Keyword.spelling : Keyword → String
   | .data => "DATA"
   | .letVar => "LET"
   | .system => "SYSTEM"
+  | .cint => "CINT"
+  | .csng => "CSNG"
+  | .cdbl => "CDBL"
 
 inductive Token where
   | keyword (word : Keyword)
   | char (c : Char)
+  | numeric (value : Value)
   | hex
   | octal
   deriving Repr, DecidableEq
 
 abbrev Code := List Token
+
+/-- Numeric tokens include a type marker and a little-endian payload. -/
+def Token.size : Token → Nat
+  | .numeric (.integer _) => 3
+  | .numeric (.single _) => 5
+  | .numeric (.double _) => 9
+  | _ => 1
 
 def spaces (xs : Code) := xs.dropWhile (· == .char ' ')
 
@@ -39,7 +53,7 @@ def Token.digit? : Token → Option Nat
 
 def wordChar (c : Char) := c.isAlpha || c.isDigit || c == '.'
 
-private def needsSpace : Token → Bool
+def needsSpace : Token → Bool
   | .char c => wordChar c
   | _ => true
 
@@ -49,6 +63,7 @@ def expand : Code → String
     let head := match t with
       | .char c => String.singleton c
       | .keyword k => k.spelling ++ if ts.head?.any needsSpace then " " else ""
+      | .numeric value => value.magnitudeText true
       | .hex => "&H"
       | .octal => "&O"
     head ++ expand ts
@@ -65,6 +80,7 @@ inductive Input where
   | direct (body : Code)
   | edit (line : Line)
   | invalid
+  | overflow (rest : Input)
   deriving Repr, DecidableEq
 
 end GWBasic.Spec

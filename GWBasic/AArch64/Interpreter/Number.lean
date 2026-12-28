@@ -12,14 +12,128 @@ open Kraken.AArch64 Kraken.AArch64.Parser
 set_option maxRecDepth 8192
 set_option maxHeartbeats 2000000
 
-/-- Read signs and parentheses. Return magnitude in X17 and sign in X23. -/
-def atom : Kraken.AArch64.Program := ⸨prog|
-atom:
+/-- A% starts at 512, A! at 564, A# at 668. The bare name selects
+the same slot as !. X19 returns the address and X15 the width. -/
+def scalar : Kraken.AArch64.Program := ⸨prog|
+scalar:
+  cmp x1, #65
+  b.cc syntax
+  cmp x1, #91
+  b.cs syntax
+  sub x19, x1, #65
+  add x4, x4, #1
+  add x27, x25, w4, uxth
+  ldrb w1, [x27]
+  cmp x1, #37
+  b.eq integerSlot
+  cmp x1, #35
+  b.eq doubleSlot
+  movz x15, #4
+  movz x20, #564
+  add x19, x20, x19, lsl #2
+  cmp x1, #33
+  b.eq nextChar
+  b skipSpace
+integerSlot:
+  movz x15, #2
+  movz x20, #512
+  add x19, x20, x19, lsl #1
+  b nextChar
+doubleSlot:
+  movz x15, #8
+  movz x20, #668
+  add x19, x20, x19, lsl #3
+nextChar:
+  add x4, x4, #1
+skipSpace:
+  add x27, x25, w4, uxth
+  ldrb w1, [x27]
+  cmp x1, #32
+  b.eq nextChar
+  ret⸩
+
+/-- X8 selects the destination width. Tail calls preserve the caller's
+link. Conversion and range checking precede every store. -/
+def conversion : Kraken.AArch64.Program := ⸨prog|
+convert:
+  cmp x8, x15
+  b.eq converted
+  cmp x8, #2
+  b.eq toInteger
+  cmp x15, #2
+  b.eq promoteInteger
+  mov x15, x8
+  movz x20, #0
+  cmp x8, #4
+  b.eq narrowSingle
+  add x17, x20, x17, lsl #32
+  ret
+narrowSingle:
+  movz x0, #1
+  add x20, x20, x0, lsl #32
+  udiv x17, x17, x20
+  b roundStorage
+promoteInteger:
+  mov x15, x8
+  movz x21, #0
+  b normalise
+toInteger:
+  cmp x14, #128
+  b.cc integerZero
+  cmp x14, #145
+  b.cs overflow
+  movz x20, #191
+  cmp x15, #8
+  b.eq integerShift
+  movz x20, #159
+integerShift:
+  movz x15, #2
+  b nearestShift
+integerZero:
+  movz x15, #2
   movz x17, #0
   movz x23, #0
-  movz x6, #0
+converted:
+  ret
+checkValue:
+  cmp x15, #2
+  b.ne checkZero
+  movz x0, #32768
+  add x0, x0, x23
+  cmp x17, x0
+  b.cs overflow
   movz x14, #0
-  movz x15, #0
+checkZero:
+  cmp x17, #0
+  b.ne converted
+  movz x23, #0
+  ret⸩
+
+/-- A carry while narrowing to single warns and saturates. Splice this
+at the two conversion sites so the device calls leave X28 intact. -/
+def convertValue (done : String) : Kraken.AArch64.Program := ⸨prog|
+  bl convert
+  bl checkValue
+  cmp x14, #256
+  b.cc ❰done❱⸩ ++ text "Overflow\r\n" ++ ⸨prog|
+  movz x13, #0
+  movz x14, #255
+  movz x0, #1
+  movz x17, #0
+  add x17, x17, x0, lsl #32
+  sub x17, x17, #256⸩
+
+/-- Read one expression. The operator stack starting at 64000 holds
+a byte per unary minus, opening parenthesis or conversion. Unwinding
+from the inside preserves the order of negation and rounding. -/
+def atom : Kraken.AArch64.Program := ⸨prog|
+atom:
+  mov x28, x30
+  movz x6, #64000
+  movz x23, #0
+  movz x17, #0
+  movz x15, #2
+  movz x14, #0
 unary:
   cmp x1, #0
   b.eq missing
@@ -27,160 +141,84 @@ unary:
   b.eq missing
   cmp x1, #58
   b.eq missing
-  cmp x1, #40
-  b.ne unaryPlus
-  add x6, x6, #1
-  add x4, x4, #1
-openSpace:
-  add x27, x25, w4, uxth
-  ldrb w1, [x27]
-  cmp x1, #32
-  b.ne unary
-  add x4, x4, #1
-  b openSpace
-unaryPlus:
   cmp x1, #43
-  b.ne unaryMinus
-  add x4, x4, #1
-plusSpace:
-  add x27, x25, w4, uxth
-  ldrb w1, [x27]
-  cmp x1, #32
-  b.ne unary
-  add x4, x4, #1
-  b plusSpace
-unaryMinus:
+  b.eq unaryNext
   cmp x1, #45
+  b.eq pushOperator
+  cmp x1, #40
+  b.eq pushOperator
+  movz x8, #2
+  cmp x1, #216
+  b.eq conversionCall
+  movz x8, #4
+  cmp x1, #217
+  b.eq conversionCall
+  movz x8, #8
+  cmp x1, #218
   b.ne primary
-  movz x20, #1
-  sub x23, x20, x23
-  add x4, x4, #1
-minusSpace:
-  add x27, x25, w4, uxth
-  ldrb w1, [x27]
-  cmp x1, #32
-  b.ne unary
-  add x4, x4, #1
-  b minusSpace
+conversionCall:
+  bl nextChar
+  cmp x1, #40
+  b.ne syntax
+  mov x1, x8
+pushOperator:
+  add x27, x25, w6, uxth
+  strb w1, [x27]
+  add x6, x6, #1
+unaryNext:
+  bl nextChar
+  b unary
 primary:
   cmp x1, #11
   b.eq based
   cmp x1, #12
   b.eq based
-  cmp x1, #46
-  b.eq fraction
+  cmp x1, #28
+  b.eq loadNumber
+  cmp x1, #29
+  b.eq singleToken
+  cmp x1, #31
+  b.eq doubleToken
   cmp x1, #34
   b.eq typeMismatch
+  cmp x1, #46
+  b.eq barePoint
   cmp x1, #48
   b.cc variable
   cmp x1, #58
   b.cc integerDigit
 variable:
-  cmp x1, #65
-  b.cc syntax
-  cmp x1, #91
-  b.cs syntax
-  sub x19, x1, #65
-  add x19, x19, x19, lsl #3
-  add x19, x19, #512
-  add x27, x25, w19, uxth
-  ldrb w20, [x27]
-  cmp x20, #0
-  b.eq loadMagnitude
-  movz x20, #1
-  sub x23, x20, x23
-loadMagnitude:
-  add x19, x19, #8
-  movz x22, #8⸩
-
-/-- Read a scalar or accumulate a decimal, checking for overflow. -/
-def magnitude : Kraken.AArch64.Program := ⸨prog|
-readMagnitude:
-  add x27, x25, w19, uxth
-  ldrb w20, [x27]
-  add x17, x20, x17, lsl #8
-  sub x19, x19, #1
-  sub x22, x22, #1
-  cmp x22, #0
-  b.ne readMagnitude
-  add x4, x4, #1
-scalarSpace:
-  add x27, x25, w4, uxth
-  ldrb w1, [x27]
-  cmp x1, #32
-  b.ne atomEnd
-  add x4, x4, #1
-  b scalarSpace
+  bl scalar
+  bl readPacked
+  b atomEnd
+barePoint:
+  movz x15, #4
+  bl nextChar
+  b atomEnd
+singleToken:
+  movz x15, #4
+  b loadNumber
+doubleToken:
+  movz x15, #8
+loadNumber:
+  add x19, x4, #1
+  bl readPacked
+  mov x4, x19
+  bl skipSpace
+  b atomEnd
 integerDigit:
-  mov x19, x17
   movz x0, #10
-  mul x17, x17, x0
-  udiv x20, x17, x0
-  cmp x20, x19
-  b.ne overflow
-  sub x22, x1, #48
-  add x17, x17, x22
-  cmp x17, x22
-  b.cc overflow
-  add x4, x4, #1
-integerSpace:
-  add x27, x25, w4, uxth
-  ldrb w1, [x27]
-  cmp x1, #32
-  b.ne integerNext
-  add x4, x4, #1
-  b integerSpace
-integerNext:
+  madd x17, x17, x0, x1
+  sub x17, x17, #48
+  movz x0, #32768
+  cmp x17, x0
+  b.cs overflow
+  bl nextChar
   cmp x1, #48
-  b.cc percentSuffix
+  b.cc atomEnd
   cmp x1, #58
   b.cc integerDigit
-percentSuffix:
-  cmp x1, #37
-  b.ne singleSuffix
-  add x4, x4, #1
-percentSpace:
-  add x27, x25, w4, uxth
-  ldrb w1, [x27]
-  cmp x1, #32
-  b.ne singleSuffix
-  add x4, x4, #1
-  b percentSpace
-singleSuffix:
-  cmp x1, #33
-  b.ne decimalSuffix
-  add x4, x4, #1
-singleSpace:
-  add x27, x25, w4, uxth
-  ldrb w1, [x27]
-  cmp x1, #32
-  b.ne decimalSuffix
-  add x4, x4, #1
-  b singleSpace
-decimalSuffix:
-  cmp x1, #46
-  b.ne atomEnd
-fraction:
-  add x4, x4, #1
-  mov x14, x4
-fractionDigit:
-  add x27, x25, w4, uxth
-  ldrb w1, [x27]
-  cmp x1, #48
-  b.cc fractionEnd
-  cmp x1, #58
-  b.cs fractionEnd
-  add x4, x4, #1
-  b fractionDigit
-fractionEnd:
-  mov x15, x4
-fractionTailSpace:
-  add x27, x25, w4, uxth
-  ldrb w1, [x27]
-  cmp x1, #32
-  b.ne atomEnd
-  add x4, x4, #1
-  b fractionTailSpace⸩
+  b atomEnd⸩
 
 /-- Interpret hex and octal literals as signed 16-bit integers. -/
 def based : Kraken.AArch64.Program := ⸨prog|
@@ -246,7 +284,6 @@ basedEnd:
 finishBased:
   b atomEnd⸩
 
-/-- Close parentheses and normalise the sign of zero. -/
 def atomEnd : Kraken.AArch64.Program := ⸨prog|
 atomEnd:
   cmp x1, #43
@@ -257,37 +294,37 @@ atomEnd:
   b.eq trailingOperator
   cmp x1, #47
   b.eq trailingOperator
-  cmp x6, #0
-  b.eq normaliseSign
+  movz x0, #64000
+  cmp x6, x0
+  b.eq returnNumber
+  sub x6, x6, #1
+  add x27, x25, w6, uxth
+  ldrb w8, [x27]
+  cmp x8, #45
+  b.eq negate
   cmp x1, #41
   b.ne syntax
-  sub x6, x6, #1
-  add x4, x4, #1
-closeSpace:
-  add x27, x25, w4, uxth
-  ldrb w1, [x27]
-  cmp x1, #32
-  b.ne atomEnd
-  add x4, x4, #1
-  b closeSpace
-normaliseSign:
+  bl nextChar
+  cmp x8, #40
+  b.eq atomEnd⸩ ++ convertValue "atomEnd" ++ ⸨prog|
+  b atomEnd
+negate:
   cmp x17, #0
-  b.ne returnNumber
-  cmp x14, x15
-  b.ne returnNumber
-  movz x23, #0
+  b.eq atomEnd
+  movz x0, #1
+  sub x23, x0, x23
+  cmp x15, #2
+  b.ne atomEnd
+  movz x0, #32768
+  cmp x17, x0
+  b.ne atomEnd
+  movz x8, #4
+  bl convert
+  b atomEnd
 returnNumber:
-  ret
+  ret x28
 trailingOperator:
-  add x4, x4, #1
-operatorSpace:
-  add x27, x25, w4, uxth
-  ldrb w1, [x27]
-  cmp x1, #32
-  b.ne operatorTail
-  add x4, x4, #1
-  b operatorSpace
-operatorTail:
+  bl nextChar
   cmp x1, #0
   b.eq missing
   cmp x1, #39
@@ -296,72 +333,39 @@ operatorTail:
   b.eq missing
   b syntax⸩
 
-/-- Store the sign followed by eight little-endian magnitude bytes. X2 saves the destination. -/
+/-- X2 holds the destination across evaluation. A failing conversion
+reaches the diagnostic without modifying any scalar byte. -/
 def assignment : Kraken.AArch64.Program := ⸨prog|
 let:
-  add x4, x4, #1
-letSpace:
-  add x27, x25, w4, uxth
-  ldrb w1, [x27]
-  cmp x1, #32
-  b.ne assign
-  add x4, x4, #1
-  b letSpace
+  bl nextChar
 assign:
-variableName:
-  cmp x1, #65
-  b.cc syntax
-  cmp x1, #91
-  b.cs syntax
-  sub x2, x1, #65
-  add x2, x2, x2, lsl #3
-  add x2, x2, #512
-  add x4, x4, #1
-equalsSpace:
-  add x27, x25, w4, uxth
-  ldrb w1, [x27]
-  cmp x1, #32
-  b.ne equalsSign
-  add x4, x4, #1
-  b equalsSpace
-equalsSign:
+  bl scalar
+  mov x2, x19
   cmp x1, #61
   b.ne syntax
-  add x4, x4, #1
-valueSpace:
-  add x27, x25, w4, uxth
-  ldrb w1, [x27]
-  cmp x1, #32
-  b.ne readValue
-  add x4, x4, #1
-  b valueSpace
-readValue:
+  bl nextChar
   bl atom
   cmp x1, #0
   b.eq storeValue
   cmp x1, #39
   b.eq storeValue
   cmp x1, #58
-  b.eq storeValue
-  b syntax
+  b.ne syntax
 storeValue:
-  cmp x14, x15
-  b.ne typeMismatch
-  add x27, x25, w2, uxth
-  strb w23, [x27]
-  movz x22, #8
-writeMagnitude:
-  add x2, x2, #1
-  add x27, x25, w2, uxth
-  strb w17, [x27]
-  movz x0, #256
-  udiv x17, x17, x0
-  sub x22, x22, #1
-  cmp x22, #0
-  b.ne writeMagnitude
+  movz x8, #2
+  cmp x2, #564
+  b.cc assignConvert
+  movz x8, #4
+  cmp x2, #668
+  b.cc assignConvert
+  movz x8, #8
+assignConvert:⸩ ++ convertValue "storePacked" ++ ⸨prog|
+storePacked:
+  mov x19, x2
+  bl writePacked
   b afterStatement⸩
 
-/-- Clear the 26 scalar slots starting at offset 512. -/
+/-- Clear all three scalar banks on RUN, NEW and successful edits. -/
 def clearVariables : Kraken.AArch64.Program := ⸨prog|
 clearVariables:
   movz x20, #512
@@ -370,7 +374,7 @@ zeroScalar:
   add x27, x25, w20, uxth
   strb w19, [x27]
   add x20, x20, #1
-  cmp x20, #746
+  cmp x20, #876
   b.cc zeroScalar
   ret⸩
 

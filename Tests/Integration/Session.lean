@@ -69,6 +69,12 @@ private def direct (line response : String) : Bool :=
   check (keys ++ [.enter, .eof]) (keys.length + 4)
     (startup ++ bytes (line ++ "\r\n" ++ response)) true
 
+-- Independent expected bytes for cases where the two interpreters disagreed.
+#guard direct "?32767%0" " 32767  0 \r\nOk\r\n"
+#guard direct "?&O99999" " 0  99999 \r\nOk\r\n"
+#guard ["RUN CINT(32768)", "?CINT(32768)+", "A=CINT(32768)x"].all
+  (direct · "Overflow\r\nOk\r\n")
+
 #guard ["CLS", " cls  ", "ClS 0", "cls 2"].all (direct · "\x0cOk\r\n")
 #guard direct "CLS  1  " "Ok\r\n"
 #guard direct "CLS 3" "Illegal function call\r\nOk\r\n"
@@ -97,6 +103,8 @@ private def transcript (typed shown : String) (stop := false) : Bool :=
 #guard transcript "10 GOTO 30\r20 BAD\r30 PRINT 1+\rRUN\rRUN 20\r\x08\x08\x08END\rRUN 20\r"
   ("10 GOTO 30\r\n20 BAD\r\n30 PRINT 1+\r\nRUN\r\nMissing operand in 30\r\nOk\r\n" ++
    "RUN 20\r\nSyntax error in 20\r\nOk\r\n20 BAD\x08 \x08\x08 \x08\x08 \x08END\r\nRUN 20\r\nOk\r\n")
+#guard transcript "10 RUN A 1%23456\r20 LIST ? 99999%\rLIST\r"
+  "10 RUN A 1%23456\r\n20 LIST ? 99999%\r\nLIST\r\n10 RUN A 1%23456\r\n20 LIST PRINT 99999%\r\nOk\r\n"
 #guard transcript "10 ?7\rEDIT .\r\x089\rEDIT 10\r0\rRUN\r"
   "10 ?7\r\nEDIT .\r\n10 PRINT 7\x08 \x089\r\nEDIT 10\r\n10 PRINT 90\r\nRUN\r\n 90 \r\nOk\r\n"
 -- Re-submit an expanded line exactly as EDIT displays it.

@@ -1,5 +1,6 @@
 import GWBasic.Spec.Session
 import GWBasic.Proofs.Validation
+import GWBasic.Proofs.Stability
 
 /-! Fix the keys of a session, leaving all break choices open. The
 same handler works on a single transition or on the complete effect tree. -/
@@ -30,8 +31,12 @@ private def carry (keys : List Key) : Control S → Control (List Key × S)
   | .next s => .next (keys, s)
   | .done r => .done r
 
-private def scripted (step : S → Cycle S) (p : List Key × S) :=
-  supply carry (.done (.ok ())) p.1 (step p.2)
+/-- An individual cycle under the same key handler as replay. -/
+def replayCycle (keys : List Key) (x : Cycle S) : Cycle (List Key × S) :=
+  supply carry (.done (.ok ())) keys x
+
+def scripted (step : S → Cycle S) (p : List Key × S) :=
+  replayCycle p.1 (step p.2)
 
 private theorem replay_resume {f : Nat} {left : S → Execution}
     {right : List Key × S → Execution}
@@ -56,7 +61,7 @@ private theorem replay_resume {f : Nat} {left : S → Execution}
       · rfl
     | _ => exact congrArg (Freer.impure _) (funext fun a => rest a keys)
 
-private theorem replay_loop (step : S → Cycle S) (keys : List Key) (s : S) (f : Nat) :
+theorem replay_loop (step : S → Cycle S) (keys : List Key) (s : S) (f : Nat) :
     replay keys ((loop step s).run f) = (loop (scripted step) (keys, s)).run f := by
   induction f generalizing keys s with
   | zero => rfl
@@ -69,6 +74,49 @@ private theorem replay_loop (step : S → Cycle S) (keys : List Key) (s : S) (f 
     rw [unroll, unroll']
     exact replay_resume (left := a) (right := b) (f := f)
       (fun keys s => by rw [recur, recur']; exact ih keys s) keys (tick step s)
+
+theorem replay_agree_iff {T : Type} (left : S → Cycle S) (right : T → Cycle T)
+    (s : S) (t : T) (keys : List Key) :
+    Agree (fun f => replay keys ((loop left s).run f))
+          (fun g => replay keys ((loop right t).run g)) ↔
+      ∀ n, takeEvents n (replay keys ((loop left s).run n)) =
+           takeEvents n (replay keys ((loop right t).run n)) := by
+  simp only [replay_loop]
+  exact loop_agree_iff _ _ _ _
+
+/-- Decide which branch a replay retains, using only an observed prefix.
+When the last request is the cut boundary, even a discarded reply is cut. -/
+private def restrictKeys : Nat → List Key → Freer Effect (Leaf Result) →
+    Freer Effect (Leaf Result)
+  | 0, _, _ => .pure .cut
+  | _ + 1, _, .pure result => .pure result
+  | n + 1, keys, .impure .readKey k => .impure .readKey fun a =>
+      if a = keys.headD .eof then restrictKeys n keys.tail (k a)
+      else takeEvents n (.pure (.done (.ok ())))
+  | n + 1, keys, .impure op k => .impure op fun a => restrictKeys n keys (k a)
+
+private theorem replay_prefix (n : Nat) (keys) (x : Tree) :
+    takeEvents n (replay keys x) = restrictKeys n keys (takeEvents n x) := by
+  induction n generalizing keys x with
+  | zero => rfl
+  | succ n ih =>
+    cases x with
+    | pure a => cases a <;> rfl
+    | impure op k =>
+      cases op with
+      | readKey =>
+        simp only [replay, supply, takeEvents, restrictKeys]
+        apply congrArg (Freer.impure Effect.readKey)
+        funext a
+        split
+        · exact ih _ _
+        · rfl
+      | _ => exact congrArg (Freer.impure _) (funext fun _ => ih _ _)
+
+theorem replay_congr (keys : List Key) {x y : Tree} {n}
+    (h : takeEvents n x = takeEvents n y) :
+    takeEvents n (replay keys x) = takeEvents n (replay keys y) := by
+  rw [replay_prefix, replay_prefix, h]
 
 deriving instance DecidableEq for State
 deriving instance DecidableEq for AArch64.Model.State

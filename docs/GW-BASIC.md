@@ -6,7 +6,8 @@ implementation share this scope. Graphics modes and drawing commands are
 out of scope. This study covers the interactive environment, numbered text
 programs, scalar assignment, expressions, console output and control flow.
 
-The first mismatch already occurs in a program accepted by both backends.
+A precision regression in the earlier integer interpreter motivated the
+numeric implementation. Both current interpreters pass this example.
 
 ```basic
 10 LET A=16777217
@@ -16,6 +17,7 @@ The first mismatch already occurs in a program accepted by both backends.
 | Interpreter | Stored value of A | Output bytes |
 |---|---|---|
 | Lean and Kraken at `ff31c5a` | 16777217 | `"16777217\n"` |
+| Current Lean, Kraken and native sessions | 16777216 | `" 1.677722E+07 \r\n"` |
 | PC-BASIC 2.0.8 in GW-BASIC mode | 16777216 | `" 1.677722E+07 \r\n"` |
 
 The literal has enough digits to select double precision. Storing it in
@@ -53,10 +55,11 @@ document. Some use features beyond our current interpreter. Their output
 is recorded here for future implementation work.
 
 The [Lean comparison script](../ComparePCBasic.lean) runs both project
-backends on 108 programs and checks them against [recorded PC-BASIC
-results](../Tests/PCBasic.lean). It checks integer output, diagnostic text,
-line numbers and exit status. The fixtures omit numeric padding and the
-diagnostic marker. The runner normalises line endings. These commands work
+backends on 124 programs and checks them against [recorded PC-BASIC
+results](../Tests/PCBasic.lean). It checks display output, diagnostic text,
+line numbers and exit status. The file adapter removes the padding around
+a whole number printed alone and preserves the spaces in fractional,
+scientific and multi-item rows. The runner normalises line endings. These commands work
 offline once Lake has fetched the project dependencies. On Apple Silicon,
 `lake exe native` builds a reusable interpreter. Pass `--native ./bin/gwbasic`
 to either comparison command to include it in the checks.
@@ -92,15 +95,18 @@ commands, graphics, full-screen cursor movement, and resuming a stopped
 program with `CONT` are outside the implemented commands.
 
 [CompareSession.lean](../CompareSession.lean) checks both CLI backends
-against [the same eight transcripts](../Tests/Transcripts.lean). It preserves
+against [the same 13 transcripts](../Tests/Transcripts.lean). It preserves
 echoed input, prompt placement, CRLF and numeric spaces. It skips each
 implementation's startup branding and memory lines, the initial screen
 clear and the PC-BASIC prompt and diagnostic marker. The recorded cases
-cover 128 typed lines. An optional live run sends them to an installed
-PC-BASIC executable with the GW-BASIC preset.
+cover 190 typed lines. An optional live run sends them to an installed
+PC-BASIC executable with the GW-BASIC preset. The optional `--numeric`
+run compares [604 more commands](../Tests/NumericInputs.lean) against
+fresh reference output.
 
 ```sh
 lake exe compare_session --pcbasic /absolute/path/to/pcbasic
+lake exe compare_session --pcbasic /absolute/path/to/pcbasic --numeric
 lake exe compare_session --capacity
 ```
 
@@ -270,9 +276,26 @@ I inspected the following bytes in PC-BASIC's tokenised `SAVE` output for
 
 [MBF](https://robhagemans.github.io/pcbasic/doc/2.0/#mbf) stores an 8-bit
 exponent in both formats. The significand has 24 or 56 bits including its
-implicit leading bit. Exponent zero represents zero. A Lean specification
-can express this exactly with integers and powers of two. Host IEEE floating
-point has different encodings, ranges and rounding behavior.
+implicit leading bit. Exponent zero represents zero. The [specification](../GWBasic/Spec/Numeric/MBF.lean)
+and the [Kraken routines](../GWBasic/AArch64/Interpreter/MBF.lean) use
+integer arithmetic and an extra byte of precision during conversion.
+In the private line store, a type marker precedes a little-endian payload
+of two bytes for a decimal integer, four for a single, or eight for a double.
+Line references stay in text form. The token boundary matters in `?32767%0`,
+where `%` ends the first literal. Scans over stored records skip the full
+payload even when one of its bytes is zero, a colon or another type marker.
+
+PC-BASIC 2.0.8 exhibits the following behaviors in the GW-BASIC preset.
+The [numeric session tests](../Tests/Transcripts.lean) preserve them.
+
+- `CDBL(CSNG(16777219#))` prints `16777220`. In contrast, the literal
+  coefficient in `CDBL(16777219!)` is truncated and prints `16777218`.
+- `A%=32767.5` reports overflow and leaves the previous integer untouched.
+  `A=1.7014118D38` warns and stores the largest positive single. In a
+  `PRINT` list the warning appears between the preceding and current items.
+- `0E1` prints `1.469368E-38`. PC-BASIC restores the implicit leading bit
+  before scaling the zero coefficient by a positive power. This particular
+  behavior remains unconfirmed on the original DOS executable.
 
 [APPLOP](https://github.com/microsoft/GW-BASIC/blob/edf82c2ebf6bfe099c2054e0ae125c3efe5769c4/GWEVAL.ASM#L473-L580)
 selects the operation using both operand types. In the 1983 source,
@@ -527,20 +550,23 @@ PC-BASIC output `"N? x\r\n?Redo from start\r\nN? 2.5\r\n 3 \r\n"`
 1. Keep the [integer reference model’s agreement proof](../Reference/AArch64/Correctness.lean)
    as a baseline for programs that load successfully in that model.
    The examples here independently test what the specification should mean.
-2. Start the next milestone with typed literals, default type resolution,
-   MBF conversion and assignment. Test both the stored value and formatted
-   output of the first program. Then add arithmetic with per-operation
-   promotion and separate assignment conversion.
+2. Both interpreters now support one-letter integer, single and double
+   scalars, numeric literals, explicit conversions and assignment.
+   [Numeric proofs](../GWBasic/Proofs/Spec/Numeric.lean) and
+   [byte-level tests](../Tests/Integration/Numeric.lean) cover storage
+   and conversion. Binary arithmetic and precedence are the next milestone.
 3. The [Lean tokenizer](../GWBasic/Spec/Tokenizer.lean) and
    [AArch64 scanner](../GWBasic/AArch64/Interpreter/Scanner.lean)
    each handle both keyboard and file input. The [Lean parser](../GWBasic/Spec/Parser.lean)
    reads a statement when execution reaches it. The [file driver](../GWBasic/Core/Batch.lean)
    and the [native file reader](../GWBasic/AArch64/Native/Session.lean)
    submit numbered lines and issue `RUN`. See the [executable subset](../README.md#supported-file-source).
-4. [File validation](../GWBasic/Proofs/Validation.lean) and
-   [session replay](../GWBasic/Proofs/Replay.lean) support the
-   [agreement theorems](../GWBasic/Proofs/Correctness.lean) for inputs that pass the checker.
-   The [instruction proof](../GWBasic/Proofs/AArch64/Correctness.lean)
-   relates the CPU model to Kraken for arbitrary inputs. The general
-   source-level agreement proof remains open. Native linkage and terminal
-   handling are checked through executable comparisons.
+4. [`interpreter_correct`](../GWBasic/Proofs/Interactive/Interpreter.lean)
+   proves [interactive agreement](../README.md#unrestricted-interactive-agreement)
+   from boot for every keyboard and break reply. The proof covers editing,
+   tokenization, storage, execution, output and resumption. The
+   [instruction proof](../GWBasic/Proofs/AArch64/Correctness.lean) connects
+   the CPU model to Kraken. The separate [file agreement theorem](../GWBasic/Proofs/Correctness.lean)
+   applies to listings that pass [validation](../GWBasic/Proofs/Validation.lean).
+   Executable comparisons check native linkage, terminal handling and
+   compatibility with PC-BASIC.

@@ -5,21 +5,18 @@ namespace GWBasic.Spec.Tests
 open GWBasic.Core
 
 example : parseInput "10 ?42".toUTF8.data.toList =
-    .edit ⟨10, [.keyword .print, .char '4', .char '2']⟩ := by rfl
+    .edit ⟨10, [.keyword .print, .numeric (.integer 42)]⟩ := by rfl
 
-private theorem direct42 : parseInput "?42".toUTF8.data.toList = .direct (tokenize "?42") := by rfl
+example : parseInput "?42".toUTF8.data.toList = .direct (tokenize "?42") := by rfl
 
-private theorem parse42 : parseStatement (tokenize "?42") =
-    .ok (.print [.number (.literal (Number.ofInt 42))], []) := by rfl
+example : parseStatement (tokenize "?42") =
+    .ok (.print [.number (.literal (Value.integer 42))], []) := by rfl
 
-private theorem place42 : place 0 (Number.ofInt 42).text = (" 42 ", 4) := by rfl
+example : place 0 (Value.integer 42).text = (" 42 ", 4) := by rfl
 
 example (w : Workspace) :
     step .terminal { work := w, pending := .submit "?42".toUTF8.data.toList } =
-      emit " 42 \r\nOk\r\n" (accept w) := by
-  simp only [step, direct42, execute, parse42, executeStatement, printItems,
-    printItems.render, Expr.eval, place42]
-  rfl
+      emit " 42 \r\nOk\r\n" (accept w) := by rfl
 
 private def jump : Line := ⟨10, [.keyword .goTo, .char ' ', .char '1', .char '0']⟩
 

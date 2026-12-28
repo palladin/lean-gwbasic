@@ -1,0 +1,133 @@
+import GWBasic.Proofs.Interactive.Control.LineNumber
+
+/-! The shared line-number routine entered from a token buffer, at
+arbitrary offsets in a stored program or at the direct command area. -/
+
+namespace GWBasic.Proofs.Interactive.Entry.Flow
+
+open GWBasic.Core GWBasic.AArch64
+open Kraken.AArch64 (XReg)
+open Spec (Code spaces)
+open Reader
+
+abbrev lineRegs : List XReg := [.X1, .X4, .X5, .X17, .X19, .X27]
+abbrev readRegs : List XReg := [.X0, .X20] ++ lineRegs
+
+theorem lineSpace : Spaces 36 60 := by
+  space_loop at36 at40 at44 at48 at52 at56
+
+variable {xs : Code} {stop n gas reserve : Nat} {m : CPU.State}
+
+private theorem digitSum (_small : n < 6553) {b : UInt8} (d : digit b) :
+    BitVec.ofNat 64 n * 10 + CPU.widen b - 48 =
+      BitVec.ofNat 64 (10*n+(b.toNat-48)) := by
+  rw [← BitVec.toNat_inj, BitVec.toNat_sub, BitVec.toNat_add, BitVec.toNat_mul, wide]
+  change (2^64 - 48 + (((n % 2^64 * 10) % 2^64 + b.toNat) % 2^64)) % 2^64 =
+    (10*n+(b.toNat-48)) % 2^64
+  unfold digit at d
+  omega
+
+private theorem consumeDigit (cur : Cursor stop xs m) (d : digit (head xs))
+    (small : n < 6553) (ten : m.get .X0 = 10) (value : m.get .X17 = .ofNat 64 n) (gas : Nat) :
+    ∃ t, exec (gas+4+leading (packed xs.tail)*6+4) 20 m = exec gas 60 t ∧
+      Frame m t lineRegs ∧ Cursor stop (spaces xs.tail) t ∧
+      t.get .X17 = .ofNat 64 (10*n+digitValue xs) := by
+  obtain ⟨c, tail, rfl, _, _, _⟩ := digit_token cur.ok d
+  let code := Spec.Token.char c :: tail
+  have pos := cur.toBuffer.nextPtr cur.ptr rfl
+  have go : ∃ t, exec (gas+4+leading (packed tail)*6+4) 20 m =
+      exec (gas+4+leading (packed tail)*6) 36 t ∧ Frame m t lineRegs ∧
+      t.get .X4 = .ofNat 64 (address stop tail) ∧ t.get .X17 = .ofNat 64 (10*n+digitValue code) := by
+    rw [more (at20 _), value, ten, cur.val, more (at24 _), get_put, ite_eq_left rfl,
+      digitSum small d, more (at28 _), more (at32 _)]
+    refine ⟨_, rfl, ?_, ?_, ?_⟩
+    · keep_registers
+    all_goals simp only [get_put, ite_true, show XReg.X19 ≠ .X4 by decide,
+      show XReg.X19 ≠ .X17 by decide, show XReg.X4 ≠ .X17 by decide,
+      show XReg.X17 ≠ .X4 by decide, ite_false, pos]
+    rfl
+  obtain ⟨a, read, fr, idx, num⟩ := go
+  obtain ⟨t, skip, keep, next⟩ := Cursor.skip lineSpace gas
+    (cur.toBuffer.tail.keep fr.mem) idx
+  exact ⟨t, read.trans skip, fr.trans (keep.weaken (by decide)), next,
+    (keep.reg _ (by decide)).trans num⟩
+
+private theorem decideNext (cur : Cursor stop xs m) (bound : n ≤ 65529)
+    (value : m.get .X17 = .ofNat 64 n) (limit : m.get .X20 = 6553) (gas : Nat) :
+    ∃ g t, gas ≤ g ∧ exec (gas+5) 60 m =
+      exec g (if n < 6553 ∧ digit (head xs) then 20 else 80) t ∧ Frame m t [.X5] := by
+  rw [more (at60 _), BitVec.shiftLeft_zero, more (at64 _), compared_ge, value, limit]
+  have lt : 6553 ≤ BitVec.ofNat 64 n ↔ ¬n < 6553 := by
+    rw [BitVec.le_def, BitVec.toNat_ofNat]
+    change 6553 ≤ n % 2^64 ↔ _
+    omega
+  by_cases high : n < 6553
+  · rw [ite_eq_right (by rw [decide_eq_true_eq, lt]; omega), more (at68 _),
+      more (at72 _), more (at76 _)]
+    simp only [get_compared, cur.val, compared_ge, get_put, ite_true, Bool.not_eq_true',
+      decide_eq_false_iff_not, bySub, Classical.not_not, high, true_and]
+    exact ⟨gas, _, Nat.le_refl _, rfl, (Frame.refl.cmp.put (by decide)).cmp⟩
+  · rw [ite_eq_left (by rw [decide_eq_true_eq, lt]; omega), ite_eq_right (by omega)]
+    exact ⟨_, _, Nat.le_add_right _ _, rfl, Frame.refl.cmp⟩
+
+private theorem loop (cur : Cursor stop xs m) (d : digit (head xs)) (small : n < 6553)
+    (ten : m.get .X0 = 10) (value : m.get .X17 = .ofNat 64 n) (limit : m.get .X20 = 6553)
+    (budget : reserve + 1 + 13*size xs ≤ gas) :
+    ∃ g t y v, reserve ≤ g ∧ exec gas 20 m = exec g (CPU.returnPC m .X30) t ∧
+      Frame m t lineRegs ∧ Cursor stop y t ∧ v ≤ 65529 ∧ t.get .X17 = .ofNat 64 v ∧
+      numberFrom (10*n+digitValue xs) xs.tail = (v, (splitArgs y).1) ∧
+      (splitArgs xs).2 = (splitArgs y).2 := by
+  induction xs using (measure size).wf.induction generalizing n gas m with
+  | h xs ih =>
+    have len : size xs = 1 + size xs.tail := by
+      obtain ⟨c, tail, rfl, _⟩ := digit_token cur.ok d
+      exact size_cons _ _
+    have tail := cur.ok.sub (List.tail_suffix xs).subset
+    have away := leading_size tail
+    have rest : (splitArgs xs).2 = (splitArgs (spaces xs.tail)).2 := by
+      obtain ⟨c, tail, rfl, _, _, split⟩ := digit_token cur.ok d
+      rw [split_spaces]; exact split
+    let num := 10*n+digitValue xs
+    have bound : num ≤ 65529 := by unfold num digitValue; unfold digit at d; omega
+    obtain ⟨k, rfl⟩ : ∃ k, gas = k+5+4+leading (packed xs.tail)*6+4 :=
+      ⟨gas-(13+leading (packed xs.tail)*6), by omega⟩
+    obtain ⟨a, read, fr, next, val⟩ := consumeDigit cur d small ten value (k+5)
+    obtain ⟨g, b, lo, test, keep⟩ := decideNext next bound val ((fr.reg _ (by decide)).trans limit) k
+    have frame := fr.trans (keep.weaken (by decide))
+    have current := next.keep keep
+    rw [read, test, numberFrom_step _ tail]
+    by_cases moreDigits : num < 6553 ∧ digit (head (spaces xs.tail))
+    · rw [ite_eq_left moreDigits, ite_eq_left moreDigits]
+      obtain ⟨u, t, y, v, left, run, saved, last, le, found, result, after⟩ := ih (spaces xs.tail)
+        (show size (spaces xs.tail) < size xs by omega) current moreDigits.2 moreDigits.1
+        ((frame.reg _ (by decide)).trans ten) ((keep.reg _ (by decide)).trans val)
+        ((frame.reg _ (by decide)).trans limit) (gas := g) (by omega)
+      rw [frame.ret] at run
+      exact ⟨u, t, y, v, left, run, frame.trans saved, last, le, found, result, rest.trans after⟩
+    · obtain ⟨u, rfl⟩ := splitGas g 1
+      rw [ite_eq_right moreDigits, ite_eq_right moreDigits, more (at80 _), frame.ret]
+      exact ⟨u, b, _, num, by omega, rfl, frame, current, bound, (keep.reg _ (by decide)).trans val,
+        rfl, rest⟩
+
+theorem readReference (cur : Cursor stop xs m) (d : digit (head xs))
+    (budget : reserve + 29839 ≤ gas) :
+    ∃ g t y v, reserve ≤ g ∧ exec gas 8 m = exec g (CPU.returnPC m .X30) t ∧
+      Frame m t readRegs ∧ Cursor stop y t ∧ v ≤ 65529 ∧ t.get .X17 = .ofNat 64 v ∧
+      reference xs = some (v, (splitArgs y).1) ∧ (splitArgs xs).2 = (splitArgs y).2 := by
+  let a := ((m.put .X17 0).put .X0 10).put .X20 6553
+  have fr : Frame m a readRegs := by unfold a; keep_registers
+  have initial : Frame m a [.X17, .X0, .X20] := by unfold a; keep_registers
+  obtain ⟨k, rfl⟩ := splitGas gas 3
+  have := cur.bound
+  obtain ⟨g, t, y, v, left, run, keep, last, le, val, result, rest⟩ :=
+    loop (cur.keep initial) d (by decide : 0 < 6553) (by simp [a, get_put]) (by simp [a, get_put])
+      (by simp [a, get_put]) (gas := k) (reserve := reserve) (by omega)
+  rw [fr.ret] at run
+  rw [reference_start cur.ok d]
+  simp only [Nat.mul_zero, Nat.zero_add] at result
+  rw [result]
+  refine ⟨g, t, y, v, left, ?_, fr.trans (keep.weaken (by decide)), last, le, val, rfl, rest⟩
+  execute_pc 8 .. 16
+  exact run
+
+end GWBasic.Proofs.Interactive.Entry.Flow

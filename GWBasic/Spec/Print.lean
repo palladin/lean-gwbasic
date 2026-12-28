@@ -1,4 +1,5 @@
 import GWBasic.Spec.Values
+import GWBasic.Spec.Numeric.Format
 import GWBasic.Core.Execution
 
 namespace GWBasic.Spec
@@ -14,6 +15,15 @@ def notice (device : Device) (tag : Notice) (next : Cycle α) : Cycle α :=
 
 def startLine (column : Nat) (next : Cycle α) : Cycle α :=
   if column == 0 then next else emit "\r\n" next
+
+/-- Report recoverable overflow at the current column. The next output
+starts at the left margin, even in the middle of a PRINT statement. -/
+def Evaluation.deliver (result : Evaluation α) (column : Nat)
+    (finish : Nat → Except Diagnostic α → Cycle β) : Cycle β :=
+  match result with
+  | .ok value => finish column (.ok value)
+  | .error d => finish column (.error d)
+  | .overflow rest => emit "Overflow\r\n" (rest.deliver 0 finish)
 
 /-- An item that does not fit starts on a new line. Exactly column 80
 remains distinguishable from the start of the following row. -/
@@ -48,11 +58,14 @@ where
       let (text, next) := place col value
       emit text (render next false rest)
     | .number expr :: rest =>
-      let value := expr.eval vars
-      let (text, next) := place col value.text
-      let more := emit text (render next false rest)
-      if col == 0 && value.fraction.isEmpty && rest.isEmpty then notice device .integer more
-      else more
+      (expr.eval vars).deliver col fun col result =>
+      match result with
+      | .error d => finish col (some d)
+      | .ok value =>
+        let (text, next) := place col value.text
+        let more := emit text (render next false rest)
+        if col == 0 && rest.isEmpty && value.integerRow then notice device .integer more
+        else more
     | .invalid error :: _ => finish col (some error)
 
 end GWBasic.Spec

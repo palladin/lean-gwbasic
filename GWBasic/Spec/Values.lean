@@ -15,28 +15,41 @@ def Diagnostic.text : Diagnostic → String
   | .stopped => "Break"
   | .file => "File not found"
 
-abbrev Values := List (Char × Int)
+abbrev Values := List (Variable × Value)
 
-def Number.int (v : Number) : Int :=
-  if v.negative then -(v.whole : Int) else v.whole
+def Values.read (vars : Values) (name : Variable) : Value :=
+  (vars.lookup name).getD (Value.zero name.kind)
 
-def Number.text (v : Number) : String :=
-  let sign := if v.negative then "-" else " "
-  let integer := if v.whole == 0 && !v.fraction.isEmpty then "" else toString v.whole
-  let frac := if v.fraction.isEmpty then "" else "." ++ v.fraction
-  sign ++ integer ++ frac ++ " "
+/-- An integer overflow aborts evaluation. Narrowing a double past the
+single range prints a warning and continues with the signed maximum. -/
+inductive Evaluation (α : Type) where
+  | ok (value : α)
+  | error (diagnostic : Diagnostic)
+  | overflow (rest : Evaluation α)
+  deriving Repr, DecidableEq
 
-def Number.negate (v : Number) : Number :=
-  if v.whole == 0 && v.fraction.isEmpty then v
-  else { v with negative := !v.negative }
+def Evaluation.bind (result : Evaluation α) (next : α → Evaluation β) : Evaluation β :=
+  match result with
+  | .ok value => next value
+  | .error d => .error d
+  | .overflow rest => .overflow (rest.bind next)
 
-def Expr.eval (vars : Values) : Expr → Number
-  | .literal v => v
-  | .variable name => Number.ofInt ((vars.lookup name).getD 0)
-  | .negate operand => (operand.eval vars).negate
+def Value.coerceTo (dest : NumericType) (value : Value) : Evaluation Value :=
+  match value.convert dest with
+  | some v => .ok v
+  | none =>
+    if dest == .single then .overflow (.ok (MBF.largest .single value.negative))
+    else .error .overflow
 
-def assign (vars : Values) (name : Char) (v : Number) : Except Diagnostic Values := do
-  unless v.fraction.isEmpty do throw .typeMismatch
-  return (name, v.int) :: vars.filter (·.1 != name)
+def Expr.eval (vars : Values) : Expr → Evaluation Value
+  | .literal v => .ok v
+  | .variable name => .ok (vars.read name)
+  | .negate operand => (operand.eval vars).bind fun v => .ok v.negate
+  | .convert dest operand => (operand.eval vars).bind (Value.coerceTo dest)
+  | .invalidAfter operand d => (operand.eval vars).bind fun _ => .error d
+
+def assign (vars : Values) (name : Variable) (value : Value) : Evaluation Values :=
+  (value.coerceTo name.kind).bind fun converted =>
+    .ok ((name, converted) :: vars.filter (·.1 != name))
 
 end GWBasic.Spec
