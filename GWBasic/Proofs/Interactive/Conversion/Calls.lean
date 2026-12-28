@@ -14,24 +14,24 @@ open Packed
 variable {s t : CPU.State} {v : Value} {kind : NumericType} {p : Precision}
   {x : Magnitude} {gas n : Nat} {neg : Bool} {rs : List XReg}
 
-verify_pc 4936 .. 4940
-verify_pc 10420 .. 10424
-verify_pc 10708 .. 10712
+verify_pc L.clsMode_4 .. L.clsMode_8
+verify_pc L.popOperator_52 .. L.popOperator_56
+verify_pc L.assignConvert .. L.assignConvert_4
 
 abbrev callRegs : List XReg := .X30 :: regs
 
 structure Calls (pc mid dst : Int64) : Prop where
-  first : ∀ gas s, exec (gas+1) pc s = exec gas 9648 (s.put .X30 mid.toUInt64.toBitVec)
-  second : ∀ gas s, exec (gas+1) mid s = exec gas 9780 (s.put .X30 dst.toUInt64.toBitVec)
+  first : ∀ gas s, exec (gas+1) pc s = exec gas pc%L.convert (s.put .X30 mid.toUInt64.toBitVec)
+  second : ∀ gas s, exec (gas+1) mid s = exec gas pc%L.checkValue (s.put .X30 dst.toUInt64.toBitVec)
 
-theorem cls : Calls 4936 4940 4944 :=
-  ⟨fun _ _ => more (at4936 _), fun _ _ => more (at4940 _)⟩
+theorem cls : Calls pc%L.clsMode_4 pc%L.clsMode_8 pc%L.clsMode_12 :=
+  ⟨fun _ _ => more (step%L.clsMode_4 _), fun _ _ => more (step%L.clsMode_8 _)⟩
 
-theorem atom : Calls 10420 10424 10428 :=
-  ⟨fun _ _ => more (at10420 _), fun _ _ => more (at10424 _)⟩
+theorem atom : Calls pc%L.popOperator_52 pc%L.popOperator_56 pc%L.popOperator_60 :=
+  ⟨fun _ _ => more (step%L.popOperator_52 _), fun _ _ => more (step%L.popOperator_56 _)⟩
 
-theorem store : Calls 10708 10712 10716 :=
-  ⟨fun _ _ => more (at10708 _), fun _ _ => more (at10712 _)⟩
+theorem store : Calls pc%L.assignConvert pc%L.assignConvert_4 pc%L.assignConvert_8 :=
+  ⟨fun _ _ => more (step%L.assignConvert _), fun _ _ => more (step%L.assignConvert_4 _)⟩
 
 theorem Calls.run {pc mid dst : Int64} (c : Calls pc mid dst) (h : Holds s v)
     (dest : s.get .X8 = width kind) (gas : Nat) :

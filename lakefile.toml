@@ -12,9 +12,6 @@ rev = "0ed346cb96b11324208bfecc55392edd8e5a25c7"
 name = "GWBasic"
 
 [[lean_lib]]
-name = "Reference"
-
-[[lean_lib]]
 name = "App"
 
 [[lean_lib]]

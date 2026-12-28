@@ -108,9 +108,9 @@ theorem zeros_length (hex : Bool) (xs : List UInt8) : (zeros hex xs).length ≤ 
       · exact Nat.le_refl _
     · rw [zeros_first _ zero]; exact Nat.le_refl _
 
-theorem correct : Handler 2728 := by
+theorem correct : Handler pc%L.basedPrefix := by
   intro w n i b xs out target s gas reserve h pc _ enough
-  have which : ∀ b : UInt8, tokenPC b = 2728 → b = 38 := by decide +kernel
+  have which : ∀ b : UInt8, tokenPC b = pc%L.basedPrefix → b = 38 := by decide +kernel
   obtain rfl := which b pc
   unfold allowance at enough
   rw [List.length_cons] at enough
@@ -125,7 +125,7 @@ theorem correct : Handler 2728 := by
   have shorter : (ys.drop ds.length).length ≤ xs.length :=
     Nat.le_trans (by rw [List.length_drop]; exact Nat.sub_le _ _) (Nat.le_trans (zeros_length hex _) length)
   refine ⟨base hex :: spelling ds, ys.drop ds.length, false, shorter, chunk_spec _ _, _,
-    exec (k + 18) 2728 s, Or.inl rfl, ?_, rfl⟩
+    exec (k + 18) pc%L.basedPrefix s, Or.inl rfl, ?_, rfl⟩
   rw [run, List.flatMap_cons, marker_code, spelling_bytes,
       show nextMode target (char 38) (base hex :: spelling ds) = target by cases hex <;> rfl]
   simpa only [Stopped, List.append_assoc, List.singleton_append] using normalized

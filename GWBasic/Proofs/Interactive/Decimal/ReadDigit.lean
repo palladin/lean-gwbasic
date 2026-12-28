@@ -49,13 +49,13 @@ structure Pending (i : Nat) (out : List UInt8) (p : Part) (ds : List UInt8)
 
 theorem prepare (h : Tape w n i (b :: xs) (out ++ stage p ds) target s)
     (regs : Registers i out p ds s) (val : s.get .X1 = CPU.widen b) (gas : Nat) :
-    ∃ g t, gas ≤ g ∧ exec (gas+15) 3088 s = exec g 3180 t ∧
+    ∃ g t, gas ≤ g ∧ exec (gas+15) pc%L.literalDigit s = exec g pc%L.accumulateDigit t ∧
       Tape w n (i+1) xs (out ++ stage p (ds ++ [b])) target (advance t) ∧
       Pending i out p ds b t := by
   have bound := h.bound
   unfold capacity at bound
   have small : i ≤ 255 := by omega
-  execute_pc 3088 .. 3092
+  execute_pc L.literalDigit .. L.literalDigit_4
   cases p with
   | none =>
     have zero : s.get .X8 = 0 := regs.point
@@ -100,7 +100,7 @@ theorem prepare (h : Tape w n i (b :: xs) (out ++ stage p ds) target s)
 digit or suffix is confirmed. -/
 theorem read_digit (h : Tape w n i (b :: xs) (out ++ stage p ds) target s)
     (regs : Registers i out p ds s) (d : digit b) (val : s.get .X1 = CPU.widen b) (gas : Nat) :
-    ∃ g t, gas ≤ g ∧ exec (gas+37) 3088 s = exec g 3268 t ∧
+    ∃ g t, gas ≤ g ∧ exec (gas+37) pc%L.literalDigit s = exec g pc%L.literalSpaces t ∧
       Tape w n (i+1) xs (out ++ stage p (ds ++ [b])) target t ∧
       Registers (i+1) out p (ds ++ [b]) t ∧ t.get .X4 = .ofNat 64 (i+1) := by
   obtain ⟨g, t, enough, run, next, pending⟩ := prepare h regs val (gas+22)
@@ -121,7 +121,7 @@ theorem read_digit (h : Tape w n i (b :: xs) (out ++ stage p ds) target s)
       simp only [raw, List.length_append, List.length_singleton] at this ⊢
       omega
   rw [run, run']
-  execute_pc 3260 .. 3264
+  execute_pc L.saveHighLimb_4 .. L.saveHighLimb_8
   refine ⟨l, _, by omega, rfl, ready.put .X4 _, fields.keep (Nat.le_refl _) ?_, ?_⟩
   · intro r hr
     have a : XReg.X4 ≠ r := by rintro rfl; revert hr; decide

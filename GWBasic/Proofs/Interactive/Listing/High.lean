@@ -22,35 +22,35 @@ theorem Cursor.testEnd {pc yes no : Int64} {reserve : Nat}
 
 namespace Listing
 
-verify_pc 5892 .. 5940
-verify_pc 6008 .. 6036
+verify_pc L.listRange .. L.rangeArgument_20
+verify_pc L.rangeLast .. L.listBegin_24
 
-theorem highCheck : Test.Chain .X1 5944 5920 (boundaryTests 6012) := by
-  test_chain 5920 to 5944
+theorem highCheck : Test.Chain .X1 pc%L.rangeArgument_24 pc%L.rangeArgument (boundaryTests pc%L.listBegin) := by
+  test_chain L.rangeArgument to L.rangeArgument_24
 
-theorem endCheck : Test.Chain .X1 6036 6012 (boundaryTests 6040) := by
-  test_chain 6012 to 6036
+theorem endCheck : Test.Chain .X1 pc%L.listBegin_24 pc%L.listBegin (boundaryTests pc%L.listStart) := by
+  test_chain L.listBegin to L.listBegin_24
 
 theorem beginList {r : LineRange} (correction : Correction) (h : Status s p stop m)
     (cur : Cursor stop xs m)
     (lo : lower s.work r.first ≤ 65529) (hi : upperBound s.work r.last ≤ 65529)
     (minVal : m.get .X7 = .ofNat 64 (lower s.work r.first))
     (maxVal : m.get .X8 = .ofNat 64 (upperBound s.work r.last)) (enough : 1160007 ≤ gas) :
-    Sim (respond s p.line (finish r (splitArgs xs).1)) (exec gas 6012 m) := by
+    Sim (respond s p.line (finish r (splitArgs xs).1)) (exec gas pc%L.listBegin m) := by
   obtain ⟨g, t, left, run, fr, _⟩ := cur.testEnd endCheck (by omega : 1160001 + 6 ≤ gas)
   rw [run, finish]
   split
   · exact listStart (h.active.keep fr) lo hi
       ((fr.reg _ (by decide)).trans minVal) ((fr.reg _ (by decide)).trans maxVal) (by omega)
   · obtain ⟨k, rfl⟩ := splitGas g 1
-    rw [more (at6036 _)]
+    rw [more (step%L.listBegin_24 _)]
     exact correction (h.keep fr) (by omega)
 
 theorem high {a : Option LineRef} (correction : Correction) (h : Status s p stop m)
     (cur : Cursor stop xs m) (lo : lower s.work a ≤ 65529)
     (minVal : m.get .X7 = .ofNat 64 (lower s.work a)) (maxVal : m.get .X8 = 65529)
     (enough : 1190000 ≤ gas) :
-    Sim (respond s p.line (readHigh a (splitArgs xs).1)) (exec gas 5920 m) := by
+    Sim (respond s p.line (readHigh a (splitArgs xs).1)) (exec gas pc%L.rangeArgument m) := by
   obtain ⟨g, t, left, run, fr, next⟩ := cur.testEnd highCheck (by omega : 1189994 + 6 ≤ gas)
   rw [run, readHigh]
   have low := (fr.reg _ (by decide : XReg.X7 ∉ [])).trans minVal
@@ -70,7 +70,7 @@ theorem high {a : Option LineRef} (correction : Correction) (h : Status s p stop
     have init : Frame b c [.X8] := Frame.refl.put (by decide)
     have min := (init.reg .X7 (by decide)).trans ((saved _ (by decide)).trans low)
     have max : c.get .X8 = .ofNat 64 (s.work.resolve ref) := by simp [c, get_put, val]
-    rw [spec, call, more (at6008 _)]
+    rw [spec, call, more (step%L.rangeLast _)]
     exact beginList (r := ⟨a, some ref⟩) correction (active.keep init) (after.keep init)
       lo small min max (by omega)
 
@@ -78,8 +78,8 @@ theorem range {a : Option LineRef} (correction : Correction) (h : Status s p sto
     (cur : Cursor stop xs m) (sep : head xs = 45)
     (lo : lower s.work a ≤ 65529) (minVal : m.get .X7 = .ofNat 64 (lower s.work a))
     (maxVal : m.get .X8 = 65529) (enough : 1203800 ≤ gas) :
-    Sim (respond s p.line (readTail a (splitArgs xs).1)) (exec gas 5892 m) := by
-  have drop : DropOne 5892 5920 := by drop_one 5892 to 5920
+    Sim (respond s p.line (readTail a (splitArgs xs).1)) (exec gas pc%L.listRange m) := by
+  have drop : DropOne pc%L.listRange pc%L.rangeArgument := by drop_one L.listRange to L.rangeArgument
   obtain ⟨ys, eq⟩ : begins (.char '-') xs := (head_char cur.ok (by decide) (by decide)).mp sep
   subst xs
   obtain ⟨g, t, left, run, fr, next⟩ := dropChar drop cur (by omega : 1190000 + 13775 ≤ gas)

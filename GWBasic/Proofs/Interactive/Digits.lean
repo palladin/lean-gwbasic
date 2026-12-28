@@ -70,7 +70,7 @@ structure Reading (w : Spec.Workspace) (line : List UInt8) (s : CPU.State) : Pro
     extends Prepared w line s where
   ten : s.get .X0 = 10
   cutoff : s.get .X20 = 6553
-  link : s.get .X30 = 164
+  link : s.get .X30 = pc%L.firstChar_28
 
 def saved := [XReg.X0, .X20, .X30, .X9, .X11, .X24, .X13, .X7]
 
@@ -103,16 +103,16 @@ private theorem accumulate (h : Reading w line s) (lo : n < 6553)
     (head : s.get .X1 = CPU.widen b) (gas : Nat) :
     ∃ t, Reading w line t ∧ t.get .X17 = .ofNat 64 (10 * n + (b.toNat - 48)) ∧
       t.get .X4 = pos line xs ∧ t.get .X19 = pos line xs ∧
-      exec (gas + 4) 20 s = exec gas 36 t := by
-  rw [more (at20 _), value, h.ten, head, more (at24 _), get_put, ite_eq_left rfl,
-    update lo d, more (at28 _)]
+      exec (gas + 4) pc%L.lineDigit s = exec gas pc%L.lineSpace t := by
+  rw [more (step%L.lineDigit _), value, h.ten, head, more (step%L.lineDigit_4 _), get_put, ite_eq_left rfl,
+    update lo d, more (step%L.lineDigit_8 _)]
   let t := (s.put .X17 (.ofNat 64 n * 10 + CPU.widen b)).put .X17
     (.ofNat 64 (10 * n + (b.toNat - 48)))
   have ht : Reading w line t := (h.put .X17 _ (by decide)).put .X17 _ (by decide)
   have next : t.get .X4 + 1 = pos line xs := by
     simp [t, get_put, cursor]
     exact pos_step sub
-  rw [next, more (at32 _), get_put, ite_eq_left rfl]
+  rw [next, more (step%L.lineDigit_12 _), get_put, ite_eq_left rfl]
   refine ⟨_, ((ht.put .X4 _ (by decide)).put .X19 _ (by decide)), ?_, ?_, ?_, rfl⟩ <;>
     simp [t, get_put]
 
@@ -120,11 +120,11 @@ private theorem peek (ok : LineOK line) (h : Reading w line s)
     (sub : xs <:+ line) (cursor : s.get .X4 = pos line xs) (gas : Nat) :
     ∃ t, Reading w line t ∧ t.get .X17 = s.get .X17 ∧ t.get .X19 = s.get .X19 ∧
       t.get .X4 = pos line xs ∧ t.get .X1 = CPU.widen (xs.headD 0) ∧
-      exec (gas + 4) 36 s = exec gas (if xs.headD 0 = 32 then 52 else 60) t := by
+      exec (gas + 4) pc%L.lineSpace s = exec gas (if xs.headD 0 = 32 then pc%L.lineSpace_16 else pc%L.lineLimit) t := by
   obtain ⟨small, read⟩ := readAt ok h.toPrepared sub
-  rw [more (at36 _), cursor, small, more (at40 _), get_put, ite_eq_left rfl,
+  rw [more (step%L.lineSpace _), cursor, small, more (step%L.lineSpace_4 _), get_put, ite_eq_left rfl,
     show (s.put .X27 (pos line xs)).read (pos line xs) = xs.headD 0 from read,
-    more (at44 _), more (at48 _)]
+    more (step%L.lineSpace_8 _), more (step%L.lineSpace_12 _)]
   let u := (s.put .X27 (pos line xs)).put .X1 (CPU.widen (xs.headD 0))
   have hu : Reading w line u := (h.put .X27 _ (by decide)).put .X1 _ (by decide)
   refine ⟨_, hu.cmp .X1 32, ?_, ?_, ?_, ?_, ?_⟩
@@ -136,9 +136,9 @@ private theorem peek (ok : LineOK line) (h : Reading w line s)
 
 private theorem below_limit (value : s.get .X17 = .ofNat 64 n) (bound : n ≤ 65529)
     (cutoff : s.get .X20 = 6553) (gas : Nat) :
-    exec (gas + 2) 60 s =
-      exec gas (if n < 6553 then 68 else 80) (compared s .X17 (s.get .X20)) := by
-  rw [more (at60 _), BitVec.shiftLeft_zero, more (at64 _)]
+    exec (gas + 2) pc%L.lineLimit s =
+      exec gas (if n < 6553 then pc%L.lineLimit_8 else pc%L.lineNumberEnd) (compared s .X17 (s.get .X20)) := by
+  rw [more (step%L.lineLimit _), BitVec.shiftLeft_zero, more (step%L.lineLimit_4 _)]
   have lt : 6553 ≤ BitVec.ofNat 64 n ↔ ¬n < 6553 := by
     rw [BitVec.le_def, BitVec.toNat_ofNat]
     change 6553 ≤ n % 2^64 ↔ _
@@ -149,8 +149,8 @@ private theorem next_digit (h : Reading w line s) {b : UInt8}
     (head : s.get .X1 = CPU.widen b) (gas : Nat) :
     ∃ t, Reading w line t ∧ t.get .X17 = s.get .X17 ∧ t.get .X19 = s.get .X19 ∧
       t.get .X4 = s.get .X4 ∧ t.get .X1 = CPU.widen b ∧
-      exec (gas + 3) 68 s = exec gas (if digit b then 20 else 80) t := by
-  rw [more (at68 _), head, more (at72 _), more (at76 _)]
+      exec (gas + 3) pc%L.lineLimit_8 s = exec gas (if digit b then pc%L.lineDigit else pc%L.lineNumberEnd) t := by
+  rw [more (step%L.lineLimit_8 _), head, more (step%L.lineLimit_12 _), more (step%L.lineLimit_16 _)]
   refine ⟨_, (h.put .X5 (CPU.widen b - 48) (by decide)).cmp .X5 10, ?_, ?_, ?_, ?_, ?_⟩
   all_goals try solve | simp [get_compared, get_put, head]
   simp only [compared, get_put, ite_true, Bool.not_eq_true', decide_eq_false_iff_not,
@@ -223,17 +223,17 @@ def Read (w : Spec.Workspace) (line origin : List UInt8) (answer : Nat × Spec.C
     answer = (value, tokens last) ∧ value ≤ 65529 ∧ last <:+ origin ∧
     Reading w line t ∧ t.get .X17 = BitVec.ofNat 64 value ∧ t.get .X19 = pos line last ∧
     t.get .X1 = CPU.widen b ∧ hasDigit (tokens last) = decide (digit b) ∧
-    budget ≤ g ∧ run = exec g 164 t
+    budget ≤ g ∧ run = exec g pc%L.firstChar_28 t
 
 private theorem returned (h : Reading w line s) {last : List UInt8}
     (value : s.get .X17 = .ofNat 64 n) (bound : n ≤ 65529)
     (cursor : s.get .X19 = pos line last) (sub : last <:+ origin) {b : UInt8}
     (byte : s.get .X1 = CPU.widen b) (flag : hasDigit (tokens last) = decide (digit b))
     (budget : Nat) (enough : budget < gas) :
-    Read w line origin (n, tokens last) budget (exec gas 80 s) := by
+    Read w line origin (n, tokens last) budget (exec gas pc%L.lineNumberEnd s) := by
   obtain ⟨g, rfl⟩ := splitGas gas 1
   refine ⟨_, _, s, b, g, rfl, bound, sub, h, value, cursor, byte, flag, by omega, ?_⟩
-  rw [more (at80 _), CPU.returnPC, h.link]
+  rw [more (step%L.lineNumberEnd _), CPU.returnPC, h.link]
   rfl
 
 /-- At each iteration X19 denotes the suffix the spec calls afterDigit.
@@ -244,7 +244,7 @@ private theorem read_more (ok : LineOK line) (start : origin <:+ line) (xs last 
     (h : Reading w line s) (value : s.get .X17 = .ofNat 64 n) (bound : n ≤ 65529)
     (cursor : s.get .X4 = pos line xs) (after : s.get .X19 = pos line last)
     (budget : Nat) (enough : budget + xs.length * 13 + 10 ≤ gas) :
-    Read w line origin (Spec.lineNumber.readMore n (tokens xs) (tokens last)) budget (exec gas 36 s) := by
+    Read w line origin (Spec.lineNumber.readMore n (tokens xs) (tokens last)) budget (exec gas pc%L.lineSpace s) := by
   induction xs generalizing s n last gas
   all_goals
     obtain ⟨fuel, rfl⟩ := splitGas gas 4
@@ -261,7 +261,7 @@ private theorem read_more (ok : LineOK line) (start : origin <:+ line) (xs last 
         subst b
         rw [at_space]
         obtain ⟨g, rfl⟩ := splitGas fuel 2
-        rw [more (at52 _), pos', pos_step (sub.trans start), more (at56 _)]
+        rw [more (step%L.lineSpace_16 _), pos', pos_step (sub.trans start), more (step%L.lineSpace_20 _)]
         have tsub := (List.suffix_cons (32 : UInt8) bs).trans sub
         apply ih last tsub tail same (hu.put .X4 _ (by decide)) _ bound _ _ _
         · simpa [get_put] using v
@@ -307,10 +307,10 @@ theorem number (ok : LineOK line) (h : Prepared w line s) {b : UInt8}
     (byte : s.get .X1 = CPU.widen b) (budget : Nat)
     (enough : budget + xs.length * 13 + 18 ≤ gas) :
     Read w line (b :: xs) (Spec.lineNumber.readMore (b.toNat - 48) (tokens xs) (tokens xs))
-      budget (exec gas 160 s) := by
+      budget (exec gas pc%L.firstChar_24 s) := by
   obtain ⟨g, rfl⟩ := splitGas gas 8
-  rw [more (at160 _), more (at8 _), more (at12 _), more (at16 _)]
-  let t := (((s.put .X30 164).put .X17 0).put .X0 10).put .X20 6553
+  rw [more (step%L.firstChar_24 _), more (step%L.readLineNumber _), more (step%L.readLineNumber_4 _), more (step%L.readLineNumber_8 _)]
+  let t := (((s.put .X30 pc%L.firstChar_28).put .X17 0).put .X0 10).put .X20 6553
   have ht : Reading w line t := by
     refine ⟨h.keep rfl ?_, ?_, ?_, ?_⟩
     · intro r hr

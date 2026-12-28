@@ -15,16 +15,16 @@ open Spec (Token)
 open Spec.Parser (splitStatement skipSeparators)
 open Lexical (field)
 
-verify_pc 4980 .. 5044
+verify_pc L.data .. L.dataString_28
 
 namespace Data
 
-def loop (q : Bool) : Int64 := if q then 5016 else 4980
-def check (q : Bool) : Int64 := if q then 5028 else 4992
+def loop (q : Bool) : Int64 := if q then pc%L.dataString else pc%L.data
+def check (q : Bool) : Int64 := if q then pc%L.dataString_12 else pc%L.data_12
 
 def next (q : Bool) (b : UInt8) : Int64 :=
-  if b = 0 then 4372
-  else if !q && b == 58 then 4296
+  if b = 0 then pc%L.endLine
+  else if !q && b == 58 then pc%L.afterStatement
   else loop (if b = 34 then !q else q)
 
 variable {s : Spec.State} {p : Spec.Cursor} {loc : Option Nat} {m : CPU.State}
@@ -44,21 +44,21 @@ private theorem consume (q : Bool) (cur : Cursor stop (x :: xs) m)
     exact ⟨t, run, fr, buf.keep fr.mem, a, b⟩
   cases q <;> simp only [loop, check, ite_true, Bool.false_eq_true, ite_false]
   all_goals
-    first | execute_pc 4980 .. 4988 | execute_pc 5016 .. 5024
+    first | execute_pc L.data .. L.data_8 | execute_pc L.dataString .. L.dataString_8
     refine ⟨_, rfl, ?_, ?_, ?_⟩
     · keep_registers
     · simp [get_put]; exact pos
     · simp [get_put, read_put]
       rw [show m.get .X4 + 1#64 = _ from pos, small_mask buf.fits, buf.read]
 
-private def plain : List Test.Case := [⟨.eq, 0, 4372⟩, ⟨.eq, 58, 4296⟩, ⟨.ne, 34, 4980⟩]
-private def quoted : List Test.Case := [⟨.eq, 0, 4372⟩, ⟨.ne, 34, 5016⟩]
+private def plain : List Test.Case := [⟨.eq, 0, pc%L.endLine⟩, ⟨.eq, 58, pc%L.afterStatement⟩, ⟨.ne, 34, pc%L.data⟩]
+private def quoted : List Test.Case := [⟨.eq, 0, pc%L.endLine⟩, ⟨.ne, 34, pc%L.dataString⟩]
 
-private theorem atField : Test.Chain .X1 5016 4992 plain := by
-  test_chain 4992 to 5016
+private theorem atField : Test.Chain .X1 pc%L.dataString pc%L.data_12 plain := by
+  test_chain L.data_12 to L.dataString
 
-private theorem atString : Test.Chain .X1 5044 5028 quoted := by
-  test_chain 5028 to 5044
+private theorem atString : Test.Chain .X1 pc%L.dataString_28 pc%L.dataString_12 quoted := by
+  test_chain L.dataString_12 to L.dataString_28
 
 private theorem step (q : Bool) (cur : Cursor stop (x :: xs) m)
     (one : (tokenBytes x).length = 1) (gas : Nat) :
@@ -67,13 +67,13 @@ private theorem step (q : Bool) (cur : Cursor stop (x :: xs) m)
   obtain ⟨a, read, fr, tail⟩ := consume q cur one (gas+6)
   cases q with
   | false =>
-    have select : ∀ b : UInt8, Test.select 5016 (CPU.widen b) plain = next false b := by decide +kernel
+    have select : ∀ b : UInt8, Test.select pc%L.dataString (CPU.widen b) plain = next false b := by decide +kernel
     obtain ⟨g, t, lo, test, keep, after⟩ := tail.tests atField gas
     rw [select] at test
     exact ⟨g, t, lo, read.trans test, fr.trans (keep.weaken (by decide)), after⟩
   | true =>
-    have select : ∀ b : UInt8, Test.select 5044 (CPU.widen b) quoted =
-        if b = 34 then 5044 else next true b := by decide +kernel
+    have select : ∀ b : UInt8, Test.select pc%L.dataString_28 (CPU.widen b) quoted =
+        if b = 34 then pc%L.dataString_28 else next true b := by decide +kernel
     obtain ⟨g, t, lo, test, keep, after⟩ := tail.tests atString (gas+2)
     rw [select] at test
     have saved := fr.trans (keep.weaken (by decide))
@@ -81,13 +81,13 @@ private theorem step (q : Bool) (cur : Cursor stop (x :: xs) m)
     · rw [ite_eq_left close] at test
       obtain ⟨k, rfl⟩ := splitGas g 1
       rw [close]
-      exact ⟨k, t, by omega, read.trans (test.trans (more (at5044 t))), saved, after⟩
+      exact ⟨k, t, by omega, read.trans (test.trans (more (step%L.dataString_28 t))), saved, after⟩
     · rw [ite_eq_right close] at test
       exact ⟨g, t, by omega, read.trans test, saved, after⟩
 
 private theorem field_next {c : Char} (q : Bool) (ok : Store.CodeOK (.char c :: xs)) :
     next q (head (.char c :: xs)) =
-      if !q && c == ':' then 4296 else loop (if c == '"' then !q else q) := by
+      if !q && c == ':' then pc%L.afterStatement else loop (if c == '"' then !q else q) := by
   have eq (b : UInt8) (lo : 32 ≤ b.toNat) (hi : b.toNat ≤ 126) :
       head (.char c :: xs) = b ↔ c = Char.ofNat b.toNat := by
     rw [head_char ok lo hi]

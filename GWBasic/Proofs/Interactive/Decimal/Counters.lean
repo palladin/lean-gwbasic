@@ -20,29 +20,29 @@ theorem word_zero {n : Nat} (small : n < 2^64) : BitVec.ofNat 64 n = 0 ↔ n = 0
   rw [← BitVec.toNat_inj, BitVec.toNat_ofNat, Nat.mod_eq_of_lt small]; rfl
 
 theorem counter (s : CPU.State) (gas : Nat) :
-    ∃ g t, gas ≤ g ∧ exec (gas+5) 3160 s = exec g 3180 t ∧ Frame s t [.X5] ∧
+    ∃ g t, gas ≤ g ∧ exec (gas+5) pc%L.significantDigit s = exec g pc%L.accumulateDigit t ∧ Frame s t [.X5] ∧
       t.get .X5 = if s.get .X5 = 0 ∧ s.get .X1 = 48 then 0 else s.get .X5 + 1 := by
-  execute_pc 3160 .. 3164
+  execute_pc L.significantDigit .. L.significantDigit_4
   by_cases empty : s.get .X5 = 0
   · rw [ite_eq_right (by simp [compared_eq, empty])]
-    execute_pc 3168 .. 3172
+    execute_pc L.significantDigit_8 .. L.significantDigit_12
     by_cases zero : s.get .X1 = 48
     · rw [ite_eq_left (by simp [compared_eq, get_compared, zero])]
       refine ⟨_, _, by omega, rfl, Frame.refl.cmp.cmp, ?_⟩
       simp [get_compared, empty, zero]
     · change s.get .X1 ≠ 48#64 at zero
-      rw [ite_eq_right (by simp [compared_eq, get_compared, zero]), more (at3176 _)]
+      rw [ite_eq_right (by simp [compared_eq, get_compared, zero]), more (step%L.countDigit _)]
       refine ⟨_, _, by omega, rfl, Frame.refl.cmp.cmp.put (by decide), ?_⟩
       simp [get_put, get_compared, empty, zero]
   · change s.get .X5 ≠ 0#64 at empty
-    rw [ite_eq_left (by simp [compared_eq, empty]), more (at3176 _)]
+    rw [ite_eq_left (by simp [compared_eq, empty]), more (step%L.countDigit _)]
     refine ⟨_, _, by omega, rfl, Frame.refl.cmp.put (by decide), ?_⟩
     simp [get_put, get_compared, empty]
 
 theorem counter_spec (val : s.get .X1 = CPU.widen b)
     (old : s.get .X5 = .ofNat 64 (count p ds)) (size : (raw p ds).length ≤ 255)
     (gas : Nat) :
-    ∃ g t, gas ≤ g ∧ exec (gas+5) 3160 s = exec g 3180 t ∧ Frame s t [.X5] ∧
+    ∃ g t, gas ≤ g ∧ exec (gas+5) pc%L.significantDigit s = exec g pc%L.accumulateDigit t ∧ Frame s t [.X5] ∧
       t.get .X5 = .ofNat 64 (count p (ds ++ [b])) := by
   obtain ⟨g, t, enough, run, fr, eq⟩ := counter s gas
   have bound := count_le p ds
@@ -57,7 +57,7 @@ theorem fraction_counter (val : s.get .X1 = CPU.widen b)
     (regs : Registers i out (some whole) ds s) (small : i ≤ 255)
     (gas : Nat) :
     let ds' := ds ++ [b]
-    ∃ g t, gas ≤ g ∧ exec (gas+9) 3128 s = exec g 3180 t ∧ Frame s t [.X5, .X6, .X8] ∧
+    ∃ g t, gas ≤ g ∧ exec (gas+9) pc%L.fractionalDigit s = exec g pc%L.accumulateDigit t ∧ Frame s t [.X5, .X6, .X8] ∧
       t.get .X5 = .ofNat 64 (count (some whole) ds') ∧
       t.get .X6 = .ofNat 64 (count (some whole) ds' - significant (some whole) ds') ∧
       t.get .X8 = .ofNat 64 (places (some whole) ds') := by
@@ -69,11 +69,11 @@ theorem fraction_counter (val : s.get .X1 = CPU.widen b)
     rw [regs.point]
     simp only [places, Option.isSome_some, ite_true, List.length_append, List.length_singleton]
     simp only [BitVec.ofNat_add]
-  execute_pc 3128 .. 3136
+  execute_pc L.fractionalDigit .. L.fractionalDigit_8
   by_cases zero : b = 48
   · subst b
     rw [ite_eq_right (by simp [compared_eq, get_put, val]; rfl)]
-    execute_pc 3140 .. 3144
+    execute_pc L.fractionalDigit_12 .. L.fractionalDigit_16
     have test : s.get .X5 = 0 ↔ count (some whole) ds = 0 := by
       rw [regs.digits, word_zero (by omega)]
     by_cases empty : count (some whole) ds = 0
@@ -85,8 +85,8 @@ theorem fraction_counter (val : s.get .X1 = CPU.widen b)
         empty, point]
     · have ne : s.get .X5 ≠ 0#64 := mt test.mp empty
       rw [ite_eq_right (by simp [compared_eq, get_compared, get_put, ne])]
-      execute_pc 3148 .. 3152
-      rw [more (at3176 _)]
+      execute_pc L.fractionalDigit_20 .. L.fractionalDigit_24
+      rw [more (step%L.countDigit _)]
       refine ⟨_, _, by omega, rfl, ?_, ?_, ?_, ?_⟩
       · keep_registers
       · simp [get_put, get_compared, regs.digits, count_snoc, empty, BitVec.ofNat_add]
@@ -96,7 +96,7 @@ theorem fraction_counter (val : s.get .X1 = CPU.widen b)
           BitVec.ofNat_add]
       · simp [get_put, get_compared, point]
   · have ne : CPU.widen b ≠ 48#64 := mt (widen_zero b).mp zero
-    rw [ite_eq_left (by simp [compared_eq, get_put, val, ne]), more (at3156 _)]
+    rw [ite_eq_left (by simp [compared_eq, get_put, val, ne]), more (step%L.resetTrailing _)]
     let t := (compared (s.put .X8 (s.get .X8 + 1)) .X1 48).put .X6 0
     have fr : Frame s t [.X8, .X6] := Frame.refl.put (by decide) |>.cmp |>.put (by decide)
     obtain ⟨g, u, enough, run, fu, eq⟩ :=

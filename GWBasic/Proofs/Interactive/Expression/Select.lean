@@ -15,22 +15,22 @@ variable {s : Spec.State} {p : Spec.Cursor} {m t : CPU.State} {gas stop n : Nat}
   {xs ys tail : Code} {v : Value} {x : Token} {rs : List XReg}
 variable {st : Stack} {budget : Nat} {kind : Option NumericType} {finish : Finish}
 
-verify_pc 9848 .. 9928
+verify_pc L.unary .. L.unary_80
 
 private def tests : List Test.Case :=
-  boundaryTests 10992 ++ [⟨.eq,43,9960⟩,⟨.eq,45,9948⟩,⟨.eq,40,9948⟩]
+  boundaryTests pc%L.missing ++ [⟨.eq,43,pc%L.unaryNext⟩,⟨.eq,45,pc%L.pushOperator⟩,⟨.eq,40,pc%L.pushOperator⟩]
 
-private theorem branches : Test.Chain .X1 9896 9848 tests := by
-  test_chain 9848 to 9896
+private theorem branches : Test.Chain .X1 pc%L.unary_48 pc%L.unary tests := by
+  test_chain L.unary to L.unary_48
 
-private theorem target : ∀ b : UInt8, Test.select 9896 (CPU.widen b) tests =
-    if b = 0 ∨ b = 39 ∨ b = 58 then 10992 else if b = 43 then 9960
-    else if b = 45 ∨ b = 40 then 9948 else 9896 := by decide +kernel
+private theorem target : ∀ b : UInt8, Test.select pc%L.unary_48 (CPU.widen b) tests =
+    if b = 0 ∨ b = 39 ∨ b = 58 then pc%L.missing else if b = 43 then pc%L.unaryNext
+    else if b = 45 ∨ b = 40 then pc%L.pushOperator else pc%L.unary_48 := by decide +kernel
 
 theorem unaryTest (cur : Cursor stop xs m) (gas : Nat) :
-    ∃ g t, gas ≤ g ∧ exec (gas+12) 9848 m =
-      exec g (if (splitArgs xs).1 = [] then 10992 else if head xs = 43 then 9960
-        else if head xs = 45 ∨ head xs = 40 then 9948 else 9896) t ∧ Frame m t [] := by
+    ∃ g t, gas ≤ g ∧ exec (gas+12) pc%L.unary m =
+      exec g (if (splitArgs xs).1 = [] then pc%L.missing else if head xs = 43 then pc%L.unaryNext
+        else if head xs = 45 ∨ head xs = 40 then pc%L.pushOperator else pc%L.unary_48) t ∧ Frame m t [] := by
   obtain ⟨g, t, lo, run, fr, _⟩ := cur.tests branches gas
   rw [target] at run
   simp only [split_empty cur.ok]
@@ -66,8 +66,8 @@ private theorem decode_tag (ok : Store.CodeOK (x :: xs)) : decode (Store.tag x) 
   | _ => rfl
 
 theorem selectCall (cur : Cursor stop (x :: xs) m) (gas : Nat) :
-    ∃ g t, gas ≤ g ∧ exec (gas+9) 9896 m =
-      exec g (if (conversion x).isSome then 9932 else 9968) t ∧ Frame m t [.X8] ∧
+    ∃ g t, gas ≤ g ∧ exec (gas+9) pc%L.unary_48 m =
+      exec g (if (conversion x).isSome then pc%L.conversionCall else pc%L.primary) t ∧ Frame m t [.X8] ∧
       ∀ k, conversion x = some k → t.get .X8 = width k := by
   rw [← decode_tag cur.ok]
   have first := cur.val
@@ -75,7 +75,7 @@ theorem selectCall (cur : Cursor stop (x :: xs) m) (gas : Nat) :
   generalize Store.tag x = b at *
   have eq (w : UInt8) : (CPU.widen b == CPU.widen w) = true ↔ b = w :=
     beq_iff_eq.trans Scan.byte_eq
-  execute_pc 9896 .. 9904
+  execute_pc L.unary_48 .. L.unary_56
   have int : (m.get .X1 == 216) = true ↔ b = 216 := by rw [first]; exact eq 216
   have single : (m.get .X1 == 217) = true ↔ b = 217 := by rw [first]; exact eq 217
   have double : (m.get .X1 == 218) = true ↔ b = 218 := by rw [first]; exact eq 218
@@ -87,7 +87,7 @@ theorem selectCall (cur : Cursor stop (x :: xs) m) (gas : Nat) :
     · keep_registers
     · intro k e; cases e; simp [get_compared, get_put]; rfl
   rw [ite_eq_right a, ite_eq_right a]
-  execute_pc 9908 .. 9916
+  execute_pc L.unary_60 .. L.unary_68
   simp only [compared_eq, get_put, get_compared, ite_false, reduceCtorEq, single]
   by_cases c : b = 217
   · rw [ite_eq_left c, ite_eq_left c]
@@ -95,7 +95,7 @@ theorem selectCall (cur : Cursor stop (x :: xs) m) (gas : Nat) :
     · keep_registers
     · intro k e; cases e; simp [get_compared, get_put]; rfl
   rw [ite_eq_right c, ite_eq_right c]
-  execute_pc 9920 .. 9928
+  execute_pc L.unary_72 .. L.unary_80
   simp only [compared_eq, get_put, get_compared, ite_false, reduceCtorEq]
   by_cases d : b = 218
   · rw [ite_eq_right (by rw [double.mpr d]; decide), ite_eq_left d]

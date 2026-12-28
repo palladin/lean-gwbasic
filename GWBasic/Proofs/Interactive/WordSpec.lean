@@ -44,12 +44,12 @@ private theorem is_go (xs : List UInt8) :
     exact this
   · rintro rfl; rfl
 
-theorem first_letter : ∀ b : UInt8, tokenPC b = 632 →
+theorem first_letter : ∀ b : UInt8, tokenPC b = pc%L.word →
     (char b).isAlpha = true ∧ (char b).isDigit = false ∧ char b ≠ '.' ∧
     char b ≠ '\'' ∧ char b ≠ '"' ∧ char b ≠ '&' ∧ char b ≠ '?' ∧
     char (upper b) ≠ ':' := by decide +kernel
 
-theorem word_spec {b : UInt8} (whereTo : tokenPC b = 632) (xs : List UInt8) (target : Bool) :
+theorem word_spec {b : UInt8} (whereTo : tokenPC b = pc%L.word) (xs : List UInt8) (target : Bool) :
     let name := (takeName b xs).map upper
     let tail := xs.drop (xs.takeWhile nameChar).length
     let parsed := resolve name tail (lookupName name)

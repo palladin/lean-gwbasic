@@ -38,7 +38,7 @@ theorem Buffer.readCall (h : Buffer stop (.numeric v :: xs) m)
     (len : m.get .X15 = Packed.width v.kind)
     (pos : m.get .X19 = .ofNat 64 (address stop (.numeric v :: xs)+1))
     (pc : Int64) (gas : Nat) :
-    ∃ g t, gas ≤ g ∧ segment (gas+57) 7904 (m.put .X30 pc.toUInt64.toBitVec) = segment g pc t ∧
+    ∃ g t, gas ≤ g ∧ segment (gas+57) pc%L.readPacked (m.put .X30 pc.toUInt64.toBitVec) = segment g pc t ∧
       Frame m t (.X30 :: Packed.loadRegs) ∧ t.get .X19 = .ofNat 64 (address stop xs) ∧
       Packed.Holds t v := by
   obtain ⟨step, fits, buf⟩ := h.payload
@@ -48,37 +48,37 @@ theorem Buffer.readCall (h : Buffer stop (.numeric v :: xs) m)
 
 namespace Listing
 
-verify_pc 6888 .. 6912
+verify_pc L.listInteger .. L.listInteger_24
 
 theorem integer {n : Int16} (buf : Buffer stop (.numeric (.integer n) :: xs) m)
     (small : n.toUInt16.toNat < 32768)
     (pos : m.get .X4 = .ofNat 64 (address stop (.numeric (.integer n) :: xs)+1))
     (budget : reserve + 140 ≤ gas) :
-    Written m xs stop reserve (toString n.toInt.natAbs) (segment gas 6888 m) := by
+    Written m xs stop reserve (toString n.toInt.natAbs) (segment gas pc%L.listInteger m) := by
   obtain ⟨j, rfl⟩ : ∃ k, gas = k+57+3 := ⟨gas-60, by omega⟩
   let a := (m.put .X15 2).put .X19 (m.get .X4)
   have fa : Frame m a [.X15,.X19] := by unfold a; keep_registers
   obtain ⟨g, u, fuel, run, fr, idx, value⟩ := (buf.keep fa.mem).readCall
-    (by simp [a, get_put]; rfl) (by simp [a, get_put, pos]) 6900 j
-  have pre : segment (j+57+3) 6888 m = segment g 6900 u := by
-    segment_pc 6888 .. 6896
+    (by simp [a, get_put]; rfl) (by simp [a, get_put, pos]) pc%L.listInteger_12 j
+  have pre : segment (j+57+3) pc%L.listInteger m = segment g pc%L.listInteger_12 u := by
+    segment_pc L.listInteger .. L.listInteger_8
     simp only [get_put, show XReg.X15 ≠ .X4 by decide, ite_false]
     exact run
   have le : n.toInt.natAbs ≤ 65535 := by rw [Packed.unsigned16 n small]; omega
   have val : u.get .X17 = .ofNat 64 n.toInt.natAbs := by
     rw [← BitVec.toNat_inj, value.2.2, BitVec.toNat_ofNat, Nat.mod_eq_of_lt (by omega)]
-  let b := ((u.put .X4 (u.get .X19)).put .X16 (u.get .X17)).put .X30 6912
+  let b := ((u.put .X4 (u.get .X19)).put .X16 (u.get .X17)).put .X30 pc%L.listInteger_24
   have fb : Frame u b [.X4,.X16,.X30] := by unfold b; keep_registers
   obtain ⟨k, rfl⟩ := splitGas g 3
   obtain ⟨l, t, left, out, ft⟩ := Display.unsigned k (reserve+1) (by omega) le
     (s := b) (by simp [b, get_put, val])
-  have ret : CPU.returnPC b .X30 = 6912 := by unfold b CPU.returnPC; rw [get_put, ite_eq_left rfl]; rfl
+  have ret : CPU.returnPC b .X30 = pc%L.listInteger_24 := by unfold b CPU.returnPC; rw [get_put, ite_eq_left rfl]; rfl
   obtain ⟨v, rfl⟩ := splitGas l 1
-  rw [ret, internal (at6912 _)] at out
+  rw [ret, internal (step%L.listInteger_24 _)] at out
   refine ⟨v, t, by omega, ?_, (Scratch.frame fa).trans ((Scratch.frame fr).trans
     ((Scratch.frame fb).trans (Scratch.frame ft))), ?_, Display.unsigned_printable _ le⟩
   · rw [pre]
-    segment_pc 6900 .. 6908
+    segment_pc L.listInteger_12 .. L.listInteger_20
     simp only [get_put, show XReg.X4 ≠ .X17 by decide, ite_false]
     exact out
   · rw [ft.reg _ (by decide)]

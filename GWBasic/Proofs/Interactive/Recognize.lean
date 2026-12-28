@@ -58,7 +58,7 @@ theorem lookup_spec (name : List UInt8) :
 
 def Result (w : Spec.Workspace) (n i : Nat) (xs out name : List UInt8)
     (target : Bool) (reserve : Nat) (run : Cycle Model.State) : Option Spec.Keyword → Prop
-  | none => ∃ g t, reserve ≤ g ∧ Candidate w n i xs out name target t ∧ run = exec g 2456 t
+  | none => ∃ g t, reserve ≤ g ∧ Candidate w n i xs out name target t ∧ run = exec g pc%L.scan_after_SYSTEM t
   | some k => Reached w n xs (out ++ [keywordByte k]) target (afterKeyword k) reserve run
 
 theorem Table.run {pc ks} (code : Table pc ks) (h : Candidate w n i xs out name target s)
@@ -91,7 +91,7 @@ theorem Table.run {pc ks} (code : Table pc ks) (h : Candidate w n i xs out name 
         exact ⟨j, q, v, work, by omega, go⟩
 
 theorem recognize (h : Candidate w n i xs out name target s) (gas : Nat) :
-    Result w n i xs out name target gas (exec (gas + 608) 724 s)
+    Result w n i xs out name target gas (exec (gas + 608) pc%L.matchKeyword_4 s)
       (Spec.Keyword.read (String.ofList (chars name))) := by
   rw [← lookup_spec]
   exact table.run h gas

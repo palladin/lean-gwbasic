@@ -15,32 +15,32 @@ open Packed
 variable {s t : CPU.State} {v : Value} {kind : NumericType} {p : Precision}
   {x : Magnitude} {gas n : Nat} {neg : Bool} {rs : List XReg}
 
-verify_pc 9724 .. 9772
+verify_pc L.toInteger .. L.integerZero_8
 
 private theorem prepare (code : s.get .X15 = widthCode p) (gas : Nat) :
-    ∃ g t, gas ≤ g ∧ exec (gas+7) 9740 s = exec g 8688 t ∧
+    ∃ g t, gas ≤ g ∧ exec (gas+7) pc%L.toInteger_16 s = exec g pc%L.shiftToUnits t ∧
       Frame s t [.X0,.X15,.X20] ∧ (t.get .X20).toNat = 128+p.width+7 ∧
         t.get .X15 = 2 ∧ t.get .X0 = 2 := by
-  execute_pc 9740 .. 9748
+  execute_pc L.toInteger_16 .. L.toInteger_24
   cases p with
   | single =>
     rw [ite_eq_right (by simp [compared_eq, get_put, code, widthCode])]
-    execute_pc 9752 .. 9760
-    rw [more (Format.at8684 _)]
+    execute_pc L.toInteger_28 .. L.integerShift_4
+    rw [more (step%Format.L.nearestShift _)]
     refine ⟨_, _, by omega, rfl, ?_, ?_, ?_, ?_⟩
     · keep_registers
     all_goals simp [get_put, Precision.width]
   | double =>
     rw [ite_eq_left (by simp [compared_eq, get_put, code, widthCode])]
-    execute_pc 9756 .. 9760
-    rw [more (Format.at8684 _)]
+    execute_pc L.integerShift .. L.integerShift_4
+    rw [more (step%Format.L.nearestShift _)]
     refine ⟨_, _, by omega, rfl, ?_, ?_, ?_, ?_⟩
     · keep_registers
     all_goals simp [get_put, get_compared, Precision.width]
 
 private theorem roundInt (num : Number p x s) (valid : Storable p x)
     (sg : s.get .X23 = signWord neg) (lo : 128 ≤ x.e) (hi : x.e < 145) (gas : Nat) :
-    ∃ g t, gas ≤ g ∧ exec (gas+327) 9740 s = exec g (CPU.returnPC s .X30) t ∧
+    ∃ g t, gas ≤ g ∧ exec (gas+327) pc%L.toInteger_16 s = exec g (CPU.returnPC s .X30) t ∧
       Frame s t regs ∧ Stage t (integerResult neg (x.nearest p)) := by
   obtain ⟨g, u, fuel, run, fr, lim, int, two⟩ := prepare num.code (gas+320)
   have size : Format.shifts p x ≤ 63 := by
@@ -59,11 +59,11 @@ private theorem roundInt (num : Number p x s) (valid : Storable p x)
       ((ft.reg _ (by decide)).trans ((fr.reg _ (by decide)).trans sg)) (positive valid lo hi)⟩
 
 def Converted (t : CPU.State) (ret dst : Int64) (r : Evaluation Value) : Prop :=
-  (dst = ret ∧ Stage t r) ∨ (dst = 11716 ∧ r = .error .overflow)
+  (dst = ret ∧ Stage t r) ∨ (dst = pc%L.overflow ∧ r = .error .overflow)
 
 theorem toInteger (num : Number p x s) (valid : Storable p x) (sg : s.get .X23 = signWord neg)
     (gas : Nat) :
-    ∃ g t pc, gas ≤ g ∧ exec (gas+331) 9724 s = exec g pc t ∧ Frame s t regs ∧
+    ∃ g t pc, gas ≤ g ∧ exec (gas+331) pc%L.toInteger s = exec g pc t ∧ Frame s t regs ∧
       Converted t (CPU.returnPC s .X30) pc (integerResult neg (x.nearest p)) := by
   have hi : x.e ≤ 255 := by
     rcases valid with rfl | ⟨_,_,hi⟩
@@ -71,17 +71,17 @@ theorem toInteger (num : Number p x s) (valid : Storable p x) (sg : s.get .X23 =
     · exact hi
   have lo := valid.nonnegative
   have exp := Format.exponent_nat num lo hi
-  execute_pc 9724 .. 9728
+  execute_pc L.toInteger .. L.toInteger_4
   by_cases small : x.e < 128
   · rw [ite_eq_left (by simp [compared_ge, BitVec.le_def, exp]; omega), tiny valid small]
-    execute_pc 9764 .. 9776
+    execute_pc L.integerZero .. L.converted
     have result : integerResult neg 0 = .ok (.integer 0) := by cases neg <;> rfl
     simp only [CPU.returnPC, get_put, get_compared, reduceCtorEq, ite_false, result]
     refine ⟨_, _, _, by omega, rfl, ?_, .inl ⟨rfl, .ordinary ⟨?_, ?_, ?_⟩⟩⟩
     · keep_registers
     all_goals simp [get_put, signWord, Value.negative]
   rw [ite_eq_right (by simp [compared_ge, BitVec.le_def, exp]; omega)]
-  execute_pc 9732 .. 9736
+  execute_pc L.toInteger_8 .. L.toInteger_12
   by_cases largeExp : 145 ≤ x.e
   · rw [ite_eq_left (by simp [compared_ge, get_compared, BitVec.le_def, exp]; omega)]
     have value := large valid largeExp

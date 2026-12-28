@@ -64,10 +64,10 @@ private theorem next_power (val : s.get .X1 = CPU.widen b) (d : digit b)
 
 private theorem update_power (s : CPU.State) (gas : Nat) :
     let v := s.get .X16 * 10 + (s.get .X1 - 48)
-    ∃ g t, gas ≤ g ∧ exec (gas+6) 3648 s = exec g 3672 t ∧
+    ∃ g t, gas ≤ g ∧ exec (gas+6) pc%L.exponentChar_32 s = exec g pc%L.exponentDigit t ∧
       Frame s t [.X1, .X0, .X16] ∧ t.get .X16 = if 512 ≤ v then 512 else v := by
   dsimp only
-  execute_pc 3648 .. 3664
+  execute_pc L.exponentChar_32 .. L.exponentChar_48
   simp only [compared_ge, get_put, ite_true, reduceCtorEq, ite_false,
     Bool.not_eq_true', decide_eq_false_iff_not]
   split
@@ -75,13 +75,13 @@ private theorem update_power (s : CPU.State) (gas : Nat) :
     · keep_registers
     · simp [get_put, get_compared]
   · rename_i large
-    rw [more (at3668 _)]
+    rw [more (step%L.exponentChar_52 _)]
     refine ⟨_, _, by omega, rfl, ?_, ?_⟩
     · keep_registers
     · rw [ite_eq_left (Classical.not_not.mp large)]; simp [get_put]
 
 theorem exponent_digits (out : List UInt8) (p : Part) (ds : List UInt8) (negative : Bool)
-    (width : Word) : DigitsLoop 3616 3648 3684
+    (width : Word) : DigitsLoop pc%L.exponentChar pc%L.exponentChar_32 pc%L.exponentEnd
       (fun _ => out ++ stage p ds) (Exponent out p ds negative width) := by
   refine ⟨exponent_look, ?_, ?_⟩
   · intro i j es s t state le fr
@@ -99,7 +99,7 @@ theorem exponent_digits (out : List UInt8) (p : Part) (ds : List UInt8) (negativ
       (Frame.refl.put (by decide)).put (by decide)
     have preserved := fields.frame kept
     rw [run]
-    execute_pc 3672 .. 3680
+    execute_pc L.exponentDigit .. L.exponentBlank_4
     refine ⟨k, advance u, by omega, rfl, ready,
       ⟨preserved.keep (Nat.le_succ _) (fun _ _ => rfl), ?_, ?_, ?_⟩, ?_⟩
     · exact (kept.reg _ (by decide)).trans ((fr.reg _ (by decide)).trans state.sign)

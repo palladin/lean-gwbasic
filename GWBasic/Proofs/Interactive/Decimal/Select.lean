@@ -49,15 +49,15 @@ theorem is_integer (h : Registers i out p ds s) (size : i ≤ 255) :
 
 theorem choose_format (h : Registers i out p ds s) (size : i ≤ 255) (gas : Nat) :
     ∃ g t, gas ≤ g ∧ Frame s t [.X19] ∧
-      exec (gas+7) 3416 s = exec g (if integer p ds then 3444 else 3720) t := by
+      exec (gas+7) pc%L.literalDefault s = exec g (if integer p ds then pc%L.literalDefault_28 else pc%L.autoPrecision) t := by
   have ok := is_integer h size
-  execute_pc 3416 .. 3420
+  execute_pc L.literalDefault .. L.literalDefault_4
   by_cases point : s.get .X8 = 0#64
   · rw [ite_eq_right (by simp [compared_eq, point])]
-    execute_pc 3424 .. 3428
+    execute_pc L.literalDefault_8 .. L.literalDefault_12
     by_cases hi : s.get .X21 = 0#64
     · rw [ite_eq_right (by simp [compared_eq, get_compared, hi])]
-      execute_pc 3432 .. 3440
+      execute_pc L.literalDefault_16 .. L.literalDefault_24
       let t := (compared (compared s .X8 0) .X21 0).put .X19 32768
       refine ⟨gas, compared t .X17 (t.get .X19 <<< 0), Nat.le_refl _, ?_, ?_⟩
       · exact (Frame.refl.cmp.cmp.put (by decide)).cmp
@@ -82,9 +82,9 @@ theorem precision_test (h : Registers i out p ds s) (size : i ≤ 255) :
 
 theorem auto_precision (h : Registers i out p ds s) (size : i ≤ 255)
     (code : s.get .X15 = widthCode (wideType wide)) (gas : Nat) :
-    ∃ g t, gas ≤ g ∧ exec (gas+4) 3720 s = exec g 3736 t ∧ Frame s t [.X5, .X15] ∧
+    ∃ g t, gas ≤ g ∧ exec (gas+4) pc%L.autoPrecision s = exec g pc%L.buildFloat t ∧ Frame s t [.X5, .X15] ∧
       t.get .X15 = widthCode ((expType wide).getD (auto p ds)) := by
-  execute_pc 3720 .. 3728
+  execute_pc L.autoPrecision .. L.autoPrecision_8
   simp only [compared_ge, get_put, ite_true, BitVec.shiftLeft_zero, Bool.not_eq_true',
     decide_eq_false_iff_not, precision_test h size]
   split
@@ -93,7 +93,7 @@ theorem auto_precision (h : Registers i out p ds s) (size : i ≤ 255)
     rw [get_compared, get_put, ite_eq_right (by decide), code, auto, ite_eq_right small]
     cases wide <;> rfl
   · rename_i large
-    rw [more (at3732 _)]
+    rw [more (step%L.autoPrecision_12 _)]
     refine ⟨gas, _, Nat.le_refl _, rfl, ?_, ?_⟩
     · keep_registers
     · rw [get_put, ite_eq_left rfl, auto, ite_eq_left (Classical.not_not.mp large)]

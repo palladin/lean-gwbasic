@@ -98,11 +98,11 @@ private theorem cmp_ge (s : CPU.State) (x : Word) :
 private theorem test_first (h : Prepared w line s) (byte : s.get .X1 = CPU.widen b)
     (gas : Nat) :
     ∃ t g, Prepared w line t ∧ t.get .X4 = s.get .X4 ∧ t.get .X1 = CPU.widen b ∧
-      gas ≤ g ∧ exec (gas + 4) 144 s = exec g (if digit b then 160 else 208) t := by
-  rw [more (at144 _), more (at148 _)]
+      gas ≤ g ∧ exec (gas + 4) pc%L.firstChar_8 s = exec g (if digit b then pc%L.firstChar_24 else pc%L.directInput) t := by
+  rw [more (step%L.firstChar_8 _), more (step%L.firstChar_12 _)]
   by_cases lo : 48 ≤ b.toNat
   · have ge : (compared s .X1 48).ge = true := decide_eq_true (by rw [byte]; exact (ge48 b).mpr lo)
-    rw [ge, ite_eq_right (by decide), more (at152 _), more (at156 _)]
+    rw [ge, ite_eq_right (by decide), more (step%L.firstChar_16 _), more (step%L.firstChar_20 _)]
     refine ⟨_, gas, prepared_compare (prepared_compare h 48) 58, rfl, byte, Nat.le_refl _, ?_⟩
     simp only [cmp_ge, get_compared, byte, decide_eq_true_eq, ge58, digit, lo, true_and]
     split <;> split <;> first | rfl | omega
@@ -114,11 +114,11 @@ private theorem test_first (h : Prepared w line s) (byte : s.get .X1 = CPU.widen
 private theorem test_next (h : Reading w line s) (byte : s.get .X1 = CPU.widen b)
     (gas : Nat) :
     ∃ t g, Reading w line t ∧ t.get .X17 = s.get .X17 ∧ t.get .X19 = s.get .X19 ∧
-      gas ≤ g ∧ exec (gas + 4) 164 s = exec g (if digit b then 10872 else 180) t := by
-  rw [more (at164 _), more (at168 _)]
+      gas ≤ g ∧ exec (gas + 4) pc%L.firstChar_28 s = exec g (if digit b then pc%L.syntax else pc%L.lineNumberReady) t := by
+  rw [more (step%L.firstChar_28 _), more (step%L.firstChar_32 _)]
   by_cases lo : 48 ≤ b.toNat
   · have ge : (compared s .X1 48).ge = true := decide_eq_true (by rw [byte]; exact (ge48 b).mpr lo)
-    rw [ge, ite_eq_right (by decide), more (at172 _), more (at176 _)]
+    rw [ge, ite_eq_right (by decide), more (step%L.firstChar_36 _), more (step%L.firstChar_40 _)]
     refine ⟨_, gas, (h.cmp .X1 48).cmp .X1 58, rfl, rfl, Nat.le_refl _, ?_⟩
     simp only [cmp_ge, get_compared, byte, Bool.not_eq_true', decide_eq_false_iff_not,
       ge58, digit, lo, true_and]
@@ -137,14 +137,14 @@ private theorem to_scanner (ok : LineOK line) (h : Prepared w line s)
     {last : List UInt8} (sub : last <:+ line)
     (value : s.get .X17 = .ofNat 64 n) (cursor : s.get .X19 = pos line last) (gas : Nat) :
     ∃ t g, Prepared w line t n ∧ t.get .X4 = pos line (body last) ∧ gas ≤ g ∧
-      exec (gas + 7) 180 s = exec g 208 t := by
+      exec (gas + 7) pc%L.lineNumberReady s = exec g pc%L.directInput t := by
   obtain ⟨small, read⟩ := readAt ok h sub
-  rw [more (at180 _), value, more (at184 _), get_put, ite_eq_right (by decide),
-    cursor, more (at188 _), get_put, ite_eq_left rfl, small, more (at192 _),
+  rw [more (step%L.lineNumberReady _), value, more (step%L.lineNumberReady_4 _), get_put, ite_eq_right (by decide),
+    cursor, more (step%L.lineNumberReady_8 _), get_put, ite_eq_left rfl, small, more (step%L.lineNumberReady_12 _),
     get_put, ite_eq_left rfl]
   let p := pos line last
   let u := ((s.put .X7 (.ofNat 64 n)).put .X4 p).put .X27 p
-  rw [show u.read p = last.headD 0 from read, more (at196 _), more (at200 _)]
+  rw [show u.read p = last.headD 0 from read, more (step%L.lineNumberReady_16 _), more (step%L.lineNumberReady_20 _)]
   let t := reread s n line last
   have ready : Prepared w line t n := by
     refine ⟨h.toContext.withNumber rfl ?_ ?_, h.buffer.same rfl⟩
@@ -157,9 +157,9 @@ private theorem to_scanner (ok : LineOK line) (h : Prepared w line s)
     change (u.put .X1 (CPU.widen (last.headD 0))).get .X1 == (32 : Word) ↔ _
     rw [beq_iff_eq, get_put, ite_eq_left rfl, ← BitVec.toNat_inj, wide, ← UInt8.toNat_inj]
     rfl
-  change ∃ v g, _ ∧ _ ∧ _ ∧ exec (gas + 1) (if !t.equal then 208 else 204) t = exec g 208 v
+  change ∃ v g, _ ∧ _ ∧ _ ∧ exec (gas + 1) (if !t.equal then pc%L.directInput else pc%L.lineNumberReady_24) t = exec g pc%L.directInput v
   by_cases space : last.headD 0 = 32
-  · rw [first.mpr space, ite_eq_right (by decide), more (at204 _), atPos]
+  · rw [first.mpr space, ite_eq_right (by decide), more (step%L.lineNumberReady_24 _), atPos]
     refine ⟨t.put .X4 (pos line last + 1), gas, ready.keep rfl ?_, ?_, Nat.le_refl _, rfl⟩
     · intro r hr
       rw [get_put, ite_eq_right (by rintro rfl; revert hr; decide)]
@@ -181,12 +181,12 @@ inductive Classified (w : Spec.Workspace) (line : List UInt8) :
     Spec.Input → Cycle Model.State → Prop where
   | direct {s g text} (work : Prepared w line s) (sub : text <:+ line)
       (cursor : s.get .X4 = pos line text) (enough : available ≤ g) :
-      Classified w line (Spec.Tokenizer.input .direct (chars text)) (exec g 208 s)
+      Classified w line (Spec.Tokenizer.input .direct (chars text)) (exec g pc%L.directInput s)
   | numbered {s g text n} (work : Prepared w line s n) (bound : n ≤ 65529)
       (sub : text <:+ line) (cursor : s.get .X4 = pos line text) (enough : available ≤ g) :
-      Classified w line (edit n text) (exec g 208 s)
+      Classified w line (edit n text) (exec g pc%L.directInput s)
   | invalid {s g} (work : Prepared w line s) (enough : available ≤ g) :
-      Classified w line .invalid (exec g 10872 s)
+      Classified w line .invalid (exec g pc%L.syntax s)
 
 /-- Classify every nonblank editor submission before tokenization.
 The number, exact source suffix, and decision to reject an extra digit
@@ -194,7 +194,7 @@ come from the independent specification. -/
 theorem classify (ok : LineOK line) (shape : line = List.replicate i 32 ++ b :: xs)
     (first : b ≠ 32) (h : Prepared w line s) (cursor : s.get .X4 = .ofNat 64 i)
     (byte : s.get .X1 = CPU.widen b) (enough : slice ≤ gas + i * 6 + 14) :
-    Classified w line (Spec.parseInput line) (exec gas 144 s) := by
+    Classified w line (Spec.parseInput line) (exec gas pc%L.firstChar_8 s) := by
   have room := ok.bound
   rw [shape, List.length_append, List.length_replicate, List.length_cons] at room
   have budget : available + xs.length * 13 + 33 ≤ gas := by

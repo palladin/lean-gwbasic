@@ -15,24 +15,25 @@ variable {s : Spec.State} {p : Spec.Cursor} {m t : CPU.State} {gas stop n : Nat}
   {xs ys tail : Code} {v : Value} {x : Token} {rs : List XReg}
 variable {st : Stack} {budget : Nat} {kind : Option NumericType} {finish : Finish}
 
-verify_pc 9968 .. 10036
+verify_pc L.primary .. L.primary_68
 
 private def tests : List Test.Case :=
-  [⟨.eq,11,10144⟩,⟨.eq,12,10144⟩,⟨.eq,28,10076⟩,⟨.eq,29,10064⟩,⟨.eq,31,10072⟩,
-   ⟨.eq,34,11484⟩,⟨.eq,46,10052⟩,⟨.lt,48,10040⟩,⟨.lt,58,10096⟩]
+  [⟨.eq,11,pc%L.based⟩,⟨.eq,12,pc%L.based⟩,⟨.eq,28,pc%L.loadNumber⟩,⟨.eq,29,pc%L.singleToken⟩,⟨.eq,31,pc%L.doubleToken⟩,
+   ⟨.eq,34,pc%L.typeMismatch⟩,⟨.eq,46,pc%L.barePoint⟩,⟨.lt,48,pc%L.variable⟩,⟨.lt,58,pc%L.integerDigit⟩]
 
-private theorem branches : Test.Chain .X1 10040 9968 tests := by
-  test_chain 9968 to 10040
+private theorem branches : Test.Chain .X1 pc%L.variable pc%L.primary tests := by
+  test_chain L.primary to L.variable
 
-private theorem target : ∀ b : UInt8, 32 ≤ b.toNat → Test.select 10040 (CPU.widen b) tests =
-    if b = 34 then 11484 else if b = 46 then 10052
-    else if Reader.digit b then 10096 else 10040 := by decide +kernel
+private theorem target : ∀ b : UInt8, 32 ≤ b.toNat → Test.select pc%L.variable (CPU.widen b) tests =
+    if b = 34 then pc%L.typeMismatch else if b = 46 then pc%L.barePoint
+    else if Reader.digit b then pc%L.integerDigit else pc%L.variable := by decide +kernel
 
 private theorem keywordError (vars : Values) (k : Keyword) (xs : Code)
     (other : conversion (.keyword k) = none) :
     evaluate vars (splitArgs (.keyword k :: xs)).1 = .error .syntaxError := by
   rw [split_cons _ (by simp) (by simp) (by simp)]
-  cases k <;> first | rfl | cases other
+  apply failed
+  cases k <;> first | (simp only [operand]; rfl) | cases other
 
 private theorem character {c : Char} (h : Context s p stop st (.char c :: xs) m)
     (init : Init m) (args : (splitArgs (.char c :: xs)).1 ≠ [])
@@ -40,7 +41,7 @@ private theorem character {c : Char} (h : Context s p stop st (.char c :: xs) m)
     (par : Token.char c ≠ .char '(')
     (base : reserve p + 240 ≤ budget) (lo : budget + cost (.char c :: xs) ≤ gas+39) :
     Step s p stop st (.char c :: xs) budget (evaluate s.work.vars (splitArgs (.char c :: xs)).1)
-      (exec gas (Test.select 10040 (CPU.widen (head (.char c :: xs))) tests) m) := by
+      (exec gas (Test.select pc%L.variable (CPU.widen (head (.char c :: xs))) tests) m) := by
   have printable := h.cur.ok c (by simp)
   have code : (head (.char c :: xs)).toNat = c.toNat := Store.printable_byte printable
   rw [target _ (by rw [code]; exact printable.1)]
@@ -55,7 +56,7 @@ private theorem character {c : Char} (h : Context s p stop st (.char c :: xs) m)
     have first : ∃ rest, (splitArgs (.char '"' :: xs)).1 = .char '"' :: rest := by
       simp [splitArgs, Spec.Parser.splitStatement.split]
     obtain ⟨rest, eq⟩ := first
-    rw [eq]
+    rw [eq, failed _ (xs := .char '"' :: rest) (d := .typeMismatch) (by rw [operand] <;> first | rfl | simp)]
     intro finish _
     exact diagnostic .typeMismatch h.status (by omega)
   rw [ite_eq_right q]
@@ -90,7 +91,7 @@ theorem primaryCorrect : BaseCase := by
   intro s p stop st x xs m gas budget h init args plus minus par other base lo
   obtain ⟨j, rfl⟩ := splitGas gas 18
   obtain ⟨g, t, fuel, branch, fr, _⟩ := h.cur.tests branches j
-  have step : exec (j+18) 9968 m = _ := branch
+  have step : exec (j+18) pc%L.primary m = _ := branch
   have ctx := h.keep fr
   have start := init.keep fr
   have left : budget + cost (x :: xs) ≤ g+39 := by omega
@@ -98,14 +99,14 @@ theorem primaryCorrect : BaseCase := by
   cases x with
   | char c => exact character ctx start args plus minus par base left
   | numeric v =>
-    have eq : Test.select 10040 (CPU.widen (head (.numeric v :: xs))) tests = numericPC v.kind := by
+    have eq : Test.select pc%L.variable (CPU.widen (head (.numeric v :: xs))) tests = numericPC v.kind := by
       cases v <;> rfl
     rw [eq]; exact numeric ctx start base left
   | hex => exact Radix.basedInput (r := .hex) ctx start (.inl ⟨rfl,rfl⟩) base left
   | octal => exact Radix.basedInput (r := .octal) ctx start (.inr ⟨rfl,rfl⟩) base left
   | keyword k =>
     have high : 128 ≤ (head (.keyword k :: xs)).toNat := by rw [head_cons]; exact high_keyword k
-    have targetPC : ∀ b : UInt8, 128 ≤ b.toNat → Test.select 10040 (CPU.widen b) tests = 10040 := by
+    have targetPC : ∀ b : UInt8, 128 ≤ b.toNat → Test.select pc%L.variable (CPU.widen b) tests = pc%L.variable := by
       decide +kernel
     rw [targetPC _ high]
     exact badName ctx (by unfold Scalar.letter; omega) base left (keywordError _ _ _ other)

@@ -12,10 +12,10 @@ open Store (tag CodeOK)
 
 namespace Listing
 
-verify_pc 6072 .. 6080
-verify_pc 6092
+verify_pc L.writeLine .. L.writeLine_8
+verify_pc L.writeLine_20
 
-private theorem spaceMsg : Message 6084 6092 [32] := by emit_bytes
+private theorem spaceMsg : Message pc%L.writeLine_12 pc%L.writeLine_20 [32] := by emit_bytes
 
 abbrev headerRegs : List XReg := [.X9, .X4] ++ Display.unsignedRegs
 
@@ -23,15 +23,15 @@ variable {s : Spec.State} {p : Spec.Cursor} {loc : Option Nat} {m : CPU.State}
   {gas stop n last : Nat} {xs : Code}
 
 theorem header (gas : Nat) (le : n ≤ 65529) (num : m.get .X5 = .ofNat 64 n) :
-    ∃ g t, gas ≤ g ∧ segment (gas+83) 6072 m =
-      Trace.emit (encoded (toString n ++ " ")) (segment g 6096 t) ∧ Frame m t headerRegs ∧
+    ∃ g t, gas ≤ g ∧ segment (gas+83) pc%L.writeLine m =
+      Trace.emit (encoded (toString n ++ " ")) (segment g pc%L.listBody t) ∧ Frame m t headerRegs ∧
       t.get .X9 = .ofNat 64 n ∧ t.get .X4 = m.get .X10 + 2 := by
-  let a := ((m.put .X9 (m.get .X5)).put .X16 (m.get .X5)).put .X30 6084
+  let a := ((m.put .X9 (m.get .X5)).put .X16 (m.get .X5)).put .X30 pc%L.writeLine_12
   have init : Frame m a headerRegs := by unfold a; keep_registers
   have value : a.get .X16 = .ofNat 64 n := by simp [a, get_put, num]
-  have ret : CPU.returnPC a .X30 = 6084 := by unfold CPU.returnPC a; rw [get_put, ite_eq_left rfl]; rfl
-  have step : segment (gas+83) 6072 m = segment (gas+80) 7276 a := by
-    segment_pc 6072 .. 6080
+  have ret : CPU.returnPC a .X30 = pc%L.writeLine_12 := by unfold CPU.returnPC a; rw [get_put, ite_eq_left rfl]; rfl
+  have step : segment (gas+83) pc%L.writeLine m = segment (gas+80) pc%L.unsigned a := by
+    segment_pc L.writeLine .. L.writeLine_8
     simp [a, get_put]
   obtain ⟨g, b, lo, run, fr⟩ := Display.unsigned (gas+80) (gas+4) (by omega) (by omega) value
   rw [ret] at run
@@ -41,8 +41,8 @@ theorem header (gas : Nat) (le : n ≤ 65529) (num : m.get .X5 = .ofNat 64 n) :
   let t := c.put .X4 (c.get .X10 + 2)
   have saved : Frame m t headerRegs := (init.trans (prior.weaken (by decide))).put (by decide)
   refine ⟨k, t, by omega, ?_, saved, ?_, ?_⟩
-  · have space : segment (k+4) 6084 b = _ := out
-    rw [step, run, space, internal (at6092 _), encoded_append, Trace.append]; rfl
+  · have space : segment (k+4) pc%L.writeLine_12 b = _ := out
+    rw [step, run, space, internal (step%L.writeLine_20 _), encoded_append, Trace.append]; rfl
   · unfold t
     rw [get_put, ite_eq_right (by decide), prior.reg _ (by decide)]
     simp [a, get_put, num]

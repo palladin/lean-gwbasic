@@ -9,10 +9,10 @@ open GWBasic.Core
 open GWBasic.AArch64
 open Kraken.AArch64 (XReg)
 
-verify_pc 0
-verify_pc 84 .. 140
-verify_pc 12080
-verify_pc 12120
+verify_pc L.Lsubmit
+verify_pc L.submit .. L.firstChar_4
+verify_pc L.accept
+verify_pc L.device_accept
 
 /-- A terminal instruction sequence, parameterized by the current EDIT capture. -/
 abbrev Trace := Capture → Cycle Model.State
@@ -55,9 +55,9 @@ theorem more {pc dst : Int64}
   segment_exec (internal h)
 
 private theorem finish (s : CPU.State) :
-    exec (gas + 1) 12120 s =
+    exec (gas + 1) pc%L.device_accept s =
     .pure (.next (Model.accept [] (located (CPU.returnPC s .X30) s))) := by
-  have h := at12120 s
+  have h := step%L.device_accept s
   unfold atInstruction at h
   rw [exec, segment, advance]
   unfold located at *
@@ -114,18 +114,18 @@ private def reset (s : CPU.State) :=
 private theorem reset_correct (h : Stored w s) (bs : bytesAt s 0 (line ++ [0]))
     (limit : s.get .X11 = .ofNat 64 (1024 + Spec.used w.lines)) :
     Prepared w line (reset s) ∧ (reset s).get .X4 = 0 ∧
-    exec (gas + 4) 96 s = exec gas 112 (reset s) := by
+    exec (gas + 4) pc%L.resetInput s = exec gas pc%L.skipInputSpace (reset s) := by
   have endPtr : (reset s).get .X11 = .ofNat 64 (1024 + Spec.used w.lines) := by
     simp [reset, get_put, limit]
   refine ⟨⟨⟨transfer h rfl ?_ endPtr, endPtr, ?_, ?_, ?_⟩, bs⟩, ?_, ?_⟩
   all_goals try solve | simp [reset, get_put]
-  · rw [more (at96 _), more (at100 _), more (at104 _), more (at108 _)]
+  · rw [more (step%L.resetInput _), more (step%L.resetInput_4 _), more (step%L.resetInput_8 _), more (step%L.resetInput_12 _)]
     rfl
 
 private theorem enter (h : Stored w s) (bs : bytesAt s 0 (line ++ [0])) (gas : Nat) :
     ∃ t g, Prepared w line t ∧ t.get .X4 = 0 ∧ gas ≤ g ∧
-      exec (gas + 8) 0 s = exec g 112 t := by
-  rw [more (at0 _), more (at84 _), more (at88 _)]
+      exec (gas + 8) pc%L.Lsubmit s = exec g pc%L.skipInputSpace t := by
+  rw [more (step%L.Lsubmit _), more (step%L.submit _), more (step%L.submit_4 _)]
   let c := compared s .X11 0
   by_cases z : s.get .X11 = 0
   · have empty : w.lines = [] := by
@@ -141,15 +141,15 @@ private theorem enter (h : Stored w s) (bs : bytesAt s 0 (line ++ [0])) (gas : N
     have work := transfer (t := c.put .X11 1024) h rfl (by rw [get_put, ite_eq_right (by decide)]; rfl) ptr
     obtain ⟨work', cursor, run⟩ := reset_correct (line := line) (gas := gas) work bs ptr
     refine ⟨_, gas, work', cursor, Nat.le_refl _, ?_⟩
-    rw [show (if !(compared s .X11 0).equal then (96 : Int64) else 92) = 92 by
-      simp [compared, z], more (at92 _)]
+    rw [show (if !(compared s .X11 0).equal then (pc%L.resetInput : Int64) else pc%L.submit_8) = pc%L.submit_8 by
+      simp [compared, z], more (step%L.submit_8 _)]
     exact run
   · have ptr : c.get .X11 = .ofNat 64 (1024 + Spec.used w.lines) :=
       h.limit.resolve_left (fun f => z f.2)
     obtain ⟨work', cursor, run⟩ := reset_correct (s := c) (line := line) (gas := gas + 1)
       (transfer h rfl rfl ptr) bs ptr
     refine ⟨_, gas + 1, work', cursor, by omega, ?_⟩
-    rw [show (if !(compared s .X11 0).equal then (96 : Int64) else 92) = 96 by
+    rw [show (if !(compared s .X11 0).equal then (pc%L.resetInput : Int64) else pc%L.submit_8) = pc%L.resetInput by
       simp [compared]; exact z]
     exact run
 
@@ -159,10 +159,10 @@ private def inspected (s : CPU.State) (i : Nat) (b : UInt8) :=
 private theorem inspect (s : CPU.State) (i : Nat) (b : UInt8) (gas : Nat)
     (lt : i < 65536) (cursor : s.get .X4 = .ofNat 64 i)
     (read : s.read (.ofNat 64 i) = b) :
-    exec (gas + 4) 112 s = exec gas (if b = 32 then 128 else 136) (inspected s i b) := by
-  rw [more (at112 _), cursor, small_mask lt, more (at116 _), get_put,
+    exec (gas + 4) pc%L.skipInputSpace s = exec gas (if b = 32 then pc%L.skipInputSpace_16 else pc%L.firstChar) (inspected s i b) := by
+  rw [more (step%L.skipInputSpace _), cursor, small_mask lt, more (step%L.skipInputSpace_4 _), get_put,
     ite_eq_left rfl, show (s.put .X27 (.ofNat 64 i)).read (.ofNat 64 i) = b from read,
-    more (at120 _), more (at124 _)]
+    more (step%L.skipInputSpace_8 _), more (step%L.skipInputSpace_12 _)]
   have widen : CPU.widen b = 32 ↔ b = 32 := by
     change b.toUInt64.toBitVec = 32#64 ↔ b = 32
     rw [← BitVec.toNat_inj, ← UInt8.toNat_inj]
@@ -187,8 +187,8 @@ private theorem cursor_kept (i : Nat) (b : UInt8) (s : CPU.State) :
 
 private theorem next (ok : LineOK line) (h : Prepared w line s)
     (parts : line = List.replicate i 32 ++ rest) (cursor : s.get .X4 = .ofNat 64 i) (gas : Nat) :
-    exec (gas + 4) 112 s =
-      exec gas (if rest.headD 0 = 32 then 128 else 136) (inspected s i (rest.headD 0)) := by
+    exec (gas + 4) pc%L.skipInputSpace s =
+      exec gas (if rest.headD 0 = 32 then pc%L.skipInputSpace_16 else pc%L.firstChar) (inspected s i (rest.headD 0)) := by
   have room := ok.bound
   unfold capacity at room
   have len : i ≤ line.length := by simp [parts]
@@ -204,7 +204,7 @@ private theorem skip (ok : LineOK line) (rest : List UInt8) (count : Nat)
     (h : Prepared w line s) (cursor : s.get .X4 = .ofNat 64 i)
     (parts : line = List.replicate (i + count) 32 ++ rest) (gas : Nat) :
     ∃ t, Prepared w line t ∧ t.get .X4 = .ofNat 64 (i + count) ∧
-      exec (gas + count * 6) 112 s = exec gas 112 t := by
+      exec (gas + count * 6) pc%L.skipInputSpace s = exec gas pc%L.skipInputSpace t := by
   induction count generalizing i s with
   | zero => exact ⟨_, h, cursor, rfl⟩
   | succ n ih =>
@@ -226,8 +226,8 @@ private theorem skip (ok : LineOK line) (rest : List UInt8) (count : Nat)
     obtain ⟨v, hv, pv, go⟩ := ih hu pos parts
     refine ⟨v, hv, pv, ?_⟩
     rw [show gas + n.succ * 6 = gas + n * 6 + 2 + 4 by omega, next ok h here cursor]
-    change exec (gas + n * 6 + 2) 128 t = _
-    rw [more (at128 _), more (at132 _)]
+    change exec (gas + n * 6 + 2) pc%L.skipInputSpace_16 t = _
+    rw [more (step%L.skipInputSpace_16 _), more (step%L.skipInputSpace_20 _)]
     exact go
 
 theorem split_input (line : List UInt8) :
@@ -241,10 +241,10 @@ theorem split_input (line : List UInt8) :
     · exact ⟨0, b :: bs, rfl, h⟩
 
 private theorem submit_pc (s : CPU.State) (line : List UInt8) :
-    (CPU.submit s line).pc = 0 := by
+    (CPU.submit s line).pc = pc%L.Lsubmit := by
   suffices ∀ xs : List (UInt8 × Nat), ∀ s : CPU.State,
       (xs.foldl (fun w (b, i) => w.write (.ofNat 64 i) b) s).pc = s.pc from
-    this _ {s with pc := 0}
+    this _ {s with pc := pc%L.Lsubmit}
   intro xs
   induction xs with
   | nil => intro; rfl
@@ -253,17 +253,17 @@ private theorem submit_pc (s : CPU.State) (line : List UInt8) :
 private theorem dispatch (h : Prepared w line s) (cursor : s.get .X4 = .ofNat 64 i)
     (b : UInt8) (gas : Nat) :
     ∃ t, Prepared w line t ∧ t.get .X4 = .ofNat 64 i ∧ t.get .X1 = CPU.widen b ∧
-      exec (gas + 2) 136 (inspected s i b) = exec gas (if b = 0 then 12080 else 144) t := by
+      exec (gas + 2) pc%L.firstChar (inspected s i b) = exec gas (if b = 0 then pc%L.accept else pc%L.firstChar_8) t := by
   let t := inspected s i b
   have reg : t.get .X1 = CPU.widen b := by simp [t, inspected, get_compared, get_put]
   refine ⟨compared t .X1 0, (inspected_keep h i b).keep rfl (fun _ _ => rfl),
     (cursor_kept i b s).trans cursor, reg, ?_⟩
-  rw [more (at136 _), more (at140 _)]
+  rw [more (step%L.firstChar _), more (step%L.firstChar_4 _)]
   have widen : CPU.widen b = 0 ↔ b = 0 := by
     change b.toUInt64.toBitVec = 0#64 ↔ b = 0
     rw [← BitVec.toNat_inj, ← UInt8.toNat_inj]
     simp
-  change exec gas (if (t.get .X1 == 0) then 12080 else 144) _ = _
+  change exec gas (if (t.get .X1 == 0) then pc%L.accept else pc%L.firstChar_8) _ = _
   simp only [reg, beq_iff_eq, widen, t]
 
 /-- Every legal line reaches the first meaningful byte in the quotation.
@@ -274,19 +274,20 @@ theorem scan (h : Stored w s) (ok : LineOK line) {rest : List UInt8}
     ∃ t g, Prepared w line t ∧ t.get .X4 = .ofNat 64 i ∧ t.get .X1 = CPU.widen (rest.headD 0) ∧
       slice ≤ g + i * 6 + 14 ∧
       Model.execute none (CPU.submit s line) =
-        exec g (if rest.headD 0 = 0 then 12080 else 144) t := by
+        exec g (if rest.headD 0 = 0 then pc%L.accept else pc%L.firstChar_8) t := by
   have bound := ok.bound
   unfold capacity at bound
   have room : i ≤ 255 := by simp [parts] at bound; omega
   have beginAt : Model.execute none (CPU.submit s line) =
-      exec (2097144 + 8) 0 (CPU.submit s line) := by
-    have same : located 0 (CPU.submit s line) = CPU.submit s line := by
+      exec ((slice - 8) + 8) pc%L.Lsubmit (CPU.submit s line) := by
+    have same : located pc%L.Lsubmit (CPU.submit s line) = CPU.submit s line := by
       unfold located
       conv => lhs; arg 1; rw [← submit_pc s line]
     rw [exec, segment, same]
     rfl
   obtain ⟨m, fuel, work, zero, enough, run⟩ :=
-    enter (h.submit ok) (input_bytes line ok s) 2097144
+    enter (h.submit ok) (input_bytes line ok s) (slice - 8)
+  unfold slice at enough
   obtain ⟨g, rfl⟩ : ∃ g, fuel = g + 2 + 4 + i * 6 := ⟨fuel - (6 + i * 6), by omega⟩
   obtain ⟨u, hu, pos, loop⟩ :=
     skip (i := 0) ok rest i work zero (by simpa using parts) (g + 2 + 4)
@@ -300,13 +301,13 @@ private theorem parse_blank (i : Nat) :
   simp [Spec.parseInput]
 
 theorem accept_correct {n} (h : Context w n s) (gas : Nat) :
-    ∃ t, Stored w t ∧ exec (gas + 2) 12080 s = .pure (.next (Model.accept [] t)) := by
-  rw [more (at12080 _), finish]
+    ∃ t, Stored w t ∧ exec (gas + 2) pc%L.accept s = .pure (.next (Model.accept [] t)) := by
+  rw [more (step%L.accept _), finish]
   refine ⟨_, ?_, rfl⟩
   refine transfer h.stored rfl ?_ ?_
-  · change (s.put .X30 12084).get .X9 = _
+  · change (s.put .X30 pc%L.accept_4).get .X9 = _
     simp [get_put]
-  · change (s.put .X30 12084).get .X11 = _
+  · change (s.put .X30 pc%L.accept_4).get .X11 = _
     simp [get_put, h.limit]
 
 /-- At every prompt, an empty submission or any number of spaces up to

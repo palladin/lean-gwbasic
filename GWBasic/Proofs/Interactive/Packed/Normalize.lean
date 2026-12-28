@@ -16,14 +16,14 @@ open Spec.MBF (fromNat)
 namespace Normalize
 
 private theorem discard (code : s.get .X15 = widthCode prec) (one : s.get .X0 = 1) (gas : Nat) :
-    ∃ g t, gas ≤ g ∧ exec (gas+5) 8316 s = exec g 8336 t ∧
+    ∃ g t, gas ≤ g ∧ exec (gas+5) pc%L.fitPrecision s = exec g pc%L.discardLow t ∧
       Frame s t [.X17, .X20] ∧ (t.get .X17).toNat =
         (s.get .X17).toNat / 2^(56-prec.width) := by
-  execute_pc 8316 .. 8320
+  execute_pc L.fitPrecision .. L.fitPrecision_4
   cases prec with
   | single =>
     rw [ite_eq_right (by simp [compared_eq, code, widthCode])]
-    execute_pc 8324 .. 8332
+    execute_pc L.fitPrecision_8 .. L.fitPrecision_16
     refine ⟨_, _, Nat.le_refl _, rfl, ?_, ?_⟩
     · keep_registers
     · simp [get_put, get_compared, one, Precision.width, BitVec.toNat_udiv]
@@ -34,13 +34,13 @@ private theorem discard (code : s.get .X15 = widthCode prec) (one : s.get .X0 = 
 
 private theorem fit (code : s.get .X15 = widthCode prec) (one : s.get .X0 = 1)
     (gas : Nat) :
-    ∃ g t, gas ≤ g ∧ exec (gas+9) 8316 s = exec g (CPU.returnPC s .X30) t ∧
+    ∃ g t, gas ≤ g ∧ exec (gas+9) pc%L.fitPrecision s = exec g (CPU.returnPC s .X30) t ∧
       Frame s t [.X17, .X20, .X0] ∧ (t.get .X17).toNat =
         (s.get .X17).toNat / 2^(64-prec.width) * 256 := by
   obtain ⟨g, t, enough, run, fr, mag⟩ := discard code one (gas+4)
   obtain ⟨k, rfl⟩ := splitGas g 4
   rw [run]
-  execute_pc 8336 .. 8348
+  execute_pc L.discardLow .. L.normalDone
   let u := ((t.put .X0 256).put .X17 (t.get .X17 / 256)).put .X17 ((t.get .X17 / 256) * 256)
   have fu : Frame s u [.X17, .X20, .X0] :=
     (((fr.weaken (by decide)).put (by decide)).put (by decide)).put (by decide)
@@ -54,7 +54,7 @@ private theorem fit (code : s.get .X15 = widthCode prec) (one : s.get .X0 = 1)
 
 private theorem high_result (code : s.get .X15 = widthCode prec) (one : s.get .X0 = 1)
     (limit : s.get .X22 = half) (hi : s.get .X21 ≠ 0) (gas : Nat) :
-    ∃ g t, gas ≤ g ∧ exec (gas+581) 8204 s = exec g (CPU.returnPC s .X30) t ∧
+    ∃ g t, gas ≤ g ∧ exec (gas+581) pc%L.normalise_20 s = exec g (CPU.returnPC s .X30) t ∧
       Frame s t mathRegs ∧ Number prec (fromNat prec (limbs s)) t := by
   obtain ⟨g, t, enough, run, fr, high, exp⟩ := pair_path limit hi (gas+9)
   obtain ⟨k, rfl⟩ := splitGas g 9
@@ -73,7 +73,7 @@ private theorem high_result (code : s.get .X15 = widthCode prec) (one : s.get .X
 
 theorem low_result (code : s.get .X15 = widthCode prec) (one : s.get .X0 = 1)
     (limit : s.get .X22 = half) (nz : (s.get .X17).toNat ≠ 0) (gas : Nat) :
-    ∃ g t, gas ≤ g ∧ exec (gas+334) 8264 s = exec g (CPU.returnPC s .X30) t ∧
+    ∃ g t, gas ≤ g ∧ exec (gas+334) pc%L.lowLimb_12 s = exec g (CPU.returnPC s .X30) t ∧
       Frame s t mathRegs ∧ Number prec (fromNat prec (s.get .X17).toNat) t := by
   obtain ⟨g, t, enough, run, fr, high, exp⟩ := low_path limit one nz (gas+9)
   obtain ⟨k, rfl⟩ := splitGas g 9
@@ -88,15 +88,15 @@ theorem low_result (code : s.get .X15 = widthCode prec) (one : s.get .X0 = 1)
 
 private theorem low_limb (code : s.get .X15 = widthCode prec) (one : s.get .X0 = 1)
     (limit : s.get .X22 = half) (hi : s.get .X21 = 0) (gas : Nat) :
-    ∃ g t, gas ≤ g ∧ exec (gas+581) 8252 s = exec g (CPU.returnPC s .X30) t ∧
+    ∃ g t, gas ≤ g ∧ exec (gas+581) pc%L.lowLimb s = exec g (CPU.returnPC s .X30) t ∧
       Frame s t mathRegs ∧ Number prec (fromNat prec (limbs s)) t := by
-  execute_pc 8252 .. 8260
+  execute_pc L.lowLimb .. L.lowLimb_8
   let t := compared (s.put .X14 0) .X17 0
   have fr : Frame s t [.X14] := (Frame.refl.put (by decide)).cmp
   have nv : limbs s = (s.get .X17).toNat := by simp [limbs, hi]
   rw [nv]
   by_cases zero : s.get .X17 = 0#64
-  · rw [ite_eq_left (by simp [compared_eq, get_put, zero]), more (at8348 _)]
+  · rw [ite_eq_left (by simp [compared_eq, get_put, zero]), more (step%L.normalDone _)]
     refine ⟨gas+577, t, by omega, ?_, fr.weaken (by decide),
       (fr.reg _ (by decide)).trans code, ?_, ?_⟩
     · rw [← fr.ret]
@@ -115,8 +115,8 @@ private theorem low_limb (code : s.get .X15 = widthCode prec) (one : s.get .X0 =
 
 theorem init (s : CPU.State) (gas : Nat) :
     ∃ t, Frame s t [.X0, .X22] ∧ t.get .X0 = 1 ∧ t.get .X22 = half ∧
-      exec (gas+5) 8184 s = exec gas (if t.get .X21 = 0 then 8252 else 8204) t := by
-  execute_pc 8184 .. 8200
+      exec (gas+5) pc%L.normalise s = exec gas (if t.get .X21 = 0 then pc%L.lowLimb else pc%L.normalise_20) t := by
+  execute_pc L.normalise .. L.normalise_16
   let t := compared (((s.put .X0 1).put .X22 0).put .X22 half) .X21 0
   refine ⟨t, ?_, ?_, ?_, ?_⟩
   · exact (((Frame.refl.put (by decide)).put (by decide)).put (by decide)).cmp
@@ -125,7 +125,7 @@ theorem init (s : CPU.State) (gas : Nat) :
 theorem normalize (code : s.get .X15 = widthCode prec) (gas : Nat) :
     ∃ g t, gas ≤ g ∧ Frame s t mathRegs ∧
       Number prec (fromNat prec (limbs s)) t ∧
-      exec (gas+586) 8184 s = exec g (CPU.returnPC s .X30) t := by
+      exec (gas+586) pc%L.normalise s = exec g (CPU.returnPC s .X30) t := by
   obtain ⟨a, fa, one, limit, run⟩ := init s (gas+581)
   have same : limbs a = limbs s := by
     rw [limbs, fa.reg _ (by decide), fa.reg _ (by decide)]; rfl

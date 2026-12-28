@@ -12,9 +12,9 @@ open Kraken.AArch64 (XReg)
 open Spec.MBF (Precision Magnitude)
 variable {s t : CPU.State} {prec : Precision} {x : Magnitude}
 
-verify_pc 8548 .. 8588
-verify_pc 8592 .. 8628
-verify_pc 8632 .. 8664
+verify_pc L.roundStorage .. L.roundMantissa_28
+verify_pc L.roundMantissa_32 .. L.roundIncrement_20
+verify_pc L.roundIncrement_24 .. L.roundReady_4
 
 def mathRegs : List XReg := [.X0, .X14, .X17, .X19, .X20, .X21, .X22]
 def workRegs : List XReg := [.X0, .X19, .X20, .X21, .X22]
@@ -24,31 +24,31 @@ namespace Rounding
 def up (even : Bool) (m : Nat) :=
   m % 256 > 128 || (m % 256 == 128 && (!even || m / 256 % 2 == 1))
 
-def entry (even : Bool) : Int64 := if even then 8548 else 8556
+def entry (even : Bool) : Int64 := if even then pc%L.roundStorage else pc%L.roundDisplay
 
 private theorem mode (even : Bool) (s : CPU.State) (gas : Nat) :
-    ∃ g t, gas ≤ g ∧ segment (gas+2) (entry even) s = segment g 8560 t ∧
+    ∃ g t, gas ≤ g ∧ segment (gas+2) (entry even) s = segment g pc%L.roundMantissa t ∧
       Frame s t [.X22] ∧ (t.get .X22 = 0 ↔ even = true) := by
   cases even with
   | false =>
-    rw [entry, ite_eq_right (by decide), internal (at8556 _)]
+    rw [entry, ite_eq_right (by decide), internal (step%L.roundDisplay _)]
     refine ⟨_, _, by omega, rfl, Frame.refl.put (by decide), ?_⟩
     simp [get_put]
   | true =>
     rw [entry, ite_eq_left rfl]
-    segment_pc 8548 .. 8552
+    segment_pc L.roundStorage .. L.roundStorage_4
     refine ⟨_, _, by omega, rfl, Frame.refl.put (by decide), ?_⟩
     simp [get_put]
 
 theorem prepare (even : Bool) (s : CPU.State) (gas : Nat) :
-    ∃ g t, gas ≤ g ∧ segment (gas+5) (entry even) s = segment g 8572 t ∧
+    ∃ g t, gas ≤ g ∧ segment (gas+5) (entry even) s = segment g pc%L.roundMantissa_12 t ∧
       Frame s t workRegs ∧ t.get .X0 = 256 ∧ (t.get .X22 = 0 ↔ even = true) ∧
       (t.get .X20).toNat = (s.get .X17).toNat / 256 ∧
       (t.get .X19).toNat = (s.get .X17).toNat % 256 := by
   obtain ⟨g, t, enough, run, fr, test⟩ := mode even s (gas+3)
   obtain ⟨k, rfl⟩ := splitGas g 3
   rw [run]
-  segment_pc 8560 .. 8568
+  segment_pc L.roundMantissa .. L.roundMantissa_8
   refine ⟨k, _, by omega, rfl, ?_, ?_, ?_, ?_, ?_⟩
   · exact (((fr.weaken (by decide)).put (by decide)).put (by decide)).put (by decide)
   · simp [get_put]
@@ -69,9 +69,9 @@ private theorem even_test (x : Word) :
   omega
 
 private theorem tie (s : CPU.State) (gas : Nat) :
-    ∃ t, Frame s t [.X19, .X21] ∧ segment (gas+4) 8592 s =
-        segment gas (if (s.get .X20).toNat % 2 = 1 then 8608 else 8660) t := by
-  segment_pc 8592 .. 8604
+    ∃ t, Frame s t [.X19, .X21] ∧ segment (gas+4) pc%L.roundMantissa_32 s =
+        segment gas (if (s.get .X20).toNat % 2 = 1 then pc%L.roundIncrement else pc%L.roundReady) t := by
+  segment_pc L.roundMantissa_32 .. L.roundMantissa_44
   let v := (s.put .X21 2).put .X19 (s.get .X20 / 2)
   refine ⟨compared v .X20 (v.get .X19 <<< (1 : Nat)), ?_, ?_⟩
   · exact ((Frame.refl.put (by decide)).put (by decide)).cmp
@@ -82,18 +82,18 @@ theorem choose {even : Bool} {m : Nat}
     (mode : s.get .X22 = 0 ↔ even = true)
     (whole : (s.get .X20).toNat = m / 256) (tail : (s.get .X19).toNat = m % 256)
     (gas : Nat) :
-    ∃ g t, gas ≤ g ∧ segment (gas+9) 8572 s =
-        segment g (if up even m then 8608 else 8660) t ∧ Frame s t [.X19, .X21] := by
+    ∃ g t, gas ≤ g ∧ segment (gas+9) pc%L.roundMantissa_12 s =
+        segment g (if up even m then pc%L.roundIncrement else pc%L.roundReady) t ∧ Frame s t [.X19, .X21] := by
   have cmp : 128 ≤ s.get .X19 ↔ 128 ≤ m % 256 := by rw [BitVec.le_def, tail]; rfl
   have eq : s.get .X19 = 128 ↔ m % 256 = 128 := by rw [← BitVec.toNat_inj, tail]; rfl
-  segment_pc 8572 .. 8576
+  segment_pc L.roundMantissa_12 .. L.roundMantissa_16
   by_cases small : 128 ≤ m % 256
   · have ge := cmp.mpr small
-    rw [ite_eq_right (by simp only [compared_ge, ge, decide_true]; decide), internal (at8580 _)]
+    rw [ite_eq_right (by simp only [compared_ge, ge, decide_true]; decide), internal (step%L.roundMantissa_20 _)]
     by_cases exactTie : m % 256 = 128
     · have half := eq.mpr exactTie
       rw [ite_eq_right (by simp [compared_eq, half])]
-      segment_pc 8584 .. 8588
+      segment_pc L.roundMantissa_24 .. L.roundMantissa_28
       cases even with
       | false =>
         have ne : s.get .X22 ≠ 0#64 := fun h => Bool.false_ne_true (mode.mp h)

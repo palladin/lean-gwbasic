@@ -20,8 +20,8 @@ def writeDigit (s : CPU.State) :=
   ((s.put .X27 addr).write addr (CPU.byte (s.get .X1))).put .X3 (s.get .X3 + 1)
 
 theorem write_digit (s : CPU.State) (gas : Nat) :
-    exec (gas+4) 3112 s = exec gas 3160 (writeDigit s) := by
-  execute_pc 3112 .. 3124
+    exec (gas+4) pc%L.keepWhole s = exec gas pc%L.significantDigit (writeDigit s) := by
+  execute_pc L.keepWhole .. L.keepWhole_12
   simp [get_put, get_write, writeDigit]
 
 theorem stage_digit (h : Tape w n i (b :: xs) out target s)
@@ -49,12 +49,12 @@ theorem same_cursor (h : Tape w n i xs (out ++ stage none ds) target s)
   omega
 
 private theorem leading_test (s : CPU.State) (gas : Nat) :
-    ∃ g t, gas ≤ g ∧ Frame s t [] ∧ exec (gas+4) 3096 s =
-      exec g (if s.get .X23 = s.get .X3 ∧ s.get .X1 = 48 then 3160 else 3112) t := by
-  execute_pc 3096 .. 3100
+    ∃ g t, gas ≤ g ∧ Frame s t [] ∧ exec (gas+4) pc%L.literalDigit_8 s =
+      exec g (if s.get .X23 = s.get .X3 ∧ s.get .X1 = 48 then pc%L.significantDigit else pc%L.keepWhole) t := by
+  execute_pc L.literalDigit_8 .. L.literalDigit_12
   by_cases zero : s.get .X1 = 48#64
   · rw [ite_eq_right (by simp [compared_eq, zero])]
-    execute_pc 3104 .. 3108
+    execute_pc L.literalDigit_16 .. L.literalDigit_20
     refine ⟨gas, compared (compared s .X1 48) .X23 (s.get .X3), Nat.le_refl _, Frame.refl.cmp.cmp, ?_⟩
     simp [compared_eq, get_compared, zero]
   · rw [ite_eq_left (by simp [compared_eq, zero])]
@@ -71,13 +71,13 @@ theorem write_keep (s : CPU.State) (r : XReg) (hr : r ∈ tracked) :
 
 theorem whole_stage (h : Tape w n i (b :: xs) (out ++ stage none ds) target s)
     (regs : Registers i out none ds s) (val : s.get .X1 = CPU.widen b) (gas : Nat) :
-    ∃ g t, gas ≤ g ∧ exec (gas+8) 3096 s = exec g 3160 t ∧
+    ∃ g t, gas ≤ g ∧ exec (gas+8) pc%L.literalDigit_8 s = exec g pc%L.significantDigit t ∧
       Tape w n (i+1) xs (out ++ stage none (ds ++ [b])) target (advance t) ∧
       ∀ r ∈ tracked, t.get r = s.get r := by
   obtain ⟨g, t, enough, fr, run⟩ := leading_test s (gas+4)
   simp only [same_cursor h regs, val, widen_zero] at run
   have ready := h.keep fr.mem (fun r _ => fr.reg r (by simp))
-  change ∃ g t, gas ≤ g ∧ exec (gas+4+4) 3096 s = exec g 3160 t ∧ _
+  change ∃ g t, gas ≤ g ∧ exec (gas+4+4) pc%L.literalDigit_8 s = exec g pc%L.significantDigit t ∧ _
   rw [run]
   change ∃ g' t', _ ∧ _ ∧ Tape w n _ xs (out ++ strip (ds ++ [b])) target _ ∧ _
   rw [strip_snoc]

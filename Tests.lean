@@ -13,8 +13,4 @@ import Tests.Integration.Numeric
 import Tests.Integration.Session
 import Tests.Proofs.Simulation
 import Tests.Proofs.Validation
-import Tests.Reference.Interpreter
-import Tests.Reference.Kraken
-import Tests.Reference.Parser
-import Tests.Reference.Representation
-import Tests.Reference.Tokenizer
+import Tests.Inspect

@@ -52,7 +52,7 @@ theorem zeros_next (hex : Bool) (xs : List UInt8) :
 private theorem beginZero (h : Tape w n i (48 :: xs) out target s) (hex : Bool)
     (reg : s.get .X8 = tag hex) (gas : Nat) :
     ∃ t, Tape w n i (48 :: xs) out target t ∧ t.get .X8 = tag hex ∧
-      t.get .X1 = CPU.widen (xs.headD 0) ∧ exec (gas + 7) 2804 s = exec gas 2832 t := by
+      t.get .X1 = CPU.widen (xs.headD 0) ∧ exec (gas + 7) pc%L.skipZeros s = exec gas pc%L.skipZeros_28 t := by
   let t := compared (loaded s) .X1 48
   have ready := h.load.cmp .X1 48
   have eq : t.equal = true := beq_iff_eq.mpr (loaded_byte h)
@@ -64,25 +64,25 @@ private theorem beginZero (h : Tape w n i (48 :: xs) out target s) (hex : Bool)
   have bound := h.bound
   unfold capacity at bound
   rw [List.length_cons] at bound
-  rw [more (at2804 _), more (at2808 _), get_put, ite_eq_left rfl, read_put]
-  change ∃ _, _ ∧ _ ∧ _ ∧ exec (gas+5) 2812 (loaded s) = _
-  rw [more (at2812 _), more (at2816 _), eq, ite_eq_right (by decide), more (at2820 _)]
-  change ∃ _, _ ∧ _ ∧ _ ∧ exec (gas+2) 2824 (t.put .X20 (t.get .X2 + 1)) = _
-  rw [pos, more (at2824 _), get_put, ite_eq_left rfl, show mask a = a from small_mask (by omega),
-    more (at2828 _), get_put, ite_eq_left rfl, read_put, read_put, read]
+  rw [more (step%L.skipZeros _), more (step%L.skipZeros_4 _), get_put, ite_eq_left rfl, read_put]
+  change ∃ _, _ ∧ _ ∧ _ ∧ exec (gas+5) pc%L.skipZeros_8 (loaded s) = _
+  rw [more (step%L.skipZeros_8 _), more (step%L.skipZeros_12 _), eq, ite_eq_right (by decide), more (step%L.skipZeros_16 _)]
+  change ∃ _, _ ∧ _ ∧ _ ∧ exec (gas+2) pc%L.skipZeros_20 (t.put .X20 (t.get .X2 + 1)) = _
+  rw [pos, more (step%L.skipZeros_20 _), get_put, ite_eq_left rfl, show mask a = a from small_mask (by omega),
+    more (step%L.skipZeros_24 _), get_put, ite_eq_left rfl, read_put, read_put, read]
   refine ⟨_, ((ready.put .X20 a).put .X27 a).put .X1 (CPU.widen (xs.headD 0)), ?_, ?_, rfl⟩
   · simp [get_put, get_compared, loaded, reg]
   · rw [get_put, ite_eq_left rfl]
 
 private theorem lookFold : ∀ b : UInt8, ∀ hex : Bool,
-    lookCase.eval (CPU.widen b) (tag hex) = (2852, CPU.widen (upper b)) := by
+    lookCase.eval (CPU.widen b) (tag hex) = (pc%L.checkNextDigit, CPU.widen (upper b)) := by
   decide +kernel
 
 theorem look (h : Tape w n i (48 :: xs) out target s) (hex : Bool)
     (reg : s.get .X8 = tag hex) (gas : Nat) :
     ∃ g t, gas ≤ g ∧ Tape w n i (48 :: xs) out target t ∧ t.get .X8 = tag hex ∧
-      exec (gas + 26) 2804 s =
-        exec g (if digit hex (xs.headD 0) then 2908 else 2916) t := by
+      exec (gas + 26) pc%L.skipZeros s =
+        exec g (if digit hex (xs.headD 0) then pc%L.skipZero else pc%L.lastZero) t := by
   obtain ⟨t, ready, tag', val, run⟩ := beginZero h hex reg (gas + 19)
   obtain ⟨g, u, spare, kept, same, byte, fold⟩ := branch lookCase_valid ready (gas + 14)
     (gas := gas+19) (Nat.le_refl _)
@@ -96,12 +96,12 @@ def Stopped (w : Spec.Workspace) (n : Nat) (xs out : List UInt8)
     (target hex : Bool) (reserve : Nat) (run : Cycle Model.State) : Prop :=
   let ds := xs.takeWhile (digit hex)
   let rest := xs.drop ds.length
-  Reached w n rest (out ++ ds.map upper) target 296 (reserve + allowance rest) run
+  Reached w n rest (out ++ ds.map upper) target pc%L.scan (reserve + allowance rest) run
 
 theorem read_digits (h : Tape w n i xs out target s) (hex : Bool)
     (reg : s.get .X8 = tag hex) (val : s.get .X1 = CPU.widen (xs.headD 0))
     (enough : reserve + allowance xs + 15 ≤ gas) :
-    Stopped w n xs out target hex reserve (exec gas 2932 s) := by
+    Stopped w n xs out target hex reserve (exec gas pc%L.radixDigit s) := by
   let ds := xs.takeWhile (digit hex)
   have length : ds.length ≤ xs.length := (List.takeWhile_prefix _).length_le
   obtain ⟨k, rfl⟩ : ∃ k, gas = k + 15 + ds.length * 22 :=
@@ -116,24 +116,24 @@ theorem read_digits (h : Tape w n i xs out target s) (hex : Bool)
 private theorem nonzero (h : Tape w n i xs out target s) (hex : Bool)
     (reg : s.get .X8 = tag hex) (ne : xs.headD 0 ≠ 48)
     (enough : reserve + allowance xs + 19 ≤ gas) :
-    Stopped w n xs out target hex reserve (exec gas 2804 s) := by
+    Stopped w n xs out target hex reserve (exec gas pc%L.skipZeros s) := by
   obtain ⟨k, rfl⟩ := splitGas gas 4
   have off : (!(compared (loaded s) .X1 48).equal) = true := by
     change (!((loaded s).get .X1 == 48)) = true
     rw [loaded_byte h, Bool.not_eq_true', beq_eq_false_iff_ne]
     exact fun eq => ne (byte_eq.mp eq)
-  rw [more (at2804 _), more (at2808 _), get_put, ite_eq_left rfl, read_put]
-  change Stopped _ _ _ _ _ _ _ (exec (k + 2) 2812 (loaded s))
-  rw [more (at2812 _), more (at2816 _), ite_eq_left off]
+  rw [more (step%L.skipZeros _), more (step%L.skipZeros_4 _), get_put, ite_eq_left rfl, read_put]
+  change Stopped _ _ _ _ _ _ _ (exec (k + 2) pc%L.skipZeros_8 (loaded s))
+  rw [more (step%L.skipZeros_8 _), more (step%L.skipZeros_12 _), ite_eq_left off]
   exact read_digits (h.load.cmp .X1 48) hex ((loaded_reg s .X8).trans reg)
     (loaded_byte h) (by omega)
 
 private theorem lastZero (h : Tape w n i (48 :: xs) out target s) (hex : Bool)
     (reg : s.get .X8 = tag hex) (last : ¬digit hex (xs.headD 0) = true)
     (enough : reserve + allowance xs + 24 ≤ gas) :
-    Stopped w n (48 :: xs) out target hex reserve (exec gas 2916 s) := by
+    Stopped w n (48 :: xs) out target hex reserve (exec gas pc%L.lastZero s) := by
   obtain ⟨k, rfl⟩ := splitGas gas 9
-  rw [more (at2916 _), more (at2920 _)]
+  rw [more (step%L.lastZero _), more (step%L.lastZero_4 _)]
   obtain ⟨t, ready, tag', val, run⟩ := nextDigit (h.put .X1 48) hex
     (by rw [get_put, ite_eq_right (by decide), reg])
     (by rw [get_put, ite_eq_left rfl]; rfl) k
@@ -153,7 +153,7 @@ private theorem lastZero (h : Tape w n i (48 :: xs) out target s) (hex : Bool)
 
 theorem skip (h : Tape w n i xs out target s) (hex : Bool)
     (reg : s.get .X8 = tag hex) (enough : reserve + allowance xs + 19 ≤ gas) :
-    Stopped w n (zeros hex xs) out target hex reserve (exec gas 2804 s) := by
+    Stopped w n (zeros hex xs) out target hex reserve (exec gas pc%L.skipZeros s) := by
   induction xs generalizing i s gas with
   | nil => exact nonzero h hex reg (by decide) enough
   | cons b xs ih =>
@@ -166,7 +166,7 @@ theorem skip (h : Tape w n i xs out target s) (hex : Bool)
       rw [run, zeros_next]
       split
       · obtain ⟨a, rfl⟩ := splitGas g 2
-        rw [more (at2908 _), more (at2912 _)]
+        rw [more (step%L.skipZero _), more (step%L.skipZero_4 _)]
         exact ih kept.advance (by rw [get_put, ite_eq_right (by decide), tag'])
           (by unfold allowance; omega)
       · rename_i last

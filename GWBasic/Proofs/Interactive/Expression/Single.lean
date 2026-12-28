@@ -30,7 +30,7 @@ def deliver (s : Spec.State) (p : Spec.Cursor) (r : Evaluation Value) (action : 
     | .ok v => action col v
 
 def whole (s : Spec.State) (p : Spec.Cursor) (xs : Code) (action : Action) :=
-  present s p (evaluate s.work.vars xs) fun col v rest =>
+  present s p (full s.work.vars xs) fun col v rest =>
     if rest.isEmpty then action col v else Spec.report .terminal {s with column := col} p.line .syntaxError
 
 theorem whole_spec (s : Spec.State) (p : Spec.Cursor) (xs : Code) (action : Action) :
@@ -55,16 +55,16 @@ theorem whole_spec (s : Spec.State) (p : Spec.Cursor) (xs : Code) (action : Acti
 
 structure EndTest (pc dst : Int64) : Prop where
   run : ∀ {xs m stop gas}, Cursor stop xs m → ∃ g t, gas ≤ g ∧
-    exec (gas+7) pc m = exec g (if (splitArgs xs).1 = [] then dst else 10872) t ∧
+    exec (gas+7) pc m = exec g (if (splitArgs xs).1 = [] then dst else pc%L.syntax) t ∧
     Frame m t []
 
 theorem singleCall {pc dst : Int64} (h : Status s p stop m) (cur : Cursor stop xs m)
     (shape : Reach xs) (free : spaces xs = xs) (test : EndTest pc dst)
-    (lo : reserve p + 150000 ≤ gas) (action : Action)
+    (lo : reserve p + 790000 ≤ gas) (action : Action)
     (finish : ∀ {col g ys v t}, Status {s with column := col} p stop t → Cursor stop ys t →
       Reach (splitArgs xs).2 → Boundary ys (splitArgs xs).2 → Holds t v → t.get .X2 = m.get .X2 →
       reserve p + 1000 ≤ g → Sim (action col v) (exec g dst t)) :
-    Sim (whole s p (splitArgs xs).1 action) (exec gas 9824 (m.put .X30 pc.toUInt64.toBitVec)) := by
+    Sim (whole s p (splitArgs xs).1 action) (exec gas pc%L.atom (m.put .X30 pc.toUInt64.toBitVec)) := by
   have limit := bound cur shape
   unfold whole
   apply atom h cur shape free pc (budget := reserve p + 1000) (by omega) (by omega)

@@ -14,16 +14,16 @@ open Packed
 variable {s t : CPU.State} {v : Value} {kind : NumericType} {p : Precision}
   {x : Magnitude} {gas n : Nat} {neg : Bool} {rs : List XReg}
 
-verify_pc 9648 .. 9668
+verify_pc L.convert .. L.convert_20
 
 def target (src dest : NumericType) : Int64 :=
-  if src = dest then 9776 else if dest = .integer then 9724 else
-  if src = .integer then 9712 else 9672
+  if src = dest then pc%L.converted else if dest = .integer then pc%L.toInteger else
+  if src = .integer then pc%L.promoteInteger else pc%L.convert_24
 
 theorem select (input : s.get .X15 = width v.kind) (dest : s.get .X8 = width kind)
     (gas : Nat) :
-    ∃ g t, gas ≤ g ∧ exec (gas+6) 9648 s = exec g (target v.kind kind) t ∧ Frame s t [] := by
-  execute_pc 9648 .. 9652
+    ∃ g t, gas ≤ g ∧ exec (gas+6) pc%L.convert s = exec g (target v.kind kind) t ∧ Frame s t [] := by
+  execute_pc L.convert .. L.convert_4
   by_cases same : v.kind = kind
   · rw [ite_eq_left (by simp [compared_eq, input, dest, same]), target, ite_eq_left same]
     exact ⟨_, _, by omega, rfl, Frame.refl.cmp⟩
@@ -32,20 +32,20 @@ theorem select (input : s.get .X15 = width v.kind) (dest : s.get .X8 = width kin
     generalize v.kind = k
     cases kind <;> cases k <;> decide
   rw [ite_eq_right (by simp [compared_eq, input, dest, ne]), target, ite_eq_right same]
-  execute_pc 9656 .. 9660
+  execute_pc L.convert_8 .. L.convert_12
   have int (k : NumericType) : width k = 2#64 ↔ k = .integer := by cases k <;> decide
   by_cases toInt : kind = .integer
   · rw [ite_eq_left (by simp [compared_eq, get_compared, dest, int, toInt]), ite_eq_left toInt]
     exact ⟨_, _, by omega, rfl, Frame.refl.cmp.cmp⟩
   rw [ite_eq_right (by simp [compared_eq, get_compared, dest, int, toInt]), ite_eq_right toInt]
-  execute_pc 9664 .. 9668
+  execute_pc L.convert_16 .. L.convert_20
   simp only [compared_eq, get_compared, input, beq_iff_eq, show (2 : Word) = 2#64 from rfl, int]
   exact ⟨_, _, Nat.le_refl _, rfl, Frame.refl.cmp.cmp.cmp⟩
 
 private theorem fromFloat {bits : Nat} (num : Number p (unpack p bits) s)
     (fit : bits < 2^(p.width+8)) (sg : s.get .X23 = signWord v.negative)
     (notInt : v.kind ≠ .integer) (val : v.nearest.natAbs = (unpack p bits).nearest p) (gas : Nat) :
-    ∃ g t pc, gas ≤ g ∧ exec (gas+345) 9724 s = exec g pc t ∧ Frame s t regs ∧
+    ∃ g t pc, gas ≤ g ∧ exec (gas+345) pc%L.toInteger s = exec g pc t ∧ Frame s t regs ∧
       Converted t (CPU.returnPC s .X30) pc (v.coerceTo .integer) := by
   rw [integerCoercion notInt, val]
   obtain ⟨g, t, pc, fuel, run, fr, done⟩ := toInteger num (storable_unpack _ _ fit) sg (gas+14)
@@ -56,7 +56,7 @@ private theorem branch (h : Holds s v) (dest : s.get .X8 = width kind) (gas : Na
       Converted t (CPU.returnPC s .X30) pc (v.coerceTo kind) := by
   by_cases same : v.kind = kind
   · subst kind
-    rw [target, ite_eq_left rfl, more (at9776 _)]
+    rw [target, ite_eq_left rfl, more (step%L.converted _)]
     have id : v.coerceTo v.kind = .ok v := by cases v <;> rfl
     rw [id]
     exact ⟨gas+344, s, _, by omega, rfl, Frame.refl, .inl ⟨rfl, .ordinary h⟩⟩
@@ -90,7 +90,7 @@ private theorem branch (h : Holds s v) (dest : s.get .X8 = width kind) (gas : Na
         (by rw [Value.nearest]; split <;> simp) gas
 
 theorem convert (h : Holds s v) (dest : s.get .X8 = width kind) (gas : Nat) :
-    ∃ g t pc, gas ≤ g ∧ exec (gas+351) 9648 s = exec g pc t ∧ Frame s t regs ∧
+    ∃ g t pc, gas ≤ g ∧ exec (gas+351) pc%L.convert s = exec g pc t ∧ Frame s t regs ∧
       Converted t (CPU.returnPC s .X30) pc (v.coerceTo kind) := by
   obtain ⟨l, u, fuel, run, fr⟩ := select (v := v) h.width_eq dest (gas+345)
   obtain ⟨j, rfl⟩ := splitGas l 345

@@ -8,7 +8,7 @@ namespace GWBasic.Proofs.Interactive.Entry.Store
 open GWBasic.AArch64
 open Kraken.AArch64 (XReg)
 
-verify_pc 5416 .. 5452
+verify_pc L.shiftRight .. L.moreRight_4
 
 abbrev backRegs : List XReg := [.X11, .X19, .X20, .X27]
 
@@ -17,13 +17,13 @@ variable {i a : Nat} {s : CPU.State} {bs : List UInt8} {b : UInt8}
 private theorem backByte (gas : Nat) (hi : i < 65536) (ha : a < 65536)
     (src : s.get .X11 = .ofNat 64 (i+1)) (dst : s.get .X19 = .ofNat 64 (a+1))
     (byte : s.read (.ofNat 64 i) = b) :
-    ∃ t, exec (gas+6) 5424 s = exec gas 5448 t ∧ Writes s t a [b] backRegs ∧
+    ∃ t, exec (gas+6) pc%L.moveBack s = exec gas pc%L.moreRight t ∧ Writes s t a [b] backRegs ∧
       t.get .X11 = .ofNat 64 i ∧ t.get .X19 = .ofNat 64 a := by
   have pred (n : Nat) : BitVec.ofNat 64 (n+1) - 1#64 = .ofNat 64 n := by
     rw [BitVec.ofNat_add]
     generalize BitVec.ofNat 64 n = v
     bv_decide
-  execute_pc 5424 .. 5444
+  execute_pc L.moveBack .. L.moveBack_20
   simp [get_put, read_put, src, dst, byte, small_mask hi, small_mask ha, byte_widen, pred]
   refine ⟨_, rfl, ?_, ?_, ?_⟩
   · refine Writes.before (Writes.byte _) ?_
@@ -34,11 +34,11 @@ theorem shiftRight (gas : Nat) (right : i ≤ a) (fits : a + bs.length ≤ 65536
     (src : s.get .X11 = .ofNat 64 (i+bs.length))
     (dst : s.get .X19 = .ofNat 64 (a+bs.length)) (begin : s.get .X2 = .ofNat 64 i)
     (buf : bytesAt s i bs) :
-    ∃ t, exec (gas+2+8*bs.length) 5448 s = exec gas 5456 t ∧
+    ∃ t, exec (gas+2+8*bs.length) pc%L.moreRight s = exec gas pc%L.writeRecord t ∧
       Writes s t a bs backRegs := by
   induction bs using (measure (@List.length UInt8)).wf.induction generalizing s with
   | h bs ih =>
-    rw [show gas+2+8*bs.length = gas+8*bs.length+2 by omega, more (at5448 _), BitVec.shiftLeft_zero, more (at5452 _), compared_ge]
+    rw [show gas+2+8*bs.length = gas+8*bs.length+2 by omega, more (step%L.moreRight _), BitVec.shiftLeft_zero, more (step%L.moreRight_4 _), compared_ge]
     cases rev : bs.reverse with
     | nil =>
       have : bs = [] := by simpa using congrArg List.reverse rev

@@ -16,7 +16,7 @@ variable {p : Precision} {x : Magnitude} {s t : CPU.State} {gas reserve : Nat}
 open Display (Printable digit)
 variable {n k i : Nat} {cs : List Char}
 
-verify_pc 8956 .. 8968
+verify_pc L.toDigits .. L.toDigits_12
 
 structure Input (i : Nat) (cs : List Char) (s : CPU.State) : Prop where
   start : s.get .X20 = .ofNat 64 i
@@ -48,17 +48,17 @@ def significant (p : Precision) (n : Nat) := trimmed (raw (p.digits-1) n)
 variable {power : Int}
 
 private theorem initDigits (cnt : s.get .X6 = .ofNat 64 p.digits) (gas : Nat) :
-    ∃ t, segment (gas+4) 8956 s = segment gas 8972 t ∧
+    ∃ t, segment (gas+4) pc%L.toDigits s = segment gas pc%L.formatDigit t ∧
       Frame s t [.X0,.X8,.X20,.X21] ∧ t.get .X21 = 64768 ∧ t.get .X20 = 64768 ∧
         t.get .X8 = .ofNat 64 (64768-p.digits) ∧ t.get .X0 = 10 := by
-  segment_pc 8956 .. 8968
+  segment_pc L.toDigits .. L.toDigits_12
   refine ⟨_, rfl, ?_, ?_, ?_, ?_, ?_⟩
   · keep_registers
   all_goals simp [get_put, cnt]
   cases p <;> rfl
 
 theorem digits (d : Decimal p n power s) (gas : Nat) :
-    ∃ g t i, gas ≤ g ∧ segment (gas+263) 8956 s = segment g 9048 t ∧
+    ∃ g t i, gas ≤ g ∧ segment (gas+263) pc%L.toDigits s = segment g pc%L.testExponent_4 t ∧
       Scratch 64512 s t [.X1,.X2,.X3,.X4,.X5,.X6,.X7,.X9,.X10,.X11,.X12,.X13,.X15,.X16,
         .X23,.X24,.X28] ∧ Input i (significant p n) t ∧ significant p n ≠ [] ∧
       (significant p n).length ≤ p.digits := by

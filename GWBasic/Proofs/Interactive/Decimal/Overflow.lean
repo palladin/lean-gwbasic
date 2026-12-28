@@ -36,7 +36,7 @@ theorem Sink.cmp (sink : Sink w n i xs out prec s) (r v) :
 
 theorem Sink.store (sink : Sink w n i xs out prec s) (regs : Number prec x s)
     (ok : Storable prec x) (fuel : reserve + 4 + allowance xs + 90 ≤ gas) :
-    Written w n out xs reserve (Spec.MBF.pack prec false x, false) (exec gas 4000 s) :=
+    Written w n out xs reserve (Spec.MBF.pack prec false x, false) (exec gas pc%L.storeLiteral s) :=
   store_float sink.tape regs ok sink.sign sink.room fuel
 
 def maximum (prec : Precision) : Magnitude := ⟨(2^prec.width-1)*256, 255⟩
@@ -44,43 +44,43 @@ def maximum (prec : Precision) : Magnitude := ⟨(2^prec.width-1)*256, 255⟩
 theorem maximum_normal (prec : Precision) : Storable prec (maximum prec) := by
   cases prec <;> unfold Storable Normal maximum <;> decide +kernel
 
-theorem overflow_message : Message 3880 3960 "Overflow\r\n".toUTF8.data.toList := by emit_bytes
+theorem overflow_message : Message pc%L.literalOverflow pc%L.literalOverflow_80 "Overflow\r\n".toUTF8.data.toList := by emit_bytes
 
 private theorem saturate (code : s.get .X15 = widthCode prec) (gas : Nat) :
-    ∃ g t, gas ≤ g ∧ exec (gas+8) 3960 s = exec g 4000 t ∧
+    ∃ g t, gas ≤ g ∧ exec (gas+8) pc%L.literalOverflow_80 s = exec g pc%L.storeLiteral t ∧
       Frame s t [.X14, .X17, .X0] ∧ Number prec (maximum prec) t := by
-  execute_pc 3960 .. 3972
+  execute_pc L.literalOverflow_80 .. L.literalOverflow_92
   cases prec with
   | single =>
     rw [ite_eq_right (by simp [compared_eq, get_put, code, widthCode])]
-    execute_pc 3976 .. 3988
+    execute_pc L.literalOverflow_96 .. L.saturate_4
     refine ⟨_, _, by omega, rfl, ?_, ?_, ?_, ?_⟩
     · keep_registers
     all_goals simp [get_put, get_compared, code, widthCode, maximum, Precision.width]
   | double =>
     rw [ite_eq_left (by simp [compared_eq, get_put, code, widthCode])]
-    execute_pc 3984 .. 3988
+    execute_pc L.saturate .. L.saturate_4
     refine ⟨_, _, by omega, rfl, ?_, ?_, ?_, ?_⟩
     · keep_registers
     all_goals simp [get_put, get_compared, code, widthCode, maximum, Precision.width]
 
 theorem overflow (sink : Sink w n i xs out prec s)
     (fuel : reserve + 4 + allowance xs + 128 ≤ gas) :
-    Written w n out xs reserve (Spec.MBF.largest prec false, true) (exec gas 3880 s) := by
+    Written w n out xs reserve (Spec.MBF.largest prec false, true) (exec gas pc%L.literalOverflow s) := by
   obtain ⟨k, rfl⟩ : ∃ k, gas = k+8+30 := ⟨gas-38, by omega⟩
   obtain ⟨t, fr, run⟩ := overflow_message.frame s (k+8)
   obtain ⟨g, u, enough, go, fu, regs⟩ := saturate (sink.frame fr).code k
   obtain ⟨rest, reached, eq⟩ := ((sink.frame fr).frame fu).store (gas := g) (reserve := reserve)
     regs (maximum_normal prec) (by omega)
-  change exec (k+8+30) 3880 s = warning (exec (k+8) 3960 t) at run
-  change exec g 4000 u = rest at eq
+  change exec (k+8+30) pc%L.literalOverflow s = warning (exec (k+8) pc%L.literalOverflow_80 t) at run
+  change exec g pc%L.storeLiteral u = rest at eq
   exact ⟨rest, reached, run.trans (congrArg warning (go.trans eq))⟩
 
 theorem underflow (sink : Sink w n i xs out prec s)
     (fuel : reserve + 4 + allowance xs + 92 ≤ gas) :
-    Written w n out xs reserve (Spec.MBF.pack prec false ⟨0, 0⟩, false) (exec gas 3992 s) := by
+    Written w n out xs reserve (Spec.MBF.pack prec false ⟨0, 0⟩, false) (exec gas pc%L.literalUnderflow s) := by
   obtain ⟨k, rfl⟩ := splitGas gas 2
-  execute_pc 3992 .. 3996
+  execute_pc L.literalUnderflow .. L.literalUnderflow_4
   have fr : Frame s ((s.put .X14 0).put .X17 0) [.X14, .X17] :=
     (Frame.refl.put (by decide)).put (by decide)
   apply (sink.frame fr).store _ (Or.inl rfl) (by omega)
@@ -108,18 +108,18 @@ theorem exponent_nat (regs : Number prec x s) (lo : 0 ≤ x.e) (hi : x.e ≤ 512
 theorem round_store (sink : Sink w n i xs out prec s) (regs : Number prec x s)
     (ok : Normal prec x.m) (pos : 0 < x.e) (bound : x.e ≤ 255)
     (fuel : reserve + 4 + allowance xs + 159 ≤ gas) :
-    Written w n out xs reserve (finishValue prec x) (exec gas 3868 s) := by
+    Written w n out xs reserve (finishValue prec x) (exec gas pc%L.literalRounding s) := by
   obtain ⟨k, rfl⟩ : ∃ k, gas = k+28+1 := ⟨gas-29, by omega⟩
-  have link : Frame s (s.put .X30 3872) [.X30] := Frame.refl.put (by decide)
+  have link : Frame s (s.put .X30 pc%L.literalRounding_4) [.X30] := Frame.refl.put (by decide)
   obtain ⟨g, t, enough, fr, next, run⟩ := Packed.Rounding.round (regs.frame link) ok true k
   have run := segment_exec run
   obtain ⟨l, rfl⟩ := splitGas g 2
-  have pc : CPU.returnPC (s.put .X30 3872) .X30 = 3872 := by
+  have pc : CPU.returnPC (s.put .X30 pc%L.literalRounding_4) .X30 = pc%L.literalRounding_4 := by
     rw [CPU.returnPC, get_put, ite_eq_left rfl]; rfl
-  change exec (k+28) 8548 _ = exec (l+2) _ t at run
+  change exec (k+28) pc%L.roundStorage _ = exec (l+2) _ t at run
   rw [pc] at run
-  rw [more (at3868 _), run]
-  execute_pc 3872 .. 3876
+  rw [more (step%L.literalRounding _), run]
+  execute_pc L.literalRounding_4 .. L.literalRounding_8
   have saved := ((sink.frame link).frame fr).cmp .X14 256
   obtain ⟨normal, le, hi⟩ := Packed.Rounding.rounded_normal ok true
   have exp := exponent_nat next (by omega) (by omega)

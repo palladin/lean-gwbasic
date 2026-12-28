@@ -62,26 +62,26 @@ theorem marker_source (parts : afterSpaces xs = b :: tail) :
   · simp [pct, single, double, e, d, Marker.result]
 
 def Marker.pc : Marker → Int64
-  | .plain => 3416
-  | .percent => 3412
-  | .force false => 3504
-  | .force true => 3500
-  | .exp false => 3512
-  | .exp true => 3560
+  | .plain => pc%L.literalDefault
+  | .percent => pc%L.literalSuffix_64
+  | .force false => pc%L.forcePrecision
+  | .force true => pc%L.forceDouble
+  | .exp false => pc%L.exponentE
+  | .exp true => pc%L.exponentD
 
 private def suffixCases : List Test.Case :=
-  [⟨.eq, 33, 3504⟩, ⟨.eq, 35, 3500⟩, ⟨.eq, 69, 3512⟩, ⟨.eq, 101, 3512⟩,
-   ⟨.eq, 68, 3560⟩, ⟨.eq, 100, 3560⟩, ⟨.ne, 37, 3416⟩]
+  [⟨.eq, 33, pc%L.forcePrecision⟩, ⟨.eq, 35, pc%L.forceDouble⟩, ⟨.eq, 69, pc%L.exponentE⟩, ⟨.eq, 101, pc%L.exponentE⟩,
+   ⟨.eq, 68, pc%L.exponentD⟩, ⟨.eq, 100, pc%L.exponentD⟩, ⟨.ne, 37, pc%L.literalDefault⟩]
 
-private theorem table : Test.Chain .X1 3412 3356 suffixCases := by
-  test_chain 3356 to 3412
+private theorem table : Test.Chain .X1 pc%L.literalSuffix_64 pc%L.literalSuffix_8 suffixCases := by
+  test_chain L.literalSuffix_8 to L.literalSuffix_64
 
 theorem dispatch_suffix (val : s.get .X1 = CPU.widen b) (gas : Nat) :
     ∃ g t, gas ≤ g ∧ Frame s t [.X15, .X16] ∧ t.get .X15 = 4 ∧ t.get .X16 = 1024 ∧
-      exec (gas+16) 3348 s = exec g (marker b).pc t := by
-  have spec : ∀ c : UInt8, Test.select 3412 (CPU.widen c) suffixCases = (marker c).pc := by
+      exec (gas+16) pc%L.literalSuffix s = exec g (marker b).pc t := by
+  have spec : ∀ c : UInt8, Test.select pc%L.literalSuffix_64 (CPU.widen c) suffixCases = (marker c).pc := by
     decide +kernel
-  execute_pc 3348 .. 3352
+  execute_pc L.literalSuffix .. L.literalSuffix_4
   let a := (s.put .X16 1024).put .X15 4
   obtain ⟨g, t, enough, fr, run⟩ := table.run a gas
   have eq : a.get .X1 = CPU.widen b := by simp [a, get_put, val]
@@ -98,29 +98,29 @@ theorem Gap.frame {rs : List XReg} (gap : Gap w n i xs out target s)
    (fr.reg _ byte).trans gap.val⟩
 
 private def following : List Test.Case :=
-  [⟨.eq, 76, 3416⟩, ⟨.eq, 108, 3416⟩, ⟨.eq, 81, 3416⟩, ⟨.eq, 113, 3416⟩]
+  [⟨.eq, 76, pc%L.literalDefault⟩, ⟨.eq, 108, pc%L.literalDefault⟩, ⟨.eq, 81, pc%L.literalDefault⟩, ⟨.eq, 113, pc%L.literalDefault⟩]
 
-private theorem boundary : Test.Chain .X19 3556 3524 following := by
-  test_chain 3524 to 3556
+private theorem boundary : Test.Chain .X19 pc%L.exponentE_44 pc%L.exponentE_12 following := by
+  test_chain L.exponentE_12 to L.exponentE_44
 
 private theorem boundary_spec (xs : List UInt8) :
-    Test.select 3556 (CPU.widen (xs.headD 0)) following =
-      if blocked xs then 3416 else 3556 := by
+    Test.select pc%L.exponentE_44 (CPU.widen (xs.headD 0)) following =
+      if blocked xs then pc%L.literalDefault else pc%L.exponentE_44 := by
   cases xs with
   | nil => rfl
   | cons b tail =>
-    have spec : ∀ c : UInt8, Test.select 3556 (CPU.widen c) following =
-        if ['L', 'Q'].contains (char c).toUpper then 3416 else 3556 := by decide +kernel
+    have spec : ∀ c : UInt8, Test.select pc%L.exponentE_44 (CPU.widen c) following =
+        if ['L', 'Q'].contains (char c).toUpper then pc%L.literalDefault else pc%L.exponentE_44 := by decide +kernel
     exact spec b
 
 theorem check_e (h : Tape w n i (b :: xs) out target s) (gas : Nat) :
     ∃ g t, gas ≤ g ∧ Frame s t [.X19, .X27] ∧
-      exec (gas+12) 3512 s = exec g (if blocked xs then 3416 else 3564) t := by
+      exec (gas+12) pc%L.exponentE s = exec g (if blocked xs then pc%L.literalDefault else pc%L.exponentStart) t := by
   let a := BitVec.ofNat 64 (i+1)
   have read : s.read a = xs.headD 0 := h.advance.here.2
   have pos : s.get .X2 + 1 = a := by rw [h.source]; exact (BitVec.ofNat_add i 1).symm
   have small : mask a = a := h.advance.here.1
-  execute_pc 3512 .. 3520
+  execute_pc L.exponentE .. L.exponentE_8
   rw [pos, get_put, ite_eq_left rfl, small, get_put, ite_eq_left rfl, read_put, read_put, read]
   let t := ((s.put .X19 a).put .X27 a).put .X19 (CPU.widen (xs.headD 0))
   have fr : Frame s t [.X19, .X27] :=
@@ -132,7 +132,7 @@ theorem check_e (h : Tape w n i (b :: xs) out target s) (gas : Nat) :
   rw [val, boundary_spec] at run
   obtain ⟨k, rfl⟩ := splitGas g 1
   cases eq : blocked xs <;> rw [eq] at run
-  · rw [ite_eq_right (by decide), more (at3556 _)] at run
+  · rw [ite_eq_right (by decide), more (step%L.exponentE_44 _)] at run
     exact ⟨k, u, by omega, fu, run⟩
   · exact ⟨k+1, u, by omega, fu, run⟩
 

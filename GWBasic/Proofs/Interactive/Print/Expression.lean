@@ -18,10 +18,10 @@ private theorem numeric_spec (s : Spec.State) (p : Spec.Cursor) (n : Nat) (suppr
     (ne : (splitArgs xs).1 ≠ []) (semi : ¬begins (.char ';') (splitArgs xs).1)
     (comma : ¬begins (.char ',') (splitArgs xs).1) (quote : ¬begins (.char '"') (splitArgs xs).1) :
     render s p xs (n+1) suppress =
-      Expression.present s p (Expression.evaluate s.work.vars (splitArgs xs).1)
+      Expression.present s p (Expression.full s.work.vars (splitArgs xs).1)
         (numeric s p (splitArgs xs).2 n) := by
   rw [render, Spec.Parser.printItems.loop.eq_6 _ _ ne (fun _ eq => semi ⟨_,eq⟩)
-    (fun _ eq => comma ⟨_,eq⟩) (fun _ eq => quote ⟨_,eq⟩), Expression.evaluate]
+    (fun _ eq => comma ⟨_,eq⟩) (fun _ eq => quote ⟨_,eq⟩), Expression.full]
   cases Spec.Parser.expression (splitArgs xs).1 with
   | error => rfl
   | ok pair =>
@@ -36,14 +36,14 @@ private theorem numeric_spec (s : Spec.State) (p : Spec.Cursor) (n : Nat) (suppr
       dsimp only
       split <;> rfl
 
-verify_pc 7492
+verify_pc L.item_24
 
 theorem numberItem (ih : Loop n) (suppress : Bool) (h : Status s p stop m)
     (cur : Cursor stop xs m) (shape : Reach xs) (free : spaces xs = xs)
     (ne : (splitArgs xs).1 ≠ []) (semi : head xs ≠ 59)
     (comma : head xs ≠ 44) (quote : head xs ≠ 34)
     (length : (splitArgs xs).1.length ≤ n+1) (lo : budget p xs ≤ gas+13) :
-    Sim (render s p xs (n+1) suppress) (exec gas 7492 m) := by
+    Sim (render s p xs (n+1) suppress) (exec gas pc%L.item_24 m) := by
   have other (b : UInt8) (l : 32 ≤ b.toNat) (u : b.toNat ≤ 126) (c : b ≠ 58) (a : b ≠ 39)
       (no : head xs ≠ b) : ¬begins (.char (Char.ofNat b.toNat)) (splitArgs xs).1 :=
     mt (split_begins cur.ok l u c a).mpr no
@@ -52,8 +52,8 @@ theorem numberItem (ih : Loop n) (suppress : Bool) (h : Status s p stop m)
     (other 34 (by decide) (by decide) (by decide) (by decide) quote)]
   unfold budget at lo
   obtain ⟨i, rfl⟩ := splitGas gas 1
-  rw [more (at7492 _)]
-  apply Expression.atom (budget := reserve p + 1900 + 2880*weight xs) h cur shape free 7496
+  rw [more (step%L.item_24 _)]
+  apply Expression.atom (budget := reserve p + 1900 + 2880*weight xs) h cur shape free pc%L.item_28
     (by omega) (by unfold Expression.cost; omega)
   intro col g ys v t used status next source clean held _ fuel
   have left : budget p ys + 2883 ≤ g := by

@@ -13,7 +13,7 @@ open Packed
 
 variable {p : Precision} {x : Magnitude} {s t : CPU.State} {gas reserve : Nat}
 
-verify_pc 8824 .. 8832
+verify_pc L.scaleDown .. L.scaleDown_8
 
 abbrev loopRegs : List XReg := .X30 :: .X16 :: mathRegs
 def bias (power : Int) : Word := .ofInt 64 (128 + power)
@@ -22,16 +22,16 @@ variable {power : Int}
 
 private theorem decrease (regs : Number p x s) (h : Normal p x.m)
     (val : s.get .X16 = bias power) (gas : Nat) :
-    ∃ g t, gas ≤ g ∧ segment (gas+23) 8824 s = segment g 8804 t ∧
+    ∃ g t, gas ≤ g ∧ segment (gas+23) pc%L.scaleDown s = segment g pc%L.upperTest t ∧
       Frame s t loopRegs ∧ Number p (x.divTen p) t ∧ t.get .X16 = bias (power+1) := by
-  have link : Frame s (s.put .X30 8828) [.X30] := Frame.refl.put (by decide)
+  have link : Frame s (s.put .X30 pc%L.scaleDown_4) [.X30] := Frame.refl.put (by decide)
   obtain ⟨g, t, enough, fr, next, run⟩ := Division.divide (regs.frame link) h (gas+2)
-  have pc : CPU.returnPC (s.put .X30 8828) .X30 = 8828 := by
+  have pc : CPU.returnPC (s.put .X30 pc%L.scaleDown_4) .X30 = pc%L.scaleDown_4 := by
     rw [CPU.returnPC, get_put, ite_eq_left rfl]; rfl
   obtain ⟨k, rfl⟩ := splitGas g 2
   rw [pc] at run
-  rw [internal (at8824 _), run]
-  segment_pc 8828 .. 8832
+  rw [internal (step%L.scaleDown _), run]
+  segment_pc L.scaleDown_4 .. L.scaleDown_8
   have step : Frame t (t.put .X16 (t.get .X16 + 1)) [.X16] := Frame.refl.put (by decide)
   refine ⟨_, _, by omega, rfl, ((link.weaken (by decide)).trans
     (fr.weaken (by decide))).trans (step.weaken (by decide)), next.frame step, ?_⟩
@@ -44,7 +44,7 @@ theorem down (fuel k : Nat) (regs : Number p x s) (test : Endpoint (upper p) s)
     (small : k ≤ fuel) (enough : x.e ≤ 151 + 3*(k : Int))
     (budget : reserve + 28*k + 5 ≤ gas) :
     let (y, a) := scaleDown p (upper p) fuel x power
-    ∃ g t, reserve ≤ g ∧ segment gas 8804 s = segment g 8836 t ∧ Frame s t loopRegs ∧
+    ∃ g t, reserve ≤ g ∧ segment gas pc%L.upperTest s = segment g pc%L.upperDone t ∧ Frame s t loopRegs ∧
       Number p y t ∧ t.get .X16 = bias a ∧ Bounded p y ∧
       power ≤ a ∧ a ≤ power+k ∧ (y.e < 148 → x.e < 148 ∧ gas ≤ g+5) := by
   induction fuel generalizing k s x power gas with

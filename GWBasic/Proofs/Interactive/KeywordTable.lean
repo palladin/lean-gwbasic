@@ -26,7 +26,8 @@ private def compareProof (pc size : Nat) : MacroM (TSyntax `term) := do
     (fun gas s => more (gas := gas) ($(proofAt (pc+8)) s))
     $letters)
 
-macro "verify_compare " pc:num size:num : term => compareProof pc.getNat size.getNat
+macro "verify_compare " pc:ident size:num : term => do
+  compareProof (← Site.number pc).getNat size.getNat
 
 private def replacementProof (pc : Nat) : MacroM (TSyntax `term) :=
   `(by
@@ -40,7 +41,7 @@ private def replacementProof (pc : Nat) : MacroM (TSyntax `term) :=
     rfl)
 
 local macro "keyword_checks" : term => do
-  let mut here := 724
+  let mut here := pc%L.matchKeyword_4
   let mut entries := []
   for k in Spec.Keyword.all do
     let size := (spelling k).length
@@ -57,6 +58,6 @@ local macro "keyword_checks" : term => do
 
 set_option maxRecDepth 8192 in
 set_option maxHeartbeats 8000000 in
-theorem table : Table 724 Spec.Keyword.all := keyword_checks
+theorem table : Table pc%L.matchKeyword_4 Spec.Keyword.all := keyword_checks
 
 end GWBasic.Proofs.Interactive.Entry.Scan.Names

@@ -5,7 +5,7 @@ namespace GWBasic.Proofs.Interactive.Entry.Store
 open GWBasic.AArch64
 open Kraken.AArch64 (XReg)
 
-verify_pc 5364 .. 5376
+verify_pc L.resize_24 .. L.resize_36
 
 abbrev moveRegs : List XReg := [.X2, .X11, .X15, .X19, .X20, .X27]
 
@@ -27,7 +27,7 @@ theorem move (gas reserve : Nat) (budget : reserve + 7 + 8*bs.length ≤ gas)
     (src : s.get .X2 = .ofNat 64 i) (dst : s.get .X15 = .ofNat 64 a)
     (limit : s.get .X11 = .ofNat 64 (i+bs.length))
     (endPtr : s.get .X8 = .ofNat 64 (a+bs.length)) (buf : bytesAt s i bs) :
-    ∃ g t, reserve ≤ g ∧ exec gas 5364 s = exec g 5456 t ∧ Moved s t a bs := by
+    ∃ g t, reserve ≤ g ∧ exec gas pc%L.resize_24 s = exec g pc%L.writeRecord t ∧ Moved s t a bs := by
   obtain ⟨k, rfl⟩ : ∃ k, gas = k+7+8*bs.length := ⟨gas-(7+8*bs.length), by omega⟩
   let u := compared s .X2 (s.get .X15)
   have fr : Frame s u moveRegs := Frame.refl.cmp
@@ -37,19 +37,19 @@ theorem move (gas reserve : Nat) (budget : reserve + 7 + 8*bs.length ≤ gas)
   have lt : (!u.ge) = true ↔ i < a := by
     rw [show u = compared _ _ _ from rfl, compared_ge, Bool.not_eq_true', decide_eq_false_iff_not,
         src, dst, ofNat_ge (by omega) (by omega), Nat.not_le]
-  have first : exec (k+7+8*bs.length) 5364 s =
-      exec (k+5+8*bs.length) (if u.equal then 5456 else 5372) u := by
+  have first : exec (k+7+8*bs.length) pc%L.resize_24 s =
+      exec (k+5+8*bs.length) (if u.equal then pc%L.writeRecord else pc%L.resize_32) u := by
     rw [show k+7+8*bs.length = k+5+8*bs.length+2 by omega,
-      more (at5364 _), BitVec.shiftLeft_zero, more (at5368 _)]
+      more (step%L.resize_24 _), BitVec.shiftLeft_zero, more (step%L.resize_28 _)]
   rw [first]
   by_cases same : i = a
   · subst i
     rw [ite_eq_left (eq.mpr rfl)]
     exact ⟨_, u, by omega, rfl, buf.same fr.mem, fun h _ _ => h.same fr.mem, fr.reg⟩
-  rw [ite_eq_right (mt eq.mp same), show k+5+8*bs.length = k+4+8*bs.length+1 by omega, more (at5372 _)]
+  rw [ite_eq_right (mt eq.mp same), show k+5+8*bs.length = k+4+8*bs.length+1 by omega, more (step%L.resize_32 _)]
   by_cases grow : i < a
   · rw [ite_eq_left (lt.mpr grow), show k+4+8*bs.length = k+2+8*bs.length+2 by omega]
-    execute_pc 5416 .. 5420
+    execute_pc L.shiftRight .. L.shiftRight_4
     let v := u.put .X19 (u.get .X8)
     have frame : Frame s v moveRegs := fr.put (by decide)
     obtain ⟨t, run, moved⟩ := shiftRight (s := v) k (by omega : i ≤ a) (by omega)
@@ -59,9 +59,9 @@ theorem move (gas reserve : Nat) (budget : reserve + 7 + 8*bs.length ≤ gas)
     refine ⟨k, t, by omega, ?_, Moved.ofWrites ((moved.weaken (by decide)).before frame) (by omega)⟩
     simpa [v] using run
   · rw [ite_eq_right (mt lt.mp grow), show k+4+8*bs.length = k+1+2+8*bs.length+1 by omega,
-      more (at5376 _)]
+      more (step%L.resize_36 _)]
     obtain ⟨t, run, moved⟩ := shiftLeft.run (s := u) (k+1) (by omega : a ≤ i) (by omega) src dst limit buf
     refine ⟨k, t, by omega, ?_, Moved.ofWrites ((moved.weaken (by decide)).before fr) (by omega)⟩
-    exact run.trans (more (at5412 t))
+    exact run.trans (more (step%L.moreLeft_8 t))
 
 end GWBasic.Proofs.Interactive.Entry.Store

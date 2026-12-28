@@ -13,9 +13,9 @@ open Kraken.AArch64 (XReg)
 def arithmetic : List XReg := [.X0, .X1, .X17, .X19, .X20, .X21, .X22]
 
 private theorem setup (s : CPU.State) (gas : Nat) :
-    ∃ t, exec (gas+5) 3180 s = exec gas 3200 t ∧ Frame s t [.X1, .X0, .X19, .X22] ∧
+    ∃ t, exec (gas+5) pc%L.accumulateDigit s = exec gas pc%L.accumulateDigit_20 t ∧ Frame s t [.X1, .X0, .X19, .X22] ∧
       t.get .X1 = s.get .X1 - 48 ∧ t.get .X0 = 10 ∧ t.get .X22 = 4294967296 := by
-  execute_pc 3180 .. 3196
+  execute_pc L.accumulateDigit .. L.accumulateDigit_16
   refine ⟨_, rfl, ?_, ?_, ?_, ?_⟩
   · keep_registers
   all_goals simp [get_put]
@@ -23,29 +23,29 @@ private theorem setup (s : CPU.State) (gas : Nat) :
 private theorem low (s : CPU.State) (gas : Nat) :
     let q := s.get .X17 / s.get .X22
     let r := s.get .X17 - q * s.get .X22
-    ∃ t, exec (gas+4) 3200 s = exec gas 3216 t ∧ Frame s t [.X19, .X20] ∧
+    ∃ t, exec (gas+4) pc%L.accumulateDigit_20 s = exec gas pc%L.accumulateDigit_36 t ∧ Frame s t [.X19, .X20] ∧
       t.get .X19 = q ∧ t.get .X20 = (r * s.get .X0 + s.get .X1) / s.get .X22 := by
   dsimp only
-  execute_pc 3200 .. 3212
+  execute_pc L.accumulateDigit_20 .. L.accumulateDigit_32
   refine ⟨_, rfl, ?_, ?_, ?_⟩
   · keep_registers
   all_goals simp [get_put]
 
 private theorem upper (s : CPU.State) (gas : Nat) :
-    ∃ t, exec (gas+3) 3216 s = exec gas 3228 t ∧ Frame s t [.X19, .X17] ∧
+    ∃ t, exec (gas+3) pc%L.accumulateDigit_36 s = exec gas pc%L.accumulateDigit_48 t ∧ Frame s t [.X19, .X17] ∧
       t.get .X19 = (s.get .X19 * s.get .X0 + s.get .X20) / s.get .X22 ∧
       t.get .X17 = s.get .X17 * s.get .X0 + s.get .X1 := by
-  execute_pc 3216 .. 3224
+  execute_pc L.accumulateDigit_36 .. L.accumulateDigit_44
   refine ⟨_, rfl, ?_, ?_, ?_⟩
   · keep_registers
   all_goals simp [get_put]
 
 private theorem combine (s : CPU.State) (gas : Nat) :
     let result := s.get .X21 * s.get .X0 + s.get .X19
-    ∃ pc t, exec (gas+4) 3228 s = exec gas pc t ∧ Frame s t [.X19, .X20] ∧
-      t.get .X20 = result ∧ pc = if result / s.get .X0 = s.get .X21 then 3256 else 3244 := by
+    ∃ pc t, exec (gas+4) pc%L.accumulateDigit_48 s = exec gas pc t ∧ Frame s t [.X19, .X20] ∧
+      t.get .X20 = result ∧ pc = if result / s.get .X0 = s.get .X21 then pc%L.saveHighLimb else pc%L.accumulateDigit_64 := by
   dsimp only
-  execute_pc 3228 .. 3240
+  execute_pc L.accumulateDigit_48 .. L.accumulateDigit_60
   refine ⟨_, _, rfl, ?_, ?_, ?_⟩
   · keep_registers
   all_goals simp [get_put, compared_eq, get_compared]
@@ -54,9 +54,9 @@ theorem multiply_add (s : CPU.State) (gas : Nat) :
     let d := s.get .X1 - 48
     let lo := s.get .X17
     let hi := s.get .X21
-    ∃ pc t, exec (gas+16) 3180 s = exec gas pc t ∧ Frame s t arithmetic ∧
+    ∃ pc t, exec (gas+16) pc%L.accumulateDigit s = exec gas pc t ∧ Frame s t arithmetic ∧
       t.get .X17 = lo * 10 + d ∧ t.get .X20 = high lo hi d ∧
-      pc = if high lo hi d / 10 = hi then 3256 else 3244 := by
+      pc = if high lo hi d / 10 = hi then pc%L.saveHighLimb else pc%L.accumulateDigit_64 := by
   obtain ⟨a, runA, fa, d, ten, base⟩ := setup s (gas+11)
   obtain ⟨b, runB, fb, q, r⟩ := low a (gas+7)
   obtain ⟨c, runC, fc, carry', product⟩ := upper b (gas+4)
@@ -85,7 +85,7 @@ theorem accumulate {s : CPU.State} {n : Nat}
     (digit : (s.get .X1 - 48).toNat < 10) (gas : Nat) :
     ∃ g t, gas ≤ g ∧ Frame s t arithmetic ∧
       Coefficient (t.get .X17) (t.get .X21) (n * 10 + (s.get .X1 - 48).toNat) ∧
-      exec (gas+20) 3180 s = exec g 3260 t := by
+      exec (gas+20) pc%L.accumulateDigit s = exec g pc%L.saveHighLimb_4 t := by
   obtain ⟨pc, t, run, frame, lo, hi, branch⟩ := multiply_add s (gas+4)
   have spec := val.step digit
   unfold save at spec
@@ -93,13 +93,13 @@ theorem accumulate {s : CPU.State} {n : Nat}
   split
   · rename_i eq
     rw [ite_eq_left eq] at spec
-    rw [more (at3256 _)]
+    rw [more (step%L.saveHighLimb _)]
     refine ⟨gas+3, _, by omega, frame.put (by decide), ?_, rfl⟩
     rw [get_put, ite_eq_right (by decide), get_put, ite_eq_left rfl, hi, lo]
     exact spec
   · rename_i ne
     rw [ite_eq_right ne] at spec
-    execute_pc 3244 .. 3256
+    execute_pc L.accumulateDigit_64 .. L.saveHighLimb
     refine ⟨gas, _, Nat.le_refl _, ?_, ?_, rfl⟩
     · exact (((frame.put (by decide)).put (by decide)).put (by decide)).put (by decide)
     · simp [get_put, lo]

@@ -41,9 +41,15 @@ def Value.coerceTo (dest : NumericType) (value : Value) : Evaluation Value :=
     if dest == .single then .overflow (.ok (MBF.largest .single value.negative))
     else .error .overflow
 
+def Value.combine (op : AddOp) (a b : Value) : Evaluation Value :=
+  let (value, warning) := Value.add op a b
+  if warning then .overflow (.ok value) else .ok value
+
 def Expr.eval (vars : Values) : Expr → Evaluation Value
   | .literal v => .ok v
   | .variable name => .ok (vars.read name)
+  | .binary op left right => (left.eval vars).bind fun a =>
+    (right.eval vars).bind (Value.combine op a)
   | .negate operand => (operand.eval vars).bind fun v => .ok v.negate
   | .convert dest operand => (operand.eval vars).bind (Value.coerceTo dest)
   | .invalidAfter operand d => (operand.eval vars).bind fun _ => .error d

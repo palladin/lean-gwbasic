@@ -55,7 +55,7 @@ document. Some use features beyond our current interpreter. Their output
 is recorded here for future implementation work.
 
 The [Lean comparison script](../ComparePCBasic.lean) runs both project
-backends on 124 programs and checks them against [recorded PC-BASIC
+backends on 129 programs and checks them against [recorded PC-BASIC
 results](../Tests/PCBasic.lean). It checks display output, diagnostic text,
 line numbers and exit status. The file adapter removes the padding around
 a whole number printed alone and preserves the spaces in fractional,
@@ -95,13 +95,13 @@ commands, graphics, full-screen cursor movement, and resuming a stopped
 program with `CONT` are outside the implemented commands.
 
 [CompareSession.lean](../CompareSession.lean) checks both CLI backends
-against [the same 13 transcripts](../Tests/Transcripts.lean). It preserves
+against [the same 14 transcripts](../Tests/Transcripts.lean). It preserves
 echoed input, prompt placement, CRLF and numeric spaces. It skips each
 implementation's startup branding and memory lines, the initial screen
 clear and the PC-BASIC prompt and diagnostic marker. The recorded cases
-cover 190 typed lines. An optional live run sends them to an installed
+cover 200 typed lines. An optional live run sends them to an installed
 PC-BASIC executable with the GW-BASIC preset. The optional `--numeric`
-run compares [604 more commands](../Tests/NumericInputs.lean) against
+run compares [769 more commands](../Tests/NumericInputs.lean) against
 fresh reference output.
 
 ```sh
@@ -124,9 +124,10 @@ allows numbers 0 through 65529 in text and up to 255 characters per line.
 Lines are ordered numerically. Entering a line again replaces it, and a bare
 number deletes an existing line. The [tokenised file format](https://robhagemans.github.io/pcbasic/doc/2.0/#tokenised-file-format)
 has a 16-bit line field, a link to the next line and variable-length contents.
-The prompt and file reader feed the same scanner and share a variable-length
-record format. The 24-byte statement format is retained in the integer
-reference model for `--dump` and proof examples.
+The prompt and file reader feed the same scanner. Each stored line has a
+two-byte line number, a variable-length token stream and a zero terminator.
+`--dump` displays the [packed bytes](../GWBasic/Proofs/Interactive/Encoding.lean)
+at their offsets in the interpreter's workspace.
 
 Microsoft's [CRUNCH](https://github.com/microsoft/GW-BASIC/blob/edf82c2ebf6bfe099c2054e0ae125c3efe5769c4/GWMAIN.ASM#L930-L1017)
 tokenises keywords, constants and jump targets. Strings, comments and `DATA`
@@ -303,8 +304,25 @@ selects the operation using both operand types. In the 1983 source,
 keeps a fitting integer sum and retries an overflowing sum in single precision.
 [PC-BASIC's add and sub](https://github.com/robhagemans/pcbasic/blob/v2.0.8/pcbasic/basic/values/values.py#L747-L767)
 promote integer arithmetic earlier. The same printed result can arise from
-different intermediate types. The original `ISUB` also has a special path
-for an integer right operand of −32768. Keep that case separate for a DOS check.
+different intermediate types.
+
+When the right operand is the integer −32768, the 1983 `ISUB` routine
+subtracts in single precision, then calls [`$FI`](https://github.com/microsoft/GW-BASIC/blob/edf82c2ebf6bfe099c2054e0ae125c3efe5769c4/MATH2.ASM#L231-L286)
+to force the result back to an integer. That conversion can overflow.
+PC-BASIC prints `32768` for `?0-&H8000`. The [Lean arithmetic spec](../GWBasic/Spec/Numeric/Addition.lean)
+keeps every fitting integer result and follows PC-BASIC for out-of-range
+results, including this case. The [word-level tests](../Tests/Spec/Numeric.lean)
+check the result types on both sides of the boundary. The DOS 3.23
+behavior for this case remains unconfirmed.
+
+The [Kraken implementation](../GWBasic/AArch64/Interpreter/Addition.lean)
+uses a signed integer fast path. Floating-point addition and subtraction
+use the wider precision of the operands. The smaller significand is
+shifted to align the exponents. A sticky bit records whether any set bits
+were discarded. For opposite signs, cancellation can require repeated
+left shifts. The spec follows [PC-BASIC's guard-byte handling](https://github.com/robhagemans/pcbasic/blob/v2.0.8/pcbasic/basic/values/numbers.py#L982-L1025)
+before rounding. A floating overflow prints `Overflow` and continues with
+the largest representable value of the same sign and precision.
 
 ```basic
 10 PRINT 32768%;1.5%;&HFFFF;&O177777;&H8000
@@ -547,21 +565,21 @@ PC-BASIC output `"N? x\r\n?Redo from start\r\nN? 2.5\r\n 3 \r\n"`
 
 ## Implications for this Lean project
 
-1. Keep the [integer reference model’s agreement proof](../Reference/AArch64/Correctness.lean)
-   as a baseline for programs that load successfully in that model.
-   The examples here independently test what the specification should mean.
-2. Both interpreters now support one-letter integer, single and double
+1. Both interpreters now support one-letter integer, single and double
    scalars, numeric literals, explicit conversions and assignment.
    [Numeric proofs](../GWBasic/Proofs/Spec/Numeric.lean) and
    [byte-level tests](../Tests/Integration/Numeric.lean) cover storage
-   and conversion. Binary arithmetic and precedence are the next milestone.
-3. The [Lean tokenizer](../GWBasic/Spec/Tokenizer.lean) and
+   and conversion. The [arithmetic proof](../GWBasic/Proofs/Interactive/Addition/Reduce.lean)
+   covers binary addition and subtraction. The [expression proof](../GWBasic/Proofs/Interactive/Expression/Chain.lean)
+   covers left association and nested groups. Higher-precedence binary
+   operators remain open.
+2. The [Lean tokenizer](../GWBasic/Spec/Tokenizer.lean) and
    [AArch64 scanner](../GWBasic/AArch64/Interpreter/Scanner.lean)
    each handle both keyboard and file input. The [Lean parser](../GWBasic/Spec/Parser.lean)
    reads a statement when execution reaches it. The [file driver](../GWBasic/Core/Batch.lean)
    and the [native file reader](../GWBasic/AArch64/Native/Session.lean)
    submit numbered lines and issue `RUN`. See the [executable subset](../README.md#supported-file-source).
-4. [`interpreter_correct`](../GWBasic/Proofs/Interactive/Interpreter.lean)
+3. [`interpreter_correct`](../GWBasic/Proofs/Interactive/Interpreter.lean)
    proves [interactive agreement](../README.md#unrestricted-interactive-agreement)
    from boot for every keyboard and break reply. The proof covers editing,
    tokenization, storage, execution, output and resumption. The

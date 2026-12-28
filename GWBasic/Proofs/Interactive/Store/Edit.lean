@@ -9,15 +9,15 @@ open GWBasic.Core GWBasic.AArch64
 open Kraken.AArch64 (XReg)
 open Spec (Line)
 
-verify_pc 5256
-verify_pc 5328 .. 5336
+verify_pc L.locateEdit_16
+verify_pc L.pastOther_8 .. L.insert_4
 
 variable {s : CPU.State} {i gas : Nat} {pre post : List Line} {l old : Line} {w : Spec.Workspace}
 
 private theorem found (h : Target w pre (old :: post) l i s)
     (small : l.number ≤ 65529) (ok : Source old.body)
     (budget : 21008 + 11 * (records (old :: post)).length ≤ gas) :
-    Outcome w (resized pre post l) (exec gas 5256 s) := by
+    Outcome w (resized pre post l) (exec gas pc%L.locateEdit_16 s) := by
   have length : (records (old :: post)).length = (record old).length + (records post).length :=
     List.length_append
   have bound := h.old
@@ -36,8 +36,8 @@ private theorem found (h : Target w pre (old :: post) l i s)
     (21007 + 8*(records post).length) (by change _ + 11 * (body old).length ≤ _; omega)
     (by change _ + (body old).length < _; omega) idx (line.2.same init.mem)
   obtain ⟨m, rfl⟩ := splitGas g 1
-  have run : exec (k+1) 5256 s = exec m 5340 t :=
-    (more (at5256 _)).trans (skip.trans (more (at5328 t)))
+  have run : exec (k+1) pc%L.locateEdit_16 s = exec m pc%L.resize t :=
+    (more (step%L.locateEdit_16 _)).trans (skip.trans (more (step%L.pastOther_8 t)))
   have fr := init.trans frame
   have size : i + 2 + (old.body.flatMap tokenBytes).length + 1 = i + (record old).length := by
     rw [record_length]; unfold body; omega
@@ -53,7 +53,7 @@ private theorem found (h : Target w pre (old :: post) l i s)
 
 private theorem insert (h : Target w pre post l i s) (small : l.number ≤ 65529)
     (budget : 21008 + 11*(records post).length ≤ gas) :
-    Outcome w (if emptyLine l then .error .undefinedLine else resized pre post l) (exec gas 5332 s) := by
+    Outcome w (if emptyLine l then .error .undefinedLine else resized pre post l) (exec gas pc%L.insert s) := by
   obtain ⟨k, rfl⟩ := splitGas gas 2
   have size := h.size
   change (body l).length ≤ 2295 at size
@@ -61,7 +61,7 @@ private theorem insert (h : Target w pre post l i s) (small : l.number ≤ 65529
   have eq : (compared s .X6 0).equal = true ↔ emptyLine l := by
     rw [compared_eq, beq_iff_eq, h.len, ← added_zero]
     exact ofNat_eq smallLen (by decide : 0 < 2^64)
-  execute_pc 5332 .. 5336
+  execute_pc L.insert .. L.insert_4
   by_cases erase : emptyLine l
   · rw [ite_eq_left erase, ite_eq_left (eq.mpr erase)]
     obtain ⟨v, work, back⟩ := Diagnostic.undefinedLine (s := compared s .X6 0)
@@ -110,7 +110,7 @@ theorem edit_spec (small : l.number ≤ 65529) (w : Spec.Workspace) :
 
 theorem edit (ok : Listing w.lines) (small : l.number ≤ 65529) (src : Source l.body)
     (h : Scan.Ready w l.number (body l) s) (enough : Scan.remaining ≤ gas) :
-    Outcome w (w.edit l) (exec gas 5220 s) := by
+    Outcome w (w.edit l) (exec gas pc%L.edit s) := by
   have bound := h.stored.capacity
   rw [← program_size, ← split_lines w.lines l.number, List.flatMap_append, List.length_append] at bound
   change (records (left w l)).length + (records (right w l)).length ≤ 60300 at bound

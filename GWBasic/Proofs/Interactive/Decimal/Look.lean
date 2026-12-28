@@ -52,28 +52,28 @@ private theorem make_look {blank test last : Int64} (a b : Test.Case)
     exact ⟨g, t, enough, (inspected_frame s).trans (fr.weaken (by decide)),
       tape_frame (h.load.cmp .X1 32) fr, (fr.reg _ (by decide)).trans val, run⟩
 
-theorem literal_look : Look 3268 3088 3308 := by
-  refine make_look (blank := 3284) (test := 3292) (last := 3308)
-    ⟨.lt, 48, 3308⟩ ⟨.lt, 58, 3088⟩ ?_ ?_ ?_ ?_
+theorem literal_look : Look pc%L.literalSpaces pc%L.literalDigit pc%L.literalTailCheck := by
+  refine make_look (blank := pc%L.literalSpaces_16) (test := pc%L.literalNext) (last := pc%L.literalTailCheck)
+    ⟨.lt, 48, pc%L.literalTailCheck⟩ ⟨.lt, 58, pc%L.literalDigit⟩ ?_ ?_ ?_ ?_
   · intro s gas
-    execute_pc 3268 .. 3280
+    execute_pc L.literalSpaces .. L.literalSpaces_12
     simp [inspected, loaded, get_put, read_put, compared_eq]
   · intro s gas
-    execute_pc 3284 .. 3288
+    execute_pc L.literalSpaces_16 .. L.literalSpaces_20
     rfl
-  · test_chain 3292 to 3308
+  · test_chain L.literalNext to L.literalTailCheck
   · decide +kernel
 
-theorem exponent_look : Look 3616 3648 3684 := by
-  refine make_look (blank := 3676) (test := 3632) (last := 3648)
-    ⟨.lt, 48, 3684⟩ ⟨.ge, 58, 3684⟩ ?_ ?_ ?_ ?_
+theorem exponent_look : Look pc%L.exponentChar pc%L.exponentChar_32 pc%L.exponentEnd := by
+  refine make_look (blank := pc%L.exponentBlank) (test := pc%L.exponentChar_16) (last := pc%L.exponentChar_32)
+    ⟨.lt, 48, pc%L.exponentEnd⟩ ⟨.ge, 58, pc%L.exponentEnd⟩ ?_ ?_ ?_ ?_
   · intro s gas
-    execute_pc 3616 .. 3628
+    execute_pc L.exponentChar .. L.exponentChar_12
     simp [inspected, loaded, get_put, read_put, compared_eq]
   · intro s gas
-    execute_pc 3676 .. 3680
+    execute_pc L.exponentBlank .. L.exponentBlank_4
     rfl
-  · test_chain 3632 to 3648
+  · test_chain L.exponentChar_16 to L.exponentChar_32
   · decide +kernel
 
 theorem Look.run (check : Look pc scan stop) (k : Nat)

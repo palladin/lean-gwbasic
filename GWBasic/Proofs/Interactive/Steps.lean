@@ -19,9 +19,9 @@ def decode (labels : Kraken.Labels) (n i : Nat) (ins : Kraken.AArch64.Instr)
   | none => .error "Unsupported command instruction"
   | some spec => .ok (e, spec.eval s)
 
-theorem fetch (pc : Int64) (ok : index pc < 3032) (s : CPU.State) :
+theorem fetch (pc : Int64) (ok : index pc < codeSize) (s : CPU.State) :
     atInstruction pc s =
-      decode program.labels 3032 (index pc) (opcode pc) { s with pc }
+      decode program.labels codeSize (index pc) (opcode pc) { s with pc }
         (match portAt pc with
          | none => .internal
          | some p => event .terminal p (CPU.byte (s.get .X0))) := by

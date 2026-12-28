@@ -22,8 +22,8 @@ private theorem remainder (w : Word) : (w-w/4*4).toNat = w.toNat % 4 := by
 private theorem high (s : CPU.State) (gas : Nat) :
     ∃ t, Frame s t [.X0, .X14, .X20, .X21] ∧
       t.get .X14 = s.get .X14 + 3 ∧ t.get .X20 = s.get .X17 / 4 ∧
-      (t.get .X21).toNat = (s.get .X17).toNat % 4 ∧ segment (gas+4) 8436 s = segment gas 8452 t := by
-  segment_pc 8436 .. 8448
+      (t.get .X21).toNat = (s.get .X17).toNat % 4 ∧ segment (gas+4) pc%L.multiplyTen s = segment gas pc%L.multiplyTen_16 t := by
+  segment_pc L.multiplyTen .. L.multiplyTen_12
   refine ⟨_, ?_, ?_, ?_, ?_, rfl⟩
   · keep_registers
   all_goals simp only [get_put, ite_true, reduceCtorEq, ite_false, remainder]
@@ -31,8 +31,8 @@ private theorem high (s : CPU.State) (gas : Nat) :
 private theorem add (s : CPU.State) (gas : Nat) :
     ∃ t, Frame s t [.X17, .X19, .X20, .X22] ∧ (t.get .X17).toNat =
       ((s.get .X17).toNat + (s.get .X20).toNat) % 2^64 ∧ t.get .X19 = s.get .X17 ∧
-      t.get .X20 = 1 ∧ t.get .X22 = 0 ∧ segment (gas+4) 8452 s = segment gas 8468 t := by
-  segment_pc 8452 .. 8464
+      t.get .X20 = 1 ∧ t.get .X22 = 0 ∧ segment (gas+4) pc%L.multiplyTen_16 s = segment gas pc%L.multiplyTen_32 t := by
+  segment_pc L.multiplyTen_16 .. L.multiplyTen_28
   refine ⟨_, ?_, ?_, ?_, ?_, ?_, rfl⟩
   · keep_registers
   all_goals simp [get_put, BitVec.toNat_add]
@@ -47,7 +47,7 @@ structure Product (prec : Precision) (x : Magnitude) (s : CPU.State) : Prop wher
   zero : s.get .X22 = 0
 
 theorem product (regs : Number prec x s) (gas : Nat) :
-    ∃ t, Frame s t mathRegs ∧ Product prec x t ∧ segment (gas+8) 8436 s = segment gas 8468 t := by
+    ∃ t, Frame s t mathRegs ∧ Product prec x t ∧ segment (gas+8) pc%L.multiplyTen s = segment gas pc%L.multiplyTen_32 t := by
   obtain ⟨a, fa, exp, q, rem, run⟩ := high s (gas+4)
   obtain ⟨t, ft, mag, old, one, zero, go⟩ := add a gas
   have fr : Frame s t mathRegs := (fa.weaken (by decide)).trans (ft.weaken (by decide))
@@ -71,14 +71,14 @@ private theorem test_double (h : Product .double x s) (ok : Normal .double x.m) 
   unfold sum; omega
 
 private theorem branch (h : Product prec x s) (ok : Normal prec x.m) (gas : Nat) :
-    ∃ g t, gas ≤ g ∧ segment (gas+6) 8468 s =
-      segment g (if sum x.m ≥ 2^(prec.width+8) then 8504 else 8520) t ∧
+    ∃ g t, gas ≤ g ∧ segment (gas+6) pc%L.multiplyTen_32 s =
+      segment g (if sum x.m ≥ 2^(prec.width+8) then pc%L.mulCarry else pc%L.sticky) t ∧
       Frame s t [.X19, .X22] ∧ (t.get .X22).toNat = sum x.m / 2^64 * 2^63 := by
-  segment_pc 8468 .. 8472
+  segment_pc L.multiplyTen_32 .. L.multiplyTen_36
   cases prec with
   | single =>
     rw [ite_eq_left (by simp [compared_eq, h.code, widthCode])]
-    segment_pc 8492 .. 8500
+    segment_pc L.mulSingle .. L.mulSingle_8
     let a := (compared s .X15 4).put .X19 (s.get .X22 + (s.get .X20 <<< (32 : Nat)))
     let t := compared a .X17 (a.get .X19 <<< (0 : Nat))
     refine ⟨gas+1, t, by omega, ?_, (Frame.refl.cmp.put (by decide)).cmp, ?_⟩
@@ -90,14 +90,14 @@ private theorem branch (h : Product prec x s) (ok : Normal prec x.m) (gas : Nat)
       omega
   | double =>
     rw [ite_eq_right (by simp [compared_eq, h.code, widthCode])]
-    segment_pc 8476 .. 8480
+    segment_pc L.multiplyTen_40 .. L.multiplyTen_44
     simp only [compared_ge, get_compared, BitVec.shiftLeft_zero, decide_eq_true_eq,
       test_double h ok, ite_not]
-    change ∃ g t, _ ∧ segment (gas+2) (if sum x.m ≥ 2^64 then 8484 else 8520) _ =
-      segment g (if sum x.m ≥ 2^64 then 8504 else 8520) t ∧ _ ∧ _
+    change ∃ g t, _ ∧ segment (gas+2) (if sum x.m ≥ 2^64 then pc%L.multiplyTen_48 else pc%L.sticky) _ =
+      segment g (if sum x.m ≥ 2^64 then pc%L.mulCarry else pc%L.sticky) t ∧ _ ∧ _
     split
     · rename_i large
-      segment_pc 8484 .. 8488
+      segment_pc L.multiplyTen_48 .. L.multiplyTen_52
       refine ⟨gas, _, Nat.le_refl _, rfl, ?_, ?_⟩
       · keep_registers
       · simp [get_put, get_compared, h.zero, h.one]
@@ -109,7 +109,7 @@ private theorem branch (h : Product prec x s) (ok : Normal prec x.m) (gas : Nat)
       simp [get_compared, h.zero, Nat.div_eq_of_lt (Nat.lt_of_not_ge small)]
 
 private theorem adjusted (code : Product prec x s) (ok : Normal prec x.m) (gas : Nat) :
-    ∃ g t, gas ≤ g ∧ segment (gas+10) 8468 s = segment g 8520 t ∧
+    ∃ g t, gas ≤ g ∧ segment (gas+10) pc%L.multiplyTen_32 s = segment g pc%L.sticky t ∧
       Frame s t [.X0, .X14, .X17, .X19, .X22] ∧
       (t.get .X17).toNat = adjust prec x.m ∧ t.get .X14 = .ofInt 64 (x.e + delta prec x.m) ∧
       (t.get .X21).toNat = x.m % 4 := by
@@ -122,7 +122,7 @@ private theorem adjusted (code : Product prec x s) (ok : Normal prec x.m) (gas :
   rw [run, adjust, delta]
   split
   · obtain ⟨k, rfl⟩ := splitGas g 4
-    segment_pc 8504 .. 8516
+    segment_pc L.mulCarry .. L.mulCarry_12
     refine ⟨k, _, by omega, rfl, ?_, ?_, ?_, ?_⟩
     · exact ((((fr.weaken (by decide)).put (by decide)).put (by decide)).put
         (by decide)).put (by decide)
@@ -143,7 +143,7 @@ private theorem adjusted (code : Product prec x s) (ok : Normal prec x.m) (gas :
 
 theorem multiply (regs : Number prec x s) (ok : Normal prec x.m) (gas : Nat) :
     ∃ g t, gas ≤ g ∧ Frame s t mathRegs ∧ Number prec (x.timesTen prec) t ∧
-      segment (gas+25) 8436 s = segment g (CPU.returnPC s .X30) t := by
+      segment (gas+25) pc%L.multiplyTen s = segment g (CPU.returnPC s .X30) t := by
   obtain ⟨u, fu, code, run⟩ := product regs (gas+17)
   obtain ⟨g, t, enough, go, ft, mag, exp, rem⟩ := adjusted code ok (gas+7)
   obtain ⟨k, rfl⟩ := splitGas g 7

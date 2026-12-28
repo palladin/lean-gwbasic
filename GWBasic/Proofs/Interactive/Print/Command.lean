@@ -5,9 +5,9 @@ namespace GWBasic.Proofs.Interactive.Entry.Flow.Printing
 open GWBasic.Core GWBasic.AArch64
 open Spec (spaces)
 
-verify_pc 7416 .. 7440
+verify_pc L.print .. L.printSpace_20
 
-private theorem space : DropOne 7416 7444 := by drop_one 7416 to 7444
+private theorem space : DropOne pc%L.print pc%L.printFirst := by drop_one L.print to L.printFirst
 
 theorem correct : Handle (.keyword .print) := by
   intro s p stop gas m xs h start _ cur lo
@@ -20,7 +20,7 @@ theorem correct : Handle (.keyword .print) := by
     have := next.bound
     unfold budget
     omega
-  change Sim _ (exec _ 7416 m)
+  change Sim _ (exec _ pc%L.print m)
   rw [perform start (by decide), run]
   exact loop _ false status next rest (spaces_twice xs) (Nat.le_refl _) fuel
 

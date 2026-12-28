@@ -55,12 +55,12 @@ private def step (id : Ident) (addr : Nat) (ins : Instr) : M Unit := do
   match ins with
   | ⟨.W64, .B (.label name)⟩ =>
     let dst ← label name
-    emit dst s (← `(jump { $s with pc := $pc } (n := 3032) (i := $i)
+    emit dst s (← `(jump { $s with pc := $pc } (n := codeSize) (i := $i)
       (target $(quote name) $dst (by decide +kernel)) (by decide)))
   | ⟨.W64, .BL (.label name)⟩ =>
     let dst ← label name
     emit dst (← `(CPU.State.put $s .X30 $next))
-      (← `(call { $s with pc := $pc } (n := 3032) (i := $i)
+      (← `(call { $s with pc := $pc } (n := codeSize) (i := $i)
         (target $(quote name) $dst (by decide +kernel)) (by decide)))
   | ⟨.W64, .B_cond cc (.label name)⟩ =>
     let dst ← label name
@@ -72,7 +72,7 @@ private def step (id : Ident) (addr : Nat) (ins : Instr) : M Unit := do
       | _ => throwError "Unsupported condition"
     let cond := mkIdent (reprStr cc).toName
     emit (← `(if $flag then $dst else $next)) s
-      (← `(conditional { $s with pc := $pc } (n := 3032) (i := $i)
+      (← `(conditional { $s with pc := $pc } (n := codeSize) (i := $i)
         $cond $test $proof (name := $(quote name)) rfl
         (target $(quote name) $dst (by decide +kernel)) (by decide)))
   | ⟨.W64, .RET (reg r)⟩ =>
@@ -115,6 +115,12 @@ elab_rules : command
     for addr in [start : stop + 1 : 4] do
       let some ins := program.code[addr / 4]? | throwError "Invalid PC {addr}"
       step (mkIdent s!"at{addr}".toName) addr ins
+
+macro "verify_pc " lo:ident " .. " hi:ident : command => do
+  `(verify_pc $(← Site.number lo):num .. $(← Site.number hi):num)
+
+macro "verify_pc " x:ident : command => do
+  `(verify_pc $(← Site.number x):num)
 
 end Verify
 end GWBasic.Proofs.Interactive.Entry

@@ -54,4 +54,7 @@ macro "execute_pc " lo:num " .. " hi:num : tactic => do
     rules := rules.push (← `(rwRule| more ($lemma _)))
   `(tactic| rw [$rules,*])
 
+macro "execute_pc " lo:ident " .. " hi:ident : tactic => do
+  `(tactic| execute_pc $(← Site.number lo):num .. $(← Site.number hi):num)
+
 end GWBasic.Proofs.Interactive.Entry

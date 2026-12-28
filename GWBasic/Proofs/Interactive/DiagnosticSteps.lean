@@ -5,13 +5,13 @@ program is active, so the quotation omits the location and correction. -/
 
 namespace GWBasic.Proofs.Interactive.Entry.Diagnostic
 
-verify_pc 7196 .. 7208
-verify_pc 7228 .. 7232
-verify_pc 10872 .. 10876
-verify_pc 10976 .. 10980
-verify_pc 11968 .. 11972
-verify_pc 12016 .. 12024
-verify_pc 12060 .. 12064
-verify_pc 12108 .. 12112
+verify_pc L.startLine .. L.newline
+verify_pc L.newline_20 .. L.newline_24
+verify_pc L.syntax .. L.syntax_4
+verify_pc L.syntax_104 .. L.syntax_108
+verify_pc L.location .. L.location_4
+verify_pc L.endMessage .. L.ok_4
+verify_pc L.ok_40 .. L.ok_44
+verify_pc L.device_prompt .. L.device_diagnostic
 
 end GWBasic.Proofs.Interactive.Entry.Diagnostic

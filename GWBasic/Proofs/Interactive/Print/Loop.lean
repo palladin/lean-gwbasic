@@ -10,18 +10,18 @@ open Expression (reserve)
 
 variable {s : Spec.State} {p : Spec.Cursor} {m : CPU.State} {gas stop n : Nat} {xs : Code}
 
-verify_pc 7444 .. 7488
-verify_pc 7840 .. 7864
+verify_pc L.printFirst .. L.item_20
+verify_pc L.nextItem .. L.nextItem_24
 
-private theorem regular : Test.Chain .X1 7468 7444 (boundaryTests 7868) := by
-  test_chain 7444 to 7468
+private theorem regular : Test.Chain .X1 pc%L.item pc%L.printFirst (boundaryTests pc%L.printEol) := by
+  test_chain L.printFirst to L.item
 
-private theorem suppressed : Test.Chain .X1 7864 7840 (boundaryTests 4296) := by
-  test_chain 7840 to 7864
+private theorem suppressed : Test.Chain .X1 pc%L.nextItem_24 pc%L.nextItem (boundaryTests pc%L.afterStatement) := by
+  test_chain L.nextItem to L.nextItem_24
 
 private theorem boundary (suppress : Bool) (cur : Cursor stop xs m) (gas : Nat) :
     ∃ g t, gas ≤ g ∧ exec (gas+7) (entry suppress) m =
-      exec g (if (splitArgs xs).1 = [] then (if suppress then 4296 else 7868) else 7468) t ∧
+      exec g (if (splitArgs xs).1 = [] then (if suppress then pc%L.afterStatement else pc%L.printEol) else pc%L.item) t ∧
       Frame m t [] ∧ Cursor stop xs t := by
   cases suppress with
   | false => exact cur.testEnd regular (by omega : gas+6 ≤ gas+7)
@@ -32,27 +32,27 @@ private theorem boundary (suppress : Bool) (cur : Cursor stop xs m) (gas : Nat) 
       exact ⟨g,t,by omega,run,fr,next⟩
     rw [ite_eq_right empty] at run ⊢
     obtain ⟨k, rfl⟩ := splitGas g 1
-    rw [more (at7864 _)] at run
+    rw [more (step%L.nextItem_24 _)] at run
     exact ⟨k,t,by omega,run,fr,next⟩
 
-private def tests : List Test.Case := [⟨.eq,59,7812⟩,⟨.eq,44,7748⟩,⟨.eq,34,7632⟩]
+private def tests : List Test.Case := [⟨.eq,59,pc%L.separator⟩,⟨.eq,44,pc%L.comma⟩,⟨.eq,34,pc%L.printString⟩]
 
-private theorem branches : Test.Chain .X1 7492 7468 tests := by
-  test_chain 7468 to 7492
+private theorem branches : Test.Chain .X1 pc%L.item_24 pc%L.item tests := by
+  test_chain L.item to L.item_24
 
-private theorem select : ∀ b : UInt8, Test.select 7492 (CPU.widen b) tests =
-    if b = 59 then 7812 else if b = 44 then 7748 else if b = 34 then 7632 else 7492 := by decide +kernel
+private theorem select : ∀ b : UInt8, Test.select pc%L.item_24 (CPU.widen b) tests =
+    if b = 59 then pc%L.separator else if b = 44 then pc%L.comma else if b = 34 then pc%L.printString else pc%L.item_24 := by decide +kernel
 
 private theorem item (ih : Loop n) (suppress : Bool) (h : Status s p stop m)
     (cur : Cursor stop xs m) (shape : Reach xs) (free : spaces xs = xs)
     (ne : (splitArgs xs).1 ≠ []) (length : (splitArgs xs).1.length ≤ n+1)
     (lo : budget p xs ≤ gas+7) :
-    Sim (render s p xs (n+1) suppress) (exec gas 7468 m) := by
+    Sim (render s p xs (n+1) suppress) (exec gas pc%L.item m) := by
   have base : 6 ≤ gas := by unfold budget at lo; omega
   obtain ⟨k, rfl⟩ := splitGas gas 6
   obtain ⟨g,t,left,run,fr,next⟩ := cur.tests branches k
   rw [select] at run
-  have step : exec (k+6) 7468 m = _ := run
+  have step : exec (k+6) pc%L.item m = _ := run
   have ctx := h.keep fr
   have fuel : budget p xs ≤ g+13 := by omega
   rw [step]

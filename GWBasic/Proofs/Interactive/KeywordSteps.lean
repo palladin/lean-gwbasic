@@ -7,21 +7,21 @@ namespace GWBasic.Proofs.Interactive.Entry.Scan.Names
 
 set_option maxHeartbeats 6000000
 
-verify_pc 724 .. 852
-verify_pc 856 .. 964
-verify_pc 968 .. 1056
-verify_pc 1060 .. 1168
-verify_pc 1172 .. 1260
-verify_pc 1264 .. 1372
-verify_pc 1376 .. 1464
-verify_pc 1468 .. 1556
-verify_pc 1560 .. 1648
-verify_pc 1652 .. 1760
-verify_pc 1764 .. 1872
-verify_pc 1876 .. 1964
-verify_pc 1968 .. 2076
-verify_pc 2080 .. 2188
-verify_pc 2192 .. 2300
-verify_pc 2304 .. 2452
+verify_pc L.matchKeyword_4 .. L.matchKeyword_132
+verify_pc L.scan_after_PRINT .. L.scan_after_PRINT_108
+verify_pc L.scan_after_GOTO .. L.scan_after_GOTO_88
+verify_pc L.scan_after_RUN .. L.scan_after_RUN_108
+verify_pc L.scan_after_LIST .. L.scan_after_LIST_88
+verify_pc L.scan_after_NEW .. L.scan_after_NEW_108
+verify_pc L.scan_after_EDIT .. L.scan_after_EDIT_88
+verify_pc L.scan_after_CLS .. L.scan_after_CLS_88
+verify_pc L.scan_after_END .. L.scan_after_END_88
+verify_pc L.scan_after_REM .. L.scan_after_REM_108
+verify_pc L.scan_after_STOP .. L.scan_after_STOP_108
+verify_pc L.scan_after_DATA .. L.scan_after_DATA_88
+verify_pc L.scan_after_LET .. L.scan_after_LET_108
+verify_pc L.scan_after_CINT .. L.scan_after_CINT_108
+verify_pc L.scan_after_CSNG .. L.scan_after_CSNG_108
+verify_pc L.scan_after_CDBL .. L.scan_after_CDBL_148
 
 end GWBasic.Proofs.Interactive.Entry.Scan.Names

@@ -18,13 +18,13 @@ def lowRegs : List XReg := [.X14, .X17, .X20]
 
 private theorem low_step (limit : s.get .X22 = half) (small : (s.get .X17).toNat < 2^63)
     (gas : Nat) :
-    ∃ t, exec (gas+5) 8296 s = exec gas 8296 t ∧ Frame s t lowRegs ∧
+    ∃ t, exec (gas+5) pc%L.shiftMagnitude s = exec gas pc%L.shiftMagnitude t ∧ Frame s t lowRegs ∧
       (t.get .X17).toNat = (s.get .X17).toNat + (s.get .X17).toNat ∧
       t.get .X14 = s.get .X14 - 1 := by
-  execute_pc 8296 .. 8300
+  execute_pc L.shiftMagnitude .. L.shiftMagnitude_4
   have off : ¬half ≤ s.get .X17 := mt (word_half _).mp (Nat.not_le.mpr small)
   rw [ite_eq_right (by simp [compared_ge, limit, off])]
-  execute_pc 8304 .. 8312
+  execute_pc L.shiftMagnitude_8 .. L.shiftMagnitude_16
   refine ⟨_, rfl, ?_, ?_, ?_⟩
   · keep_registers
   · simp [get_put, get_compared, BitVec.toNat_add]
@@ -34,13 +34,13 @@ private theorem low_step (limit : s.get .X22 = half) (small : (s.get .X17).toNat
 private theorem low_loop {k e : Nat} (limit : s.get .X22 = half)
     (exp : s.get .X14 = .ofNat 64 (e+k))
     (top : Top ((s.get .X17).toNat * 2^k) 64) (gas : Nat) :
-    ∃ t, exec (gas+2+5*k) 8296 s = exec gas 8316 t ∧ Frame s t lowRegs ∧
+    ∃ t, exec (gas+2+5*k) pc%L.shiftMagnitude s = exec gas pc%L.fitPrecision t ∧ Frame s t lowRegs ∧
       (t.get .X17).toNat = (s.get .X17).toNat * 2^k ∧ t.get .X14 = .ofNat 64 e := by
   induction k generalizing s with
   | zero =>
     have large : half ≤ s.get .X17 := (word_half _).mpr (by simpa using top.1)
     rw [Nat.mul_zero, Nat.add_zero]
-    execute_pc 8296 .. 8300
+    execute_pc L.shiftMagnitude .. L.shiftMagnitude_4
     rw [ite_eq_left (by simp [compared_ge, limit, large])]
     refine ⟨_, rfl, Frame.refl.cmp, ?_, exp⟩
     simp [get_compared]
@@ -59,16 +59,16 @@ private theorem low_loop {k e : Nat} (limit : s.get .X22 = half)
 private theorem low_entry (one : s.get .X0 = 1) (gas : Nat) :
     let n := (s.get .X17).toNat
     let bits := if n < 2^32 then 32 else 0
-    ∃ g t, gas ≤ g ∧ exec (gas+8) 8264 s = exec g 8296 t ∧ Frame s t lowRegs ∧
+    ∃ g t, gas ≤ g ∧ exec (gas+8) pc%L.lowLimb_12 s = exec g pc%L.shiftMagnitude t ∧ Frame s t lowRegs ∧
       (t.get .X17).toNat = n*2^bits ∧ t.get .X14 = .ofNat 64 (192-bits) := by
   dsimp only
-  execute_pc 8264 .. 8280
+  execute_pc L.lowLimb_12 .. L.lowLimb_28
   have cmp : (4294967296 : Word) ≤ s.get .X17 ↔ ¬ (s.get .X17).toNat < 2^32 := by
     rw [BitVec.le_def, Nat.not_lt]; rfl
   by_cases small : (s.get .X17).toNat < 2^32
   · have off : ¬4294967296#64 ≤ s.get .X17 := fun h => cmp.mp h small
     rw [ite_eq_right (by simp [compared_ge, get_put, one, off]), ite_eq_left small]
-    execute_pc 8284 .. 8292
+    execute_pc L.lowLimb_32 .. L.lowLimb_40
     refine ⟨_, _, by omega, rfl, ?_, ?_, ?_⟩
     · keep_registers
     · simp [get_put, get_compared, BitVec.toNat_shiftLeft, Nat.shiftLeft_eq]
@@ -83,7 +83,7 @@ private theorem low_entry (one : s.get .X0 = 1) (gas : Nat) :
 theorem low_path (limit : s.get .X22 = half) (one : s.get .X0 = 1)
     (nz : (s.get .X17).toNat ≠ 0) (gas : Nat) :
     let n := (s.get .X17).toNat
-    ∃ g t, gas ≤ g ∧ exec (gas+325) 8264 s = exec g 8316 t ∧ Frame s t lowRegs ∧
+    ∃ g t, gas ≤ g ∧ exec (gas+325) pc%L.lowLimb_12 s = exec g pc%L.fitPrecision t ∧ Frame s t lowRegs ∧
       (t.get .X17).toNat = aligned n 64 ∧ t.get .X14 = .ofNat 64 (exponent n) := by
   let n := (s.get .X17).toNat
   let bits := if n < 2^32 then 32 else 0

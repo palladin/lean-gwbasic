@@ -17,7 +17,7 @@ private theorem writeNegative (pos : s.get .X19 = .ofNat 64 a) (fits : a+(k+2) �
     (code : s.get .X15 = .ofNat 64 (k+2)) (width : k = 2 ∨ k = 6)
     (sg : s.get .X23 = 1) (gas : Nat) :
     ∃ g t, gas ≤ g ∧ Writes s t a (negativeBytes k ((s.get .X17).toNat/256) (s.get .X14))
-      clobbered ∧ exec (gas+80) 8064 s = exec g (CPU.returnPC s .X30) t := by
+      clobbered ∧ exec (gas+80) pc%L.writePacked s = exec g (CPU.returnPC s .X30) t := by
   obtain ⟨l, budget⟩ : ∃ l, gas ≤ l ∧ gas+80 = l+9+7*k+5 := ⟨gas+66-7*k, by omega⟩
   obtain ⟨v, fr, base, count, mag, run⟩ := startFloat s code width (l+9+7*k)
   obtain ⟨t, low, addr, quotient, go⟩ := store_low ((fr.reg _ (by decide)).trans pos)
@@ -32,7 +32,7 @@ private theorem writeNegative (pos : s.get .X19 = .ofNat 64 a) (fits : a+(k+2) �
   rw [cmp.ret, low.ret, fr.ret] at done
   rw [mag] at low
   rw [budget.2, run, go]
-  execute_pc 8112 .. 8116
+  execute_pc L.writeMantissa_28 .. L.writeMantissa_32
   rw [ite_eq_left (by simp [compared_eq, sign]), done]
   refine ⟨l, u, budget.1, ?_, rfl⟩
   have prior : Writes s t a (littleEndian ((s.get .X17).toNat / 256) k) clobbered :=
@@ -45,7 +45,7 @@ private theorem floatValue {neg : Bool} (val : Number prec x s) (valid : Storabl
     (pos : s.get .X19 = .ofNat 64 a) (fits : a+(lowCount prec+2) ≤ 65536)
     (sg : s.get .X23 = signWord neg) (gas : Nat) :
     ∃ g t, gas ≤ g ∧ Writes s t a (valueBytes (pack prec neg x)) clobbered ∧
-      exec (gas+80) 8064 s = exec g (CPU.returnPC s .X30) t := by
+      exec (gas+80) pc%L.writePacked s = exec g (CPU.returnPC s .X30) t := by
   have exp : s.get .X14 = .ofNat 64 x.e.toNat := by
     rw [val.exponent, ← BitVec.ofInt_natCast, Int.toNat_of_nonneg valid.nonnegative]
   have code := val.code.trans (width_size _)
@@ -62,10 +62,10 @@ private theorem floatValue {neg : Bool} (val : Number prec x s) (valid : Storabl
 private theorem signedInteger (pos : s.get .X19 = .ofNat 64 a) (fits : a+2 ≤ 65536)
     (code : s.get .X15 = 2) (sg : s.get .X23 = 1) (gas : Nat) :
     ∃ t, Writes s t a (littleEndian (0 - s.get .X17).toNat 2) clobbered ∧
-      exec (gas+15) 8064 s = exec gas (CPU.returnPC s .X30) t := by
-  execute_pc 8064 .. 8072
+      exec (gas+15) pc%L.writePacked s = exec gas (CPU.returnPC s .X30) t := by
+  execute_pc L.writePacked .. L.writePacked_8
   rw [ite_eq_left (by simp [compared_eq, get_put, code])]
-  execute_pc 8136 .. 8140
+  execute_pc L.writeInt16 .. L.writeInt16_4
   rw [ite_eq_right (by simp [compared_eq, get_compared, get_put, sg])]
   let b := compared (compared (s.put .X0 256) .X15 2) .X23 0
   let c := (b.put .X20 0).put .X17 (0 - s.get .X17)
@@ -76,7 +76,7 @@ private theorem signedInteger (pos : s.get .X19 = .ofNat 64 a) (fits : a+2 ≤ 6
   have low : u.get .X17 = 0 - s.get .X17 := by simp [u, c, get_put]
   rw [high, low, bytes_two] at written
   rw [fr.ret] at run
-  execute_pc 8144 .. 8152
+  execute_pc L.writeInt16_8 .. L.int16Bytes
   simp only [get_put, get_compared, ite_true, ite_false, reduceCtorEq, BitVec.shiftLeft_zero]
   simp only [u, c, b, get_put, get_compared, ite_true, ite_false, reduceCtorEq] at run
   exact ⟨t, (written.weaken (by decide)).before (fr.weaken (by decide)), run⟩
@@ -84,7 +84,7 @@ private theorem signedInteger (pos : s.get .X19 = .ofNat 64 a) (fits : a+2 ≤ 6
 private theorem integerValue {z : Int16} (val : Holds s (.integer z))
     (pos : s.get .X19 = .ofNat 64 a) (fits : a+2 ≤ 65536) (gas : Nat) :
     ∃ g t, gas ≤ g ∧ Writes s t a (valueBytes (.integer z)) clobbered ∧
-      exec (gas+80) 8064 s = exec g (CPU.returnPC s .X30) t := by
+      exec (gas+80) pc%L.writePacked s = exec g (CPU.returnPC s .X30) t := by
   have signed := int16 z
   have bound := z.toUInt16.toNat_lt
   by_cases small : z.toUInt16.toNat < 32768
@@ -110,7 +110,7 @@ private theorem integerValue {z : Int16} (val : Holds s (.integer z))
 theorem writeValue (val : Holds s v) (pos : s.get .X19 = .ofNat 64 a)
     (fits : a+bytes v.kind ≤ 65536) (gas : Nat) :
     ∃ g t, gas ≤ g ∧ Writes s t a (valueBytes (storageValue v)) clobbered ∧
-      exec (gas+80) 8064 s = exec g (CPU.returnPC s .X30) t := by
+      exec (gas+80) pc%L.writePacked s = exec g (CPU.returnPC s .X30) t := by
   cases v with
   | integer z => exact integerValue val pos fits gas
   | single w =>

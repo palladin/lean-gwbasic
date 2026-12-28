@@ -18,19 +18,19 @@ theorem body_length (xs : List UInt8) : (body xs).length ≤ xs.length := by
   split <;> simp
 
 private theorem prefixFold (b : UInt8) (v : Word) :
-    prefixCase.eval (CPU.widen b) v = (2760, CPU.widen (upper b)) := by
+    prefixCase.eval (CPU.widen b) v = (pc%L.octalPrefix, CPU.widen (upper b)) := by
   have check : ∀ b : UInt8, prefixCase.eval (CPU.widen b) 0 =
-      (2760, CPU.widen (upper b)) := by decide +kernel
+      (pc%L.octalPrefix, CPU.widen (upper b)) := by decide +kernel
   exact check b
 
 private theorem beginPrefix (h : Tape w n i (38 :: xs) out target s) (gas : Nat) :
     ∃ (g : Nat) (t : CPU.State), gas ≤ g ∧ Tape w n (i+1) xs out target t ∧
-      t.get .X1 = CPU.widen (upper (xs.headD 0)) ∧ exec (gas + 8) 2728 s = exec g 2760 t := by
+      t.get .X1 = CPU.widen (upper (xs.headD 0)) ∧ exec (gas + 8) pc%L.basedPrefix s = exec g pc%L.octalPrefix t := by
   obtain ⟨g, t, enough, ready, _, val, run⟩ :=
     branch prefixCase_valid h.advance.load gas (gas := gas+5) (Nat.le_refl _)
   rw [loaded_byte h.advance, prefixFold] at val run
   refine ⟨g, t, enough, ready, val, ?_⟩
-  rw [more (at2728 _), more (at2732 _), more (at2736 _), get_put, ite_eq_left rfl, read_put]
+  rw [more (step%L.basedPrefix _), more (step%L.basedPrefix_4 _), more (step%L.basedPrefix_8 _), get_put, ite_eq_left rfl, read_put]
   simp only [loaded, get_put, ite_true, read_put] at run ⊢
   exact run
 
@@ -44,7 +44,7 @@ private theorem consume {b : UInt8} (h : Tape w n i xs out target s)
 private theorem selectBase (h : Tape w n i xs out target s)
     (val : s.get .X1 = CPU.widen (upper (xs.headD 0))) (gas : Nat) :
     ∃ j g t, gas ≤ g ∧ Tape w n j (body xs) out target t ∧ t.get .X8 = tag (isHex xs) ∧
-      exec (gas + 7) 2760 s = exec g 2792 t := by
+      exec (gas + 7) pc%L.octalPrefix s = exec g pc%L.saveRadix t := by
   let t := compared (s.put .X8 11) .X1 79
   have ready := (h.put .X8 11).cmp .X1 79
   have reg : t.get .X1 = CPU.widen (upper (xs.headD 0)) := by
@@ -53,23 +53,23 @@ private theorem selectBase (h : Tape w n i xs out target s)
     change (t.get .X1 == 79) = true ↔ _
     rw [beq_iff_eq, reg]
     exact byte_eq (b := _) (v := 79)
-  rw [more (at2760 _), more (at2764 _), more (at2768 _)]
+  rw [more (step%L.octalPrefix _), more (step%L.octalPrefix_4 _), more (step%L.octalPrefix_8 _)]
   by_cases o : upper (xs.headD 0) = 79
   · have off : (!(compared (t.put .X2 (t.get .X2 + 1)) .X1 72).equal) = true := by
       simp only [compared, get_put, ite_eq_right (show XReg.X2 ≠ .X1 by decide), reg, o]; rfl
-    rw [oct.mpr o, ite_eq_right (by decide), more (at2772 _), more (at2776 _), more (at2780 _), ite_eq_left off]
+    rw [oct.mpr o, ite_eq_right (by decide), more (step%L.octalPrefix_12 _), more (step%L.hexPrefix _), more (step%L.hexPrefix_4 _), ite_eq_left off]
     rw [show body xs = xs.tail by rw [body, o]; simp, show isHex xs = false by rw [isHex, o]; rfl]
     refine ⟨_, gas+1, _, Nat.le_succ _, (consume ready o (by decide)).cmp .X1 72, ?_, rfl⟩
     simp [get_compared, get_put, tag]
   · have off : (!t.equal) = true := by rw [Bool.not_eq_true', ← Bool.not_eq_true, oct]; exact o
-    rw [ite_eq_left off, more (at2776 _), more (at2780 _)]
+    rw [ite_eq_left off, more (step%L.hexPrefix _), more (step%L.hexPrefix_4 _)]
     let u := compared t .X1 72
     have hex : u.equal = true ↔ upper (xs.headD 0) = 72 := by
       change (t.get .X1 == 72) = true ↔ _
       rw [beq_iff_eq, reg]
       exact byte_eq (b := _) (v := 72)
     by_cases yes : upper (xs.headD 0) = 72
-    · rw [hex.mpr yes, ite_eq_right (by decide), more (at2784 _), more (at2788 _)]
+    · rw [hex.mpr yes, ite_eq_right (by decide), more (step%L.hexPrefix_8 _), more (step%L.hexPrefix_12 _)]
       rw [show body xs = xs.tail by rw [body, isHex, yes]; rfl, show isHex xs = true by rw [isHex, yes]; rfl]
       refine ⟨_, gas, _, Nat.le_refl _, consume ((ready.cmp .X1 72).put .X8 12) yes (by decide), ?_, rfl⟩
       simp [get_put, tag]
@@ -86,7 +86,7 @@ theorem marker_code (hex : Bool) : tokenBytes (base hex) = [marker hex] := by
 
 theorem consume_prefix (h : Tape w n i (38 :: xs) out target s) (gas : Nat) :
     ∃ j g t, gas ≤ g ∧ Tape w n j (body xs) (out ++ [marker (isHex xs)]) target t ∧
-      t.get .X8 = tag (isHex xs) ∧ exec (gas + 18) 2728 s = exec g 2804 t := by
+      t.get .X8 = tag (isHex xs) ∧ exec (gas + 18) pc%L.basedPrefix s = exec g pc%L.skipZeros t := by
   obtain ⟨g, t, room, ready, val, start⟩ := beginPrefix h (gas + 10)
   obtain ⟨k, rfl⟩ := splitGas g 7
   obtain ⟨j, a, u, spare, kept, reg, run⟩ := selectBase ready val k
@@ -112,8 +112,8 @@ theorem consume_prefix (h : Tape w n i (38 :: xs) out target s) (gas : Nat) :
     rw [← Nat.add_assoc, BitVec.ofNat_add (x := 61440 + out.length)]
   refine ⟨j, r, v, by omega, frame, by simp [v, get_put, get_write, reg], ?_⟩
   have eq : CPU.byte (tag (isHex xs)) = b := by unfold b; cases isHex xs <;> rfl
-  rw [start, run, more (at2792 _), kept.dest, small_mask kept.room, more (at2796 _),
+  rw [start, run, more (step%L.saveRadix _), kept.dest, small_mask kept.room, more (step%L.saveRadix_4 _),
     get_put, ite_eq_left rfl, get_put, ite_eq_right (by decide), reg, eq,
-    more (at2800 _), get_write, get_put, ite_eq_right (by decide)]
+    more (step%L.saveRadix_8 _), get_write, get_put, ite_eq_right (by decide)]
 
 end GWBasic.Proofs.Interactive.Entry.Scan.Radix

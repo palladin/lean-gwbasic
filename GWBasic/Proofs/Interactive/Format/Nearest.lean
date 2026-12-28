@@ -11,28 +11,28 @@ open Packed
 
 variable {p : Precision} {x : Magnitude} {s t : CPU.State} {gas reserve : Nat}
 
-verify_pc 8668 .. 8716
+verify_pc L.nearest .. L.nearestRound_8
 
 abbrev shiftRegs : List XReg := [.X17,.X20]
 abbrev nearestRegs : List XReg := [.X0,.X17,.X20]
 
 private theorem shift (n e : Nat) (exp : (s.get .X14).toNat = e)
     (lim : (s.get .X20).toNat = e+n) (two : s.get .X0 = 2) (gas : Nat) :
-    ∃ t, segment (gas+5*n+2) 8688 s = segment gas 8708 t ∧
+    ∃ t, segment (gas+5*n+2) pc%L.shiftToUnits s = segment gas pc%L.nearestRound t ∧
       Frame s t shiftRegs ∧ (t.get .X17).toNat = (s.get .X17).toNat / 2^n := by
   induction n generalizing s with
   | zero =>
-    segment_pc 8688 .. 8692
+    segment_pc L.shiftToUnits .. L.shiftToUnits_4
     rw [ite_eq_left (by simp [compared_ge, BitVec.le_def, lim, exp])]
     exact ⟨_, rfl, Frame.refl.cmp, by simp [get_compared]⟩
   | succ n ih =>
-    have step : ∃ t, segment (gas+5*(n+1)+2) 8688 s = segment (gas+5*n+2) 8688 t ∧
+    have step : ∃ t, segment (gas+5*(n+1)+2) pc%L.shiftToUnits s = segment (gas+5*n+2) pc%L.shiftToUnits t ∧
         Frame s t shiftRegs ∧ (t.get .X17).toNat = (s.get .X17).toNat/2 ∧
         (t.get .X20).toNat = e+n := by
       rw [show gas+5*(n+1)+2 = gas+5*n+2+5 by omega]
-      segment_pc 8688 .. 8692
+      segment_pc L.shiftToUnits .. L.shiftToUnits_4
       rw [ite_eq_right (by simp [compared_ge, BitVec.le_def, lim, exp])]
-      segment_pc 8696 .. 8704
+      segment_pc L.shiftToUnits_8 .. L.shiftToUnits_16
       refine ⟨_, rfl, ?_, ?_, ?_⟩
       · keep_registers
       · simp [get_put, get_compared, two, BitVec.toNat_udiv]
@@ -46,18 +46,18 @@ private theorem shift (n e : Nat) (exp : (s.get .X14).toNat = e)
     rw [val, mag, Nat.div_div_eq_div_mul, Nat.pow_succ']
 
 private theorem prepare (code : s.get .X15 = widthCode p) (gas : Nat) :
-    ∃ g t, gas ≤ g ∧ segment (gas+5) 8668 s = segment g 8688 t ∧
+    ∃ g t, gas ≤ g ∧ segment (gas+5) pc%L.nearest s = segment g pc%L.shiftToUnits t ∧
       Frame s t [.X0,.X20] ∧ (t.get .X20).toNat = 128 + p.width + 7 ∧ t.get .X0 = 2 := by
-  segment_pc 8668 .. 8676
+  segment_pc L.nearest .. L.nearest_8
   cases p with
   | single =>
     rw [ite_eq_right (by simp [compared_eq, get_put, code, widthCode])]
-    segment_pc 8680 .. 8684
+    segment_pc L.nearest_12 .. L.nearestShift
     refine ⟨_, _, Nat.le_refl _, rfl, ?_, ?_, ?_⟩
     · keep_registers
     all_goals simp [get_put, Precision.width]
   | double =>
-    rw [ite_eq_left (by simp [compared_eq, get_put, code, widthCode]), internal (at8684 _)]
+    rw [ite_eq_left (by simp [compared_eq, get_put, code, widthCode]), internal (step%L.nearestShift _)]
     refine ⟨_, _, by omega, rfl, ?_, ?_, ?_⟩
     · keep_registers
     all_goals simp [get_put, get_compared, Precision.width]
@@ -71,7 +71,7 @@ theorem nearestCore (p : Precision) (exp : (s.get .X14).toNat = x.e.toNat)
     (mag : (s.get .X17).toNat = x.m) (two : s.get .X0 = 2)
     (lim : (s.get .X20).toNat = 128 + p.width + 7)
     (lo : 0 ≤ x.e) (hi : x.e ≤ 128 + (p.width : Int)) (k : Nat) :
-    ∃ t, segment (k+3+5*shifts p x+2) 8688 s = segment k (CPU.returnPC s .X30) t ∧
+    ∃ t, segment (k+3+5*shifts p x+2) pc%L.shiftToUnits s = segment k (CPU.returnPC s .X30) t ∧
       Frame s t shiftRegs ∧ (t.get .X17).toNat = x.nearest p := by
   obtain ⟨v, part, fv, value⟩ := shift (shifts p x) _ exp (by unfold shifts; omega) two (k+3)
   rw [mag] at value
@@ -84,7 +84,7 @@ theorem nearestCore (p : Precision) (exp : (s.get .X14).toNat = x.e.toNat)
   have add : ((v.get .X17) + 1).toNat = x.m / 2^shifts p x + 1 := by
     rw [BitVec.toNat_add, value, Nat.mod_eq_of_lt (by simp; omega)]; rfl
   rw [part]
-  segment_pc 8708 .. 8716
+  segment_pc L.nearestRound .. L.nearestRound_8
   simp only [CPU.returnPC, get_put, show XReg.X17 ≠ .X30 by decide, show XReg.X17 ≠ .X0 by decide,
     ite_true, ite_false, fv.reg .X30 (by decide)]
   refine ⟨_, rfl, (fv.put (by decide)).put (by decide), ?_⟩
@@ -93,7 +93,7 @@ theorem nearestCore (p : Precision) (exp : (s.get .X14).toNat = x.e.toNat)
 
 theorem nearest (regs : Number p x s) (lo : 0 ≤ x.e) (hi : x.e ≤ 128 + (p.width : Int))
     (gas : Nat) :
-    ∃ g t, gas ≤ g ∧ segment (gas+5*shifts p x+10) 8668 s = segment g (CPU.returnPC s .X30) t ∧
+    ∃ g t, gas ≤ g ∧ segment (gas+5*shifts p x+10) pc%L.nearest s = segment g (CPU.returnPC s .X30) t ∧
       Frame s t nearestRegs ∧ (t.get .X17).toNat = x.nearest p := by
   rw [show gas+5*shifts p x+10 = gas+3+5*shifts p x+2+5 by omega]
   obtain ⟨g, u, fuel, run, fr, lim, two⟩ := prepare regs.code (gas+3+5*shifts p x+2)

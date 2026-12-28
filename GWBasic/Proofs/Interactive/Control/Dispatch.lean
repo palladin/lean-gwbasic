@@ -18,7 +18,7 @@ theorem Status.tokens (h : Status s p stop m) (start : skipSeparators p.body = x
 
 theorem Status.skip (h : Status s p stop m) (cur : Cursor stop xs m)
     (parsed : Spec.parseStatement p.body = .ok (.skip, [])) (enough : 40000 ≤ gas) :
-    Sim (Spec.execute .terminal s p) (exec gas 4372 m) := by
+    Sim (Spec.execute .terminal s p) (exec gas pc%L.endLine m) := by
   rw [Spec.execute, parsed]
   exact endLine h.active h.place cur.toBuffer cur.ptr enough
 
@@ -26,15 +26,15 @@ theorem Status.skip (h : Status s p stop m) (cur : Cursor stop xs m)
 def Handle (x : Token) : Prop :=
   ∀ {s p stop gas m xs}, Status s p stop m →
     skipSeparators p.body = x :: xs → x ≠ .char '\'' →
-    Cursor stop (x :: xs) m → 1260000 + extra p ≤ gas →
+    Cursor stop (x :: xs) m → 2260000 + extra p ≤ gas →
     Sim (Spec.execute .terminal s p) (exec gas (tokenPC x) m)
 
 theorem dispatch (handlers : ∀ x, Handle x) : Dispatch := by
   intro s p stop gas m h enough
   have bound := h.cursor.bound
-  have cap : 1260037+6+11*2295 ≤ Scan.remaining := by decide
+  have cap : 2260037+6+11*2295 ≤ Scan.remaining := by decide
   obtain ⟨g, t, lo, run, fr, cur⟩ := separators true h.cursor (space_free _)
-    (by omega : 1260037+extra p+6+11*size (Spec.spaces p.body) ≤ gas)
+    (by omega : 2260037+extra p+6+11*size (Spec.spaces p.body) ≤ gas)
   rw [space_skip] at run cur
   have active := h.toStatus.keep fr
   change Sim _ (exec _ (top true) _)

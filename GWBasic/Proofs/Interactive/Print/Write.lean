@@ -8,16 +8,16 @@ open Spec (Code spaces)
 
 variable {m : CPU.State} {stop : Nat} {ys tail : Code}
 
-verify_pc 7680 .. 7716
+verify_pc L.stringEnd_8 .. L.moreString_12
 
 abbrev writeRegs : List XReg := [.X0,.X14,.X27,.X30]
 
 theorem write {i : Nat} {bs : List UInt8} (h : Span m i bs) (gas : Nat) :
-    ∃ t, exec (gas+2+7*bs.length) 7704 m = output bs (exec gas 7712 t) ∧ Frame m t writeRegs := by
+    ∃ t, exec (gas+2+7*bs.length) pc%L.moreString m = output bs (exec gas pc%L.moreString_8 t) ∧ Frame m t writeRegs := by
   induction bs generalizing m i with
   | nil =>
     rw [List.length_nil, Nat.mul_zero, Nat.add_zero]
-    execute_pc 7704 .. 7708
+    execute_pc L.moreString .. L.moreString_4
     rw [ite_eq_right (by simp [compared_ge, h.start, h.stop])]
     exact ⟨_,rfl,Frame.refl.cmp⟩
   | cons b bs ih =>
@@ -30,9 +30,9 @@ theorem write {i : Nat} {bs : List UInt8} (h : Span m i bs) (gas : Nat) :
         List.length_cons, Store.ofNat_ge (by omega) (by omega)]
       omega
     let d := ((a.put .X27 (mask (a.get .X14))).put .X0 (CPU.widen (a.read (mask (a.get .X14))))).put
-      .X30 7700
+      .X30 pc%L.writeString_12
     have fd : Frame m d writeRegs := ((fa.put (by decide)).put (by decide)).put (by decide)
-    have back : CPU.returnPC d .X30 = 7700 := by simp [CPU.returnPC, d, get_put]; rfl
+    have back : CPU.returnPC d .X30 = pc%L.writeString_12 := by simp [CPU.returnPC, d, get_put]; rfl
     obtain ⟨hd,tl⟩ := bytesAt.cons.mp h.bytes
     have ch : CPU.byte (d.get .X0) = b := by
       simp [d, a, get_put, get_compared, h.start, small_mask (by omega : i < 65536), byte_widen]
@@ -46,27 +46,27 @@ theorem write {i : Nat} {bs : List UInt8} (h : Span m i bs) (gas : Nat) :
           show i+(bs.length+1) = i+1+bs.length by omega]
     obtain ⟨t,run,ft⟩ := ih next
     rw [List.length_cons, Nat.mul_succ, ← Nat.add_assoc]
-    execute_pc 7704 .. 7708
+    execute_pc L.moreString .. L.moreString_4
     rw [BitVec.shiftLeft_zero, ite_eq_left test]
-    execute_pc 7688 .. 7696
+    execute_pc L.writeString .. L.writeString_8
     simp only [get_put, ite_true, read_put]
     rw [device_put, ch]
     refine ⟨t,?_,fc.trans ft⟩
     change (Freer.impure (.writeByte b) fun _ => exec (gas+2+7*bs.length+1)
       (CPU.returnPC d .X30) d) = _
-    rw [back, more (at7700 _), run]
+    rw [back, more (step%L.writeString_12 _), run]
     rfl
 
-verify_pc 7720 .. 7744
+verify_pc L.moreString_16 .. L.stringSpace_20
 
-private theorem closeSpace : DropOne 7720 7444 := by drop_one 7720 to 7444
+private theorem closeSpace : DropOne pc%L.moreString_16 pc%L.printFirst := by drop_one L.moreString_16 to L.printFirst
 
 theorem skipClosing (close : Closing ys tail) (cur : Cursor stop ys m) (gas : Nat) :
-    ∃ g t, gas ≤ g ∧ exec (gas+4+leading (packed tail)*6+3) 7712 m = exec g 7444 t ∧
+    ∃ g t, gas ≤ g ∧ exec (gas+4+leading (packed tail)*6+3) pc%L.moreString_8 m = exec g pc%L.printFirst t ∧
       Frame m t scanRegs ∧ Cursor stop (spaces tail) t := by
   let a := compared m .X1 34
   have fa : Frame m a [] := Frame.refl.cmp
-  execute_pc 7712 .. 7716
+  execute_pc L.moreString_8 .. L.moreString_12
   rcases close with ⟨rfl,rfl⟩ | rfl
   · rw [ite_eq_left (by rw [compared_eq, cur.val]; rfl)]
     exact ⟨_,a,by omega,rfl,fa.weaken (by decide),cur.keep fa⟩

@@ -68,7 +68,7 @@ theorem decimalInput {c : Char} (h : Context s p stop st (.char c :: xs) m)
     (init : Init m) (digit : Reader.digit (head (.char c :: xs)))
     (base : reserve p + 240 ≤ budget) (lo : budget + cost (.char c :: xs) ≤ gas+39) :
     Step s p stop st (.char c :: xs) budget (evaluate s.work.vars (splitArgs (.char c :: xs)).1)
-      (exec gas 10096 m) := by
+      (exec gas pc%L.integerDigit m) := by
   have code : (head (.char c :: xs)).toNat = c.toNat := Store.printable_byte (h.cur.ok c (by simp))
   have digits : 48 ≤ c.toNat ∧ c.toNat < 58 := by rw [← code]; exact digit
   have no : c ≠ ' ' ∧ c ≠ '+' ∧ c ≠ '-' ∧ c ≠ '(' ∧ c ≠ '"' := by
@@ -105,17 +105,17 @@ theorem decimalInput {c : Char} (h : Context s p stop st (.char c :: xs) m)
   exact takeDigit (fun {_} _ => loop _ _ _ _ _ _ _) (fun {_} ate => ate) h ready (by decide)
     dec out (by omega) lo
 
-verify_pc 10144 .. 10184
+verify_pc L.based .. L.prefixSpace_20
 
-theorem skipBase : DropOne 10160 10188 := by drop_one 10160 to 10188
+theorem skipBase : DropOne pc%L.skipBase pc%L.firstBasedDigit := by drop_one L.skipBase to L.firstBasedDigit
 
 private theorem selectBase (cur : Cursor stop (x :: xs) m)
     (tag : x = .hex ∧ r = .hex ∨ x = .octal ∧ r = .octal) (gas : Nat) :
-    ∃ g t, gas ≤ g ∧ exec (gas+4) 10144 m = exec g 10160 t ∧
+    ∃ g t, gas ≤ g ∧ exec (gas+4) pc%L.based m = exec g pc%L.skipBase t ∧
       Frame m t [.X8] ∧ r.ready t := by
-  execute_pc 10144 .. 10152
+  execute_pc L.based .. L.based_8
   rcases tag with ⟨rfl,rfl⟩ | ⟨rfl,rfl⟩
-  · rw [ite_eq_right (by simp [compared_eq, get_put, cur.val]; rfl), more (at10156 _)]
+  · rw [ite_eq_right (by simp [compared_eq, get_put, cur.val]; rfl), more (step%L.based_12 _)]
     refine ⟨_, _, by omega, rfl, ?_, ?_⟩
     · keep_registers
     · intro _; simp [get_put]; rfl
@@ -132,7 +132,9 @@ private theorem basedResult (vars : Values) (xs : Code)
   dsimp only
   rw [skipSpaces]
   have parse : operand (splitArgs (x :: xs)).1 = Spec.Parser.based r.radix (splitArgs xs).1 := by
-    rcases tag with ⟨rfl,rfl⟩ | ⟨rfl,rfl⟩ <;> rw [split_cons _ (by decide) (by decide) (by decide)] <;> rfl
+    rcases tag with ⟨rfl,rfl⟩ | ⟨rfl,rfl⟩ <;>
+      rw [split_cons _ (by decide) (by decide) (by decide)] <;> dsimp only <;>
+      rw [operand] <;> first | rfl | simp
   rw [Spec.Parser.based] at parse
   generalize unsigned r.radix 0 (splitArgs xs).1 = pair at parse ⊢
   obtain ⟨n, rest⟩ := pair
@@ -146,7 +148,7 @@ private theorem basedResult (vars : Values) (xs : Code)
 theorem basedInput (h : Context s p stop st (x :: xs) m) (init : Init m)
     (tag : x = .hex ∧ r = .hex ∨ x = .octal ∧ r = .octal)
     (base : reserve p + 240 ≤ budget) (lo : budget + cost (x :: xs) ≤ gas+39) :
-    Step s p stop st (x :: xs) budget (evaluate s.work.vars (splitArgs (x :: xs)).1) (exec gas 10144 m) := by
+    Step s p stop st (x :: xs) budget (evaluate s.work.vars (splitArgs (x :: xs)).1) (exec gas pc%L.based m) := by
   have ate : Consumed (x :: xs) xs := by
     rcases tag with ⟨rfl,_⟩ | ⟨rfl,_⟩ <;> exact Consumed.one _ _
   have one : (tokenBytes x).length = 1 := by rcases tag with ⟨rfl,_⟩ | ⟨rfl,_⟩ <;> rfl
@@ -160,7 +162,7 @@ theorem basedInput (h : Context s p stop st (x :: xs) m) (init : Init m)
   have after := (h.keep fr).move ft cur tail.spaces (spaces_twice _) ate.spaces.suffix
   have clear := (init.keep fr).keep ft
   have acc : Acc r 0 t := ⟨Base.ready_keep ready ft, clear.kind, clear.sign, clear.value⟩
-  have pc : r.test = 10188 := by rcases tag with ⟨_,rfl⟩ | ⟨_,rfl⟩ <;> rfl
+  have pc : r.test = pc%L.firstBasedDigit := by rcases tag with ⟨_,rfl⟩ | ⟨_,rfl⟩ <;> rfl
   rw [basedResult _ _ tag, step, read, ← pc]
   exact loop _ _ _ _ _ _ _ after acc (by cases r <;> decide) ate.spaces (by omega) (by omega)
 

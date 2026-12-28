@@ -15,7 +15,7 @@ open Packed
 variable {s t : CPU.State} {v : Value} {kind : NumericType} {p : Precision}
   {x : Magnitude} {gas n : Nat} {neg : Bool} {rs : List XReg}
 
-verify_pc 9712 .. 9720
+verify_pc L.promoteInteger .. L.promoteInteger_8
 
 private theorem fromSmall (p : Precision) (bound : n ≤ 32768) :
     Storable p (fromNat p n) ∧ (fromNat p n).m % 256 = 0 ∧
@@ -29,7 +29,7 @@ private theorem fromSmall (p : Precision) (bound : n ≤ 32768) :
 
 private theorem fromLow (code : s.get .X15 = widthCode p) (high : s.get .X21 = 0)
     (val : (s.get .X17).toNat = n) (gas : Nat) :
-    ∃ g t, gas ≤ g ∧ exec (gas+342) 8184 s = exec g (CPU.returnPC s .X30) t ∧
+    ∃ g t, gas ≤ g ∧ exec (gas+342) pc%L.normalise s = exec g (CPU.returnPC s .X30) t ∧
       Frame s t mathRegs ∧ Number p (fromNat p n) t := by
   obtain ⟨a, fa, one, half, run⟩ := Normalize.init s (gas+337)
   rw [ite_eq_left ((fa.reg _ (by decide)).trans high)] at run
@@ -40,13 +40,13 @@ private theorem fromLow (code : s.get .X15 = widthCode p) (high : s.get .X21 = 0
   have exp : r.get .X14 = 0 := by simp [r, get_compared, get_put]
   have fmt := (prior.reg .X15 (by decide)).trans code
   rw [run]
-  execute_pc 8252 .. 8260
-  change ∃ g t, _ ∧ exec (gas+334) (if r.equal then 8348 else 8264) r = _ ∧ _
+  execute_pc L.lowLimb .. L.lowLimb_8
+  change ∃ g t, _ ∧ exec (gas+334) (if r.equal then pc%L.normalDone else pc%L.lowLimb_12) r = _ ∧ _
   have test : r.equal = true ↔ n = 0 := by
     change (r.get .X17 == 0) = true ↔ n = 0
     rw [beq_iff_eq, ← BitVec.toNat_inj, mag]; rfl
   by_cases zero : n = 0
-  · rw [ite_eq_left (test.mpr zero), more (at8348 _), prior.ret, zero]
+  · rw [ite_eq_left (test.mpr zero), more (step%L.normalDone _), prior.ret, zero]
     exact ⟨gas+333, r, by omega, rfl, prior.weaken (by decide), fmt, exp, mag.trans zero⟩
   · rw [ite_eq_right (mt test.mp zero)]
     obtain ⟨g, t, fuel, step, ft, number⟩ := Normalize.low_result fmt
@@ -58,7 +58,7 @@ private theorem fromLow (code : s.get .X15 = widthCode p) (high : s.get .X21 = 0
 theorem promote (code : s.get .X8 = widthCode p) (val : (s.get .X17).toNat = n)
     (sign : s.get .X23 = signWord neg) (small : n ≤ 32768) (zero : n = 0 → neg = false)
     (gas : Nat) :
-    ∃ g t, gas ≤ g ∧ exec (gas+345) 9712 s = exec g (CPU.returnPC s .X30) t ∧
+    ∃ g t, gas ≤ g ∧ exec (gas+345) pc%L.promoteInteger s = exec g (CPU.returnPC s .X30) t ∧
       Frame s t regs ∧ Holds t (pack p neg (fromNat p n)) := by
   let a := (s.put .X15 (s.get .X8)).put .X21 0
   have fr : Frame s a [.X15,.X21] := (Frame.refl.put (by decide)).put (by decide)
@@ -66,7 +66,7 @@ theorem promote (code : s.get .X8 = widthCode p) (val : (s.get .X17).toNat = n)
     (by simp [a, get_put, code]) (by simp [a, get_put]) (by rw [fr.reg _ (by decide), val]) gas
   obtain ⟨ok, aligned, nz⟩ := fromSmall p small
   rw [fr.ret] at run
-  execute_pc 9712 .. 9720
+  execute_pc L.promoteInteger .. L.promoteInteger_8
   exact ⟨g, t, fuel, run, (fr.weaken (by decide)).trans (ft.weaken (by decide)),
     packHolds number ok aligned (fun h => zero (nz h))
       ((ft.reg _ (by decide)).trans ((fr.reg _ (by decide)).trans sign))⟩

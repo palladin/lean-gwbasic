@@ -50,8 +50,8 @@ theorem one (numbers : Numbers) (buf : Buffer stop (x :: xs) m) (ok : Lexical.al
 
 theorem body (numbers : Numbers) (shape : Shape mode xs) (buf : Buffer stop xs m)
     (pos : m.get .X4 = .ofNat 64 (address stop xs)) (budget : reserve + 15 + 1900 * weight xs ≤ gas) :
-    ∃ g t, reserve ≤ g ∧ segment gas 6096 m =
-        Trace.emit (encoded (Spec.expand xs)) (segment g 7072 t) ∧
+    ∃ g t, reserve ≤ g ∧ segment gas pc%L.listBody m =
+        Trace.emit (encoded (Spec.expand xs)) (segment g pc%L.listEol t) ∧
       Saved m t ∧ t.get .X4 = .ofNat 64 (stop+1) ∧ Printable (encoded (Spec.expand xs)) := by
   induction xs generalizing gas m mode with
   | nil =>

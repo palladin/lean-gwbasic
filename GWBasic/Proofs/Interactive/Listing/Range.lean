@@ -51,13 +51,13 @@ theorem range_eq {w : Workspace} (ord : Store.Ordered w.lines) (r : LineRange) :
   change w.lines.filter keep = _
   conv => lhs; rw [← cut, List.filter_append, pre, post, List.nil_append, filter_upper ordered b]
 
-verify_pc 6040 .. 6064
+verify_pc L.listStart .. L.listNext_20
 
 theorem listNext {pre ls : List Line} (h : Active s loc m)
     (split : s.work.lines = pre ++ ls) (pos : m.get .X10 = .ofNat 64 (start pre))
     (num : m.get .X5 = .ofNat 64 (first ls)) (hi : last ≤ 65529)
     (top : m.get .X8 = .ofNat 64 last) (enough : 34 ≤ gas) :
-    Sim (Spec.listLines .terminal s loc (ls.takeWhile (·.number ≤ last))) (exec gas 6044 m) := by
+    Sim (Spec.listLines .terminal s loc (ls.takeWhile (·.number ≤ last))) (exec gas pc%L.listNext m) := by
   obtain ⟨k, rfl⟩ := splitGas gas 6
   obtain ⟨lim, fit, _⟩ := h.suffix split
   have bound : (m.get .X11 ≤ m.get .X10) ↔ (records ls).length = 0 := by
@@ -65,7 +65,7 @@ theorem listNext {pre ls : List Line} (h : Active s loc m)
     omega
   let a := compared m .X10 (m.get .X11)
   have act := h.cmp .X10 (m.get .X11)
-  rw [more (at6044 _), BitVec.shiftLeft_zero, more (at6048 _), compared_ge]
+  rw [more (step%L.listNext _), BitVec.shiftLeft_zero, more (step%L.listNext_4 _), compared_ge]
   simp only [decide_eq_true_eq, bound]
   cases ls with
   | nil =>
@@ -80,13 +80,13 @@ theorem listNext {pre ls : List Line} (h : Active s loc m)
     have upper : (a.get .X5 ≤ a.get .X8) ↔ l.number ≤ last := by
       rw [get_compared, get_compared, num, top, Store.ofNat_ge (by omega) (by omega)]
     have act' := act.cmp .X8 (a.get .X5)
-    rw [ite_eq_right ne, more (at6052 _), BitVec.shiftLeft_zero, more (at6056 _),
+    rw [ite_eq_right ne, more (step%L.listNext_8 _), BitVec.shiftLeft_zero, more (step%L.listNext_12 _),
       compared_ge, List.takeWhile_cons]
     have test : (!decide (a.get .X5 ≤ a.get .X8)) = true ↔ ¬ l.number ≤ last := by
       simp [upper]
     by_cases included : l.number ≤ last
     · rw [ite_eq_left (decide_eq_true included), ite_eq_right (mt test.mp (fun no => no included)),
-        more (at6060 _), more (at6064 _), compared_eq, act'.direct]
+        more (step%L.listNext_16 _), more (step%L.listNext_20 _), compared_eq, act'.direct]
       have normal : ¬ (mode loc == 3) = true := by cases loc <;> simp [mode] <;> decide
       rw [ite_eq_right normal]
       exact nextListing ⟨act'.cmp .X24 3, pre, l, post, last, split, included, hi, rfl, pos, num, top⟩ (by omega)
@@ -97,11 +97,11 @@ theorem listStart {r : LineRange} (h : Active s loc m)
     (lo : lower s.work r.first ≤ 65529) (hi : upperBound s.work r.last ≤ 65529)
     (minVal : m.get .X7 = .ofNat 64 (lower s.work r.first))
     (maxVal : m.get .X8 = .ofNat 64 (upperBound s.work r.last)) (enough : 663347 ≤ gas) :
-    Sim (Spec.listLines .terminal s loc (s.work.range r)) (exec gas 6040 m) := by
+    Sim (Spec.listLines .terminal s loc (s.work.range r)) (exec gas pc%L.listStart m) := by
   obtain ⟨k, rfl⟩ : ∃ k, gas = k+663312+1 := ⟨gas-663313, by omega⟩
-  obtain ⟨g, t, left, run, fr, pos, val⟩ := search h lo minVal 6044 k
-  change exec (k+663312) 4720 (m.put .X30 6044) = exec g 6044 t at run
-  rw [more (at6040 _), run, range_eq h.valid.order]
+  obtain ⟨g, t, left, run, fr, pos, val⟩ := search h lo minVal pc%L.listNext k
+  change exec (k+663312) pc%L.findLine (m.put .X30 pc%L.listNext) = exec g pc%L.listNext t at run
+  rw [more (step%L.listStart _), run, range_eq h.valid.order]
   exact listNext (h.keep fr) (Store.split_lines _ _).symm pos val hi
     ((fr.reg _ (by decide)).trans maxVal) (by omega)
 

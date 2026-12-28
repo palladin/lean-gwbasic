@@ -11,30 +11,30 @@ open Kraken.AArch64 (XReg)
 open Spec (Code spaces)
 open Spec.Parser (skipSeparators)
 
-verify_pc 4096 .. 4144
-verify_pc 4296 .. 4360
+verify_pc L.statement .. L.statementSpace_20
+verify_pc L.afterStatement .. L.afterSeparator_12
 
 def donePC (first : Bool) (b : UInt8) : Int64 :=
-  if b = 0 ∨ first = true ∧ b = 39 then 4372 else if first then 4148 else 4364
+  if b = 0 ∨ first = true ∧ b = 39 then pc%L.endLine else if first then pc%L.dispatchToken else pc%L.nextStatement
 
-def top (first : Bool) : Int64 := if first then 4096 else 4348
-def consume (first : Bool) : Int64 := if first then 4120 else 4320
+def top (first : Bool) : Int64 := if first then pc%L.statement else pc%L.afterSeparator
+def consume (first : Bool) : Int64 := if first then pc%L.statement_24 else pc%L.skipSeparator
 
-private def entryTests : List Test.Case := [⟨.eq, 0, 4372⟩, ⟨.eq, 39, 4372⟩, ⟨.ne, 58, 4148⟩]
-private def afterTests : List Test.Case := [⟨.eq, 58, 4320⟩, ⟨.eq, 0, 4372⟩]
+private def entryTests : List Test.Case := [⟨.eq, 0, pc%L.endLine⟩, ⟨.eq, 39, pc%L.endLine⟩, ⟨.ne, 58, pc%L.dispatchToken⟩]
+private def afterTests : List Test.Case := [⟨.eq, 58, pc%L.skipSeparator⟩, ⟨.eq, 0, pc%L.endLine⟩]
 
-private theorem atEntry : Test.Chain .X1 4120 4096 entryTests := by
-  test_chain 4096 to 4120
+private theorem atEntry : Test.Chain .X1 pc%L.statement_24 pc%L.statement entryTests := by
+  test_chain L.statement to L.statement_24
 
-private theorem afterColon : Test.Chain .X1 4364 4348 afterTests := by
-  test_chain 4348 to 4364
+private theorem afterColon : Test.Chain .X1 pc%L.nextStatement pc%L.afterSeparator afterTests := by
+  test_chain L.afterSeparator to L.nextStatement
 
 theorem skipOne (first : Bool) : DropOne (consume first) (top first) := by
   cases first
-  · change DropOne 4320 4348
-    drop_one 4320 to 4348
-  · change DropOne 4120 4096
-    drop_one 4120 to 4096
+  · change DropOne pc%L.skipSeparator pc%L.afterSeparator
+    drop_one L.skipSeparator to L.afterSeparator
+  · change DropOne pc%L.statement_24 pc%L.statement
+    drop_one L.statement_24 to L.statement
 
 variable {xs : Code} {stop gas reserve : Nat} {m : CPU.State}
 
@@ -44,13 +44,13 @@ private theorem check (first : Bool) (h : Cursor stop xs m) (gas : Nat) :
       Frame m t [] ∧ Cursor stop xs t := by
   cases first with
   | false =>
-    have spec : ∀ b : UInt8, Test.select 4364 (CPU.widen b) afterTests =
+    have spec : ∀ b : UInt8, Test.select pc%L.nextStatement (CPU.widen b) afterTests =
         if b = 58 then consume false else donePC false b := by decide +kernel
     obtain ⟨g, t, lo, run, fr, cur⟩ := h.tests afterColon (gas+2)
     rw [spec] at run
     exact ⟨g, t, by omega, run, fr, cur⟩
   | true =>
-    have spec : ∀ b : UInt8, Test.select 4120 (CPU.widen b) entryTests =
+    have spec : ∀ b : UInt8, Test.select pc%L.statement_24 (CPU.widen b) entryTests =
         if b = 58 then consume true else donePC true b := by decide +kernel
     obtain ⟨g, t, lo, run, fr, cur⟩ := h.tests atEntry gas
     rw [spec] at run

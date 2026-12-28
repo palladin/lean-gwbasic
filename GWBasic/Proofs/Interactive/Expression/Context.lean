@@ -39,7 +39,7 @@ structure Context (s : Spec.State) (p : Spec.Cursor) (stop : Nat) (st : Stack)
   shape : Reach xs
   free : spaces xs = xs
   saved : Saved st m
-  room : st.ops.length + weight xs ≤ capacity
+  room : st.ops.length + 6 * weight xs ≤ 6 * capacity
 
 structure Init (m : CPU.State) : Prop where
   sign : m.get .X23 = 0
@@ -79,17 +79,17 @@ theorem Consumed.spaces (h : Consumed xs ys) : Consumed xs (Spec.spaces ys) := b
     exact Nat.lt_of_le_of_lt (List.dropWhile_sublist _).length_le h.shorter
   · rw [split_spaces]; exact h.rest
 
-def cost (xs : Code) := 520 * weight xs + 6 * size xs
+def cost (xs : Code) := 3000 * weight xs + 6 * size xs
 
 theorem Consumed.cost (h : Consumed xs ys) :
-    Expression.cost ys + 520 ≤ Expression.cost xs := by
+    Expression.cost ys + 3000 ≤ Expression.cost xs := by
   have := size_le h.suffix
   have := h.weight
   unfold Expression.cost
   omega
 
 theorem Consumed.skip (h : Consumed xs ys) (ok : Store.CodeOK ys) :
-    Expression.cost (Spec.spaces ys) + 520 + leading (packed ys)*6 ≤ Expression.cost xs := by
+    Expression.cost (Spec.spaces ys) + 3000 + leading (packed ys)*6 ≤ Expression.cost xs := by
   have := h.cost
   have := leading_size ok
   have := weight_le (show Spec.spaces ys <:+ ys from List.dropWhile_suffix _)
@@ -98,7 +98,7 @@ theorem Consumed.skip (h : Consumed xs ys) (ok : Store.CodeOK ys) :
 
 def reserve (p : Spec.Cursor) := if p.line.isSome then 1160000 else 66000
 
-theorem enough (p : Spec.Cursor) : reserve p + 3400*capacity + 6*2295 + 5000 ≤ 1245900 + extra p := by
+theorem enough (p : Spec.Cursor) : reserve p + 5880*capacity + 6*2295 + 5000 ≤ 2245900 + extra p := by
   unfold reserve extra
   split <;> decide
 
@@ -134,7 +134,7 @@ theorem Context.move (h : Context s p stop st xs m) (fr : Frame m t rs)
     (keep : ∀ r ∈ Expression.saved, r ∉ rs := by decide) : Context s p stop st ys t :=
   ⟨h.status.keep fr (fun r hr => keep r (List.mem_append_left _ hr)), cur, shape, free,
     h.saved.keep fr (fun r hr => keep r (List.mem_append_right _ hr)),
-    Nat.le_trans (Nat.add_le_add_left (weight_le sub) _) h.room⟩
+    Nat.le_trans (Nat.add_le_add_left (Nat.mul_le_mul_left 6 (weight_le sub)) _) h.room⟩
 
 theorem Context.keep (h : Context s p stop st xs m) (fr : Frame m t rs)
     (keep : ∀ r ∈ untouched, r ∉ rs := by decide) : Context s p stop st xs t :=

@@ -59,27 +59,27 @@ theorem Ready.keep (h : Ready m str) (fr : Frame m t rs)
     exact .float (by rw [fr.reg _ (keep _ (by decide))]; exact code)
       (out.frame fr (fun r hr => keep r (by simp [needed] at hr ⊢; grind)))
 
-verify_pc 7496 .. 7524
+verify_pc L.item_28 .. L.measureInteger_8
 
 private theorem integer {z : Int16} (val : Holds m (.integer z)) (gas : Nat) :
-    ∃ g t, gas ≤ g ∧ exec (gas+30) 7516 m = exec g 7528 t ∧
+    ∃ g t, gas ≤ g ∧ exec (gas+30) pc%L.measureInteger m = exec g pc%L.checkIntegerRow t ∧
       Scratch 64512 m t Format.saved ∧ Ready t (toString z.toInt.natAbs) ∧
       t.get .X6 = .ofNat 64 (toString z.toInt.natAbs).length := by
   let n := z.toInt.natAbs
   have small : n ≤ 65535 := Nat.le_trans (Conversion.intBound z) (by decide)
   obtain ⟨k, bound, w⟩ := Display.digits16 small
   obtain ⟨j, fuel⟩ : ∃ j, gas ≤ j ∧ gas+30 = j+1+7+5*k+2 := ⟨gas+20-5*k, by omega⟩
-  let a := (m.put .X16 (m.get .X17)).put .X30 7524
+  let a := (m.put .X16 (m.get .X17)).put .X30 pc%L.measureInteger_8
   have fr : Frame m a [.X16,.X30] := (Frame.refl.put (by decide)).put (by decide)
   have num : a.get .X16 = .ofNat 64 n := by
     unfold n
     rw [show a.get .X16 = m.get .X17 by simp [a, get_put], ← val.2.2]; simp
   obtain ⟨b, step, fb, len, power⟩ := Display.measure small w bound num (j+1)
   have run := segment_exec step
-  rw [show CPU.returnPC a .X30 = 7524 by simp [CPU.returnPC, a, get_put]; rfl] at run
+  rw [show CPU.returnPC a .X30 = pc%L.measureInteger_8 by simp [CPU.returnPC, a, get_put]; rfl] at run
   let t := b.put .X3 1
   have ft : Frame b t [.X3] := Frame.refl.put (by decide)
-  rw [fuel.2, more (at7516 _), more (at7520 _), run, more (at7524 _)]
+  rw [fuel.2, more (step%L.measureInteger _), more (step%L.measureInteger_4 _), run, more (step%L.measureInteger_8 _)]
   refine ⟨j, t, fuel.1, rfl, ((Scratch.frame fr).trans (Scratch.frame fb)).trans (Scratch.frame ft),
     .integer ?_ small w bound ?_ ((ft.reg _ (by decide)).trans power), ?_⟩
   · rw [ft.reg _ (by decide), fb.reg _ (by decide), fr.reg _ (by decide)]; exact val.2.1
@@ -89,28 +89,28 @@ private theorem integer {z : Int16} (val : Holds m (.integer z)) (gas : Nat) :
 
 private theorem float {prec : Precision} {bits : Nat}
     (val : Packed.Number prec (unpack prec bits) m) (fit : bits < 2^(prec.width+8)) (gas : Nat) :
-    ∃ g t, gas ≤ g ∧ exec (gas+2665) 7504 m = exec g 7528 t ∧
+    ∃ g t, gas ≤ g ∧ exec (gas+2665) pc%L.item_36 m = exec g pc%L.checkIntegerRow t ∧
       Scratch 64512 m t Format.saved ∧ Ready t (render prec bits false) ∧
       t.get .X6 = .ofNat 64 (render prec bits false).length := by
-  let a := (m.put .X7 0).put .X30 7512
+  let a := (m.put .X7 0).put .X30 pc%L.item_44
   have fr : Frame m a [.X7,.X30] := (Frame.refl.put (by decide)).put (by decide)
   obtain ⟨g, t, lo, step, ft, out, len⟩ := Format.format (listing := false) (val.frame fr) fit
     (by simp [a, get_put]; rfl) (gas+1)
   have run := segment_exec step
-  rw [show CPU.returnPC a .X30 = 7512 by simp [CPU.returnPC, a, get_put]; rfl] at run
+  rw [show CPU.returnPC a .X30 = pc%L.item_44 by simp [CPU.returnPC, a, get_put]; rfl] at run
   obtain ⟨j, rfl⟩ := splitGas g 1
-  rw [more (at7504 _), more (at7508 _), run, more (at7512 _)]
+  rw [more (step%L.item_36 _), more (step%L.item_40 _), run, more (step%L.item_44 _)]
   have keep := (Scratch.frame fr).trans ft
   have ne : t.get .X15 ≠ 2 := by rw [keep.reg _ (by decide), val.code]; cases prec <;> decide
   rw [count out.print] at len
   exact ⟨j, t, by omega, rfl, keep, .float ne out, len⟩
 
 theorem measure (val : Holds m v) (gas : Nat) :
-    ∃ g t, gas ≤ g ∧ exec (gas+2667) 7496 m = exec g 7528 t ∧
+    ∃ g t, gas ≤ g ∧ exec (gas+2667) pc%L.item_28 m = exec g pc%L.checkIntegerRow t ∧
       Scratch 64512 m t Format.saved ∧ Ready t v.magnitudeText ∧
       t.get .X6 = .ofNat 64 v.magnitudeText.length := by
   have fr : Frame m (compared m .X15 2) [] := Frame.refl.cmp
-  execute_pc 7496 .. 7500
+  execute_pc L.item_28 .. L.item_32
   cases v with
   | integer z =>
     rw [ite_eq_left (by rw [compared_eq, val.2.1]; rfl)]

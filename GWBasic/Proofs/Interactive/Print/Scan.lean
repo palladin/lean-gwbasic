@@ -8,26 +8,26 @@ open Spec (Code)
 
 variable {m t : CPU.State} {stop : Nat} {xs ys tail : Code} {cs : List Char} {rs : List XReg}
 
-verify_pc 7632 .. 7668
+verify_pc L.printString .. L.stringByte_28
 
-private theorem test : Test.Chain .X1 7664 7648 [⟨.eq,0,7672⟩,⟨.eq,34,7672⟩] := by
-  test_chain 7648 to 7664
+private theorem test : Test.Chain .X1 pc%L.stringByte_24 pc%L.stringByte_8 [⟨.eq,0,pc%L.stringEnd⟩,⟨.eq,34,pc%L.stringEnd⟩] := by
+  test_chain L.stringByte_8 to L.stringByte_24
 
 private theorem check (buf : Buffer stop xs m) (pos : m.get .X4 = .ofNat 64 (address stop xs))
     (gas : Nat) :
-    ∃ g t, gas ≤ g ∧ exec (gas+6) 7640 m =
-      exec g (if head xs = 0 ∨ head xs = 34 then 7672 else 7664) t ∧
+    ∃ g t, gas ≤ g ∧ exec (gas+6) pc%L.stringByte m =
+      exec g (if head xs = 0 ∨ head xs = 34 then pc%L.stringEnd else pc%L.stringByte_24) t ∧
       Frame m t scanRegs ∧ Cursor stop xs t := by
-  have load : ∃ t, exec (gas+6) 7640 m = exec (gas+4) 7648 t ∧
+  have load : ∃ t, exec (gas+6) pc%L.stringByte m = exec (gas+4) pc%L.stringByte_8 t ∧
       Frame m t scanRegs ∧ Cursor stop xs t := by
-    execute_pc 7640 .. 7644
+    execute_pc L.stringByte .. L.stringByte_4
     refine ⟨_,rfl,?_,buf.keep rfl,?_,?_⟩
     · keep_registers
     · simp [get_put,pos]
     · simp [get_put,read_put,pos,small_mask buf.fits,buf.read]
   obtain ⟨a,step,fa,cur⟩ := load
-  have select : ∀ b : UInt8, Test.select 7664 (CPU.widen b) [⟨.eq,0,7672⟩,⟨.eq,34,7672⟩] =
-      if b = 0 ∨ b = 34 then 7672 else 7664 := by decide +kernel
+  have select : ∀ b : UInt8, Test.select pc%L.stringByte_24 (CPU.widen b) [⟨.eq,0,pc%L.stringEnd⟩,⟨.eq,34,pc%L.stringEnd⟩] =
+      if b = 0 ∨ b = 34 then pc%L.stringEnd else pc%L.stringByte_24 := by decide +kernel
   obtain ⟨g,t,lo,run,ft,last⟩ := cur.tests test gas
   rw [select] at run
   exact ⟨g,t,lo,step.trans run,fa.trans (ft.weaken (by decide)),last⟩
@@ -35,7 +35,7 @@ private theorem check (buf : Buffer stop xs m) (pos : m.get .X4 = .ofNat 64 (add
 private theorem scan (q : '"' ∉ cs) (close : Closing ys tail)
     (buf : Buffer stop (chars cs ++ ys) m) (pos : m.get .X4 = .ofNat 64 (address stop (chars cs ++ ys)))
     (gas : Nat) :
-    ∃ g t, gas ≤ g ∧ exec (gas+6+8*cs.length) 7640 m = exec g 7672 t ∧
+    ∃ g t, gas ≤ g ∧ exec (gas+6+8*cs.length) pc%L.stringByte m = exec g pc%L.stringEnd t ∧
       Frame m t scanRegs ∧ Cursor stop ys t := by
   induction cs generalizing m gas with
   | nil =>
@@ -62,10 +62,10 @@ private theorem scan (q : '"' ∉ cs) (close : Closing ys tail)
       unfold b; rw [get_put, ite_eq_left rfl, cur.toBuffer.nextPtr cur.ptr rfl]
     obtain ⟨i,t,low,run,ft,last⟩ := ih (fun h => q (List.mem_cons_of_mem _ h)) (rest.keep fb.mem) ptr j
     rw [List.length_cons, Nat.mul_succ, ← Nat.add_assoc, first]
-    execute_pc 7664 .. 7668
+    execute_pc L.stringByte_24 .. L.stringByte_28
     exact ⟨i,t,by omega,run,fb.trans ft,last⟩
 
-verify_pc 7672 .. 7676
+verify_pc L.stringEnd .. L.stringEnd_4
 
 structure Span (m : CPU.State) (i : Nat) (bs : List UInt8) : Prop where
   start : m.get .X14 = .ofNat 64 i
@@ -81,7 +81,7 @@ abbrev stringRegs : List XReg := [.X14,.X15,.X6,.X27,.X1,.X4]
 
 theorem measureString (q : '"' ∉ cs) (close : Closing ys tail)
     (cur : Cursor stop (.char '"' :: (chars cs ++ ys)) m) (gas : Nat) :
-    ∃ g t, gas ≤ g ∧ exec (gas+10+8*cs.length) 7632 m = exec g 7680 t ∧
+    ∃ g t, gas ≤ g ∧ exec (gas+10+8*cs.length) pc%L.printString m = exec g pc%L.stringEnd_8 t ∧
       Frame m t stringRegs ∧ Cursor stop ys t ∧ t.get .X6 = .ofNat 64 cs.length ∧
       Span t (address stop (chars cs ++ ys)) (encoded (Spec.expand (chars cs))) := by
   let i := address stop (chars cs ++ ys)
@@ -109,10 +109,10 @@ theorem measureString (q : '"' ∉ cs) (close : Closing ys tail)
   rw [show packed (chars cs ++ ys) = packed (chars cs) ++ packed ys from List.flatMap_append,
     List.append_assoc, bytesAt.append] at bytes
   rw [show gas+10+8*cs.length = gas+2+6+8*cs.length+2 by omega, text]
-  execute_pc 7632 .. 7636
+  execute_pc L.printString .. L.printString_4
   simp only [get_put, ite_true]
   rw [run]
-  execute_pc 7672 .. 7676
+  execute_pc L.stringEnd .. L.stringEnd_4
   simp only [get_put, ite_true, reduceCtorEq, ite_false, BitVec.shiftLeft_zero]
   refine ⟨j,t,by omega,rfl,fr,after.keep ft,width,(ft.reg _ (by decide)).trans ptr,?_,?_,
     bytes.1.same fr.mem⟩

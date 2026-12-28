@@ -19,14 +19,14 @@ variable {a : Nat} {b : UInt8} {bs : List UInt8} {rs : List XReg}
 
 variable {power : Int} {listing whole : Bool}
 
-verify_pc 9144 .. 9148
+verify_pc L.fixedPad_24 .. L.fixedPad_28
 
-def fixedPC (point : Int) : Int64 := if point ≤ 0 then 9152 else 9096
+def fixedPC (point : Int) : Int64 := if point ≤ 0 then pc%L.fixedFraction else pc%L.fixedWhole
 
 private theorem fixedPositive (src : Input i cs s) (len : cs.length ≤ 16)
     (pos : s.get .X19 = 64512) (count : s.get .X16 = bias power)
     (flag : s.get .X3 = 1) (lo : 0 < power) (hi : power ≤ 16) (gas : Nat) :
-    ∃ g t, gas ≤ g ∧ segment (gas+340) 9096 s = segment g 9232 t ∧
+    ∃ g t, gas ≤ g ∧ segment (gas+340) pc%L.fixedWhole s = segment g pc%L.formatSuffix t ∧
       Wrote s t 64512 (encoded (fixed cs power)) fractionRegs ∧
       t.get .X3 = bit (decide ((cs.length : Int) ≤ power)) := by
   let k := power.toNat
@@ -39,7 +39,7 @@ private theorem fixedPositive (src : Input i cs s) (len : cs.length ≤ 16)
     (by omega) bound (by omega) m
   obtain ⟨l, rfl⟩ := splitGas g 2
   rw [fixed, ite_eq_right (by omega), off, run]
-  segment_pc 9144 .. 9148
+  segment_pc L.fixedPad_24 .. L.fixedPad_28
   rw [BitVec.shiftLeft_zero]
   have cmp : Frame u (compared u .X20 (u.get .X21)) [] := Frame.refl.cmp
   have part := w.after (cmp.weaken (by decide)) (cmp.reg _ (by decide))
@@ -73,7 +73,7 @@ theorem fixedLayout (src : Input i cs s) (ne : cs ≠ []) (len : cs.length ≤ 1
     (pos : s.get .X19 = 64512) (count : s.get .X16 = bias power)
     (flag : s.get .X3 = 1) (lo : (cs.length : Int) - power ≤ 16)
     (hi : power ≤ 16) (gas : Nat) :
-    ∃ g t, gas ≤ g ∧ segment (gas+340) (fixedPC power) s = segment g 9232 t ∧
+    ∃ g t, gas ≤ g ∧ segment (gas+340) (fixedPC power) s = segment g pc%L.formatSuffix t ∧
       Wrote s t 64512 (encoded (fixed cs power)) fractionRegs ∧
       t.get .X3 = bit (decide ((cs.length : Int) ≤ power)) := by
   rw [fixedPC]

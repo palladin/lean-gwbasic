@@ -71,7 +71,7 @@ def Emit (pc next : Int64) (r : XReg) : Prop :=
     CPU.byte (s.get r) = b → ∀ gas : Nat,
     ∃ t, segment (gas+3) pc s = segment gas next t ∧ Wrote s t a [b] byteRegs
 
-macro "emit_one " x:ident y:ident z:ident : tactic => `(tactic| (
+macro "emit_one " x:term:max y:term:max z:term:max : tactic => `(tactic| (
   intro s a b pos fit val gas
   rw [internal ($x _), internal ($y _), internal ($z _)]
   simp [get_put, pos, small_mask fit, val, get_write]
@@ -80,34 +80,34 @@ macro "emit_one " x:ident y:ident z:ident : tactic => `(tactic| (
     all_goals keep_registers
   · simp [get_put, get_write, BitVec.ofNat_add]))
 
-verify_pc 9120 .. 9128
-theorem emit9120 : Emit 9120 9132 .X0 := by emit_one at9120 at9124 at9128
+verify_pc L.fixedPad .. L.fixedPad_8
+theorem emit9120 : Emit pc%L.fixedPad pc%L.fixedPad_12 .X0 := by emit_one step%L.fixedPad step%L.fixedPad_4 step%L.fixedPad_8
 
-verify_pc 9160 .. 9168
-theorem emit9160 : Emit 9160 9172 .X0 := by emit_one at9160 at9164 at9168
+verify_pc L.fixedFraction_8 .. L.fixedFraction_16
+theorem emit9160 : Emit pc%L.fixedFraction_8 pc%L.fixedFraction_20 .X0 := by emit_one step%L.fixedFraction_8 step%L.fixedFraction_12 step%L.fixedFraction_16
 
-verify_pc 9184 .. 9192
-theorem emit9184 : Emit 9184 9196 .X0 := by emit_one at9184 at9188 at9192
+verify_pc L.leadingZeros_8 .. L.leadingZeros_16
+theorem emit9184 : Emit pc%L.leadingZeros_8 pc%L.leadingZeros_20 .X0 := by emit_one step%L.leadingZeros_8 step%L.leadingZeros_12 step%L.leadingZeros_16
 
-verify_pc 9220 .. 9228
-theorem emit9220 : Emit 9220 9232 .X0 := by emit_one at9220 at9224 at9228
+verify_pc L.formatZero_8 .. L.formatZero_16
+theorem emit9220 : Emit pc%L.formatZero_8 pc%L.formatSuffix .X0 := by emit_one step%L.formatZero_8 step%L.formatZero_12 step%L.formatZero_16
 
-verify_pc 9264 .. 9272
-theorem emit9264 : Emit 9264 9276 .X0 := by emit_one at9264 at9268 at9272
+verify_pc L.appendSuffix .. L.appendSuffix_8
+theorem emit9264 : Emit pc%L.appendSuffix pc%L.formatDone .X0 := by emit_one step%L.appendSuffix step%L.appendSuffix_4 step%L.appendSuffix_8
 
-verify_pc 9304 .. 9312
-theorem emit9304 : Emit 9304 9316 .X0 := by emit_one at9304 at9308 at9312
+verify_pc L.scientific_16 .. L.scientific_24
+theorem emit9304 : Emit pc%L.scientific_16 pc%L.scientific_28 .X0 := by emit_one step%L.scientific_16 step%L.scientific_20 step%L.scientific_24
 
-verify_pc 9328 .. 9336
-theorem emit9328 : Emit 9328 9340 .X0 := by emit_one at9328 at9332 at9336
+verify_pc L.scientific_40 .. L.scientific_48
+theorem emit9328 : Emit pc%L.scientific_40 pc%L.scientific_52 .X0 := by emit_one step%L.scientific_40 step%L.scientific_44 step%L.scientific_48
 
-verify_pc 9360 .. 9368
-theorem emit9360 : Emit 9360 9372 .X0 := by emit_one at9360 at9364 at9368
+verify_pc L.writeMarker .. L.writeMarker_8
+theorem emit9360 : Emit pc%L.writeMarker pc%L.writeMarker_12 .X0 := by emit_one step%L.writeMarker step%L.writeMarker_4 step%L.writeMarker_8
 
-verify_pc 9404 .. 9412
-theorem emit9404 : Emit 9404 9416 .X0 := by emit_one at9404 at9408 at9412
+verify_pc L.expSign .. L.expSign_8
+theorem emit9404 : Emit pc%L.expSign pc%L.expSign_12 .X0 := by emit_one step%L.expSign step%L.expSign_4 step%L.expSign_8
 
-verify_pc 9432 .. 9440
-theorem emit9432 : Emit 9432 9444 .X22 := by emit_one at9432 at9436 at9440
+verify_pc L.expSign_28 .. L.expSign_36
+theorem emit9432 : Emit pc%L.expSign_28 pc%L.expSign_40 .X22 := by emit_one step%L.expSign_28 step%L.expSign_32 step%L.expSign_36
 
 end GWBasic.Proofs.Interactive.Entry.Format

@@ -11,7 +11,7 @@ open Kraken.AArch64 (XReg)
 open Spec (Line)
 open Scan (Staged)
 
-verify_pc 5340 .. 5360
+verify_pc L.resize .. L.resize_20
 
 inductive Outcome (w : Spec.Workspace) : Except Spec.Diagnostic Spec.Workspace → Cycle Model.State → Prop
   | ok {w' t} (stored : Stored w' t) : Outcome w (.ok w') (.pure (.next (Model.accept [] t)))
@@ -49,8 +49,8 @@ structure Target (w : Spec.Workspace) (pre post : List Line) (l : Line) (i : Nat
 abbrev resizeRegs : List XReg := [.X0, .X8, .X15]
 
 private theorem compute (h : Target w pre post l i s) (gas : Nat) :
-    ∃ t, exec (gas+6) 5340 s =
-        exec gas (if (records (updated pre post l)).length > 60300 then 11600 else 5364) t ∧
+    ∃ t, exec (gas+6) pc%L.resize s =
+        exec gas (if (records (updated pre post l)).length > 60300 then pc%L.memoryError else pc%L.resize_24) t ∧
       Frame s t resizeRegs ∧ t.get .X15 = .ofNat 64 (start pre + (added l).length) ∧
       t.get .X8 = .ofNat 64 (start (updated pre post l)) := by
   have stop : start (updated pre post l) = (records post).length + (start pre + (added l).length) := by
@@ -63,10 +63,10 @@ private theorem compute (h : Target w pre post l i s) (gas : Nat) :
     generalize BitVec.ofNat 64 i = x
     generalize BitVec.ofNat 64 (records post).length = y
     bv_decide
-  have setup : ∃ t, exec (gas+6) 5340 s = exec (gas+2) 5356 t ∧ Frame s t resizeRegs ∧
+  have setup : ∃ t, exec (gas+6) pc%L.resize s = exec (gas+2) pc%L.resize_16 t ∧ Frame s t resizeRegs ∧
       t.get .X15 = .ofNat 64 (start pre + (added l).length) ∧
       t.get .X8 = .ofNat 64 (start (updated pre post l)) ∧ t.get .X0 = 61325 := by
-    execute_pc 5340 .. 5352
+    execute_pc L.resize .. L.resize_12
     refine ⟨_, rfl, ?_, ?_, ?_, ?_⟩
     · keep_registers
     all_goals simp [-List.length_flatMap, get_put, h.dest, h.len, h.src, h.endPtr, sub, stop, ← BitVec.ofNat_add]
@@ -83,12 +83,12 @@ private theorem compute (h : Target w pre post l i s) (gas : Nat) :
       ofNat_ge (by decide) bound, start]
     omega
   refine ⟨compared a .X8 (a.get .X0), ?_, fr.cmp, dst, last⟩
-  rw [run, more (at5356 _), BitVec.shiftLeft_zero, more (at5360 _), compared_ge]
+  rw [run, more (step%L.resize_16 _), BitVec.shiftLeft_zero, more (step%L.resize_20 _), compared_ge]
   simp only [cmp]
 
 theorem resize (h : Target w pre post l i s) (small : l.number ≤ 65529)
     (budget : 21006 + 8*(records post).length ≤ gas) :
-    Outcome w (resized pre post l) (exec gas 5340 s) := by
+    Outcome w (resized pre post l) (exec gas pc%L.resize s) := by
   obtain ⟨k, rfl⟩ := splitGas gas 6
   obtain ⟨t, run, fr, dst, last⟩ := compute h k
   have staged := keepStage h.toStaged fr

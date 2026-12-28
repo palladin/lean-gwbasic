@@ -18,17 +18,17 @@ inductive Message : Int64 → Int64 → List UInt8 → Prop where
       (load : ∀ s, atInstruction pc s =
         .ok (.internal, located (pc + 4) (s.put .X0 (CPU.widen b))))
       (bl : ∀ s, atInstruction (pc + 4) s =
-        .ok (.internal, located 12088 (s.put .X30 (pc + 8).toUInt64.toBitVec)))
+        .ok (.internal, located pc%L.device_put (s.put .X30 (pc + 8).toUInt64.toBitVec)))
       (more : Message (pc + 8) dst bs) :
       Message pc dst (b :: bs)
 
 theorem device_put (s : CPU.State) (gas : Nat) :
-    exec (gas + 1) 12088 s =
+    exec (gas + 1) pc%L.device_put s =
       .impure (.writeByte (CPU.byte (s.get .X0))) fun _ =>
         exec gas (CPU.returnPC s .X30) s := by
-  have act : atInstruction 12088 s =
+  have act : atInstruction pc%L.device_put s =
       .ok (.write (CPU.byte (s.get .X0)), located (CPU.returnPC s .X30) s) := by
-    rw [fetch 12088 (by decide)]
+    rw [fetch pc%L.device_put (by decide)]
     rfl
   unfold atInstruction at act
   rw [exec, segment, advance]
@@ -66,20 +66,20 @@ theorem Message.run {pc dst bs} (msg : Message pc dst bs) {w n} {s : CPU.State}
   have n30 : r ≠ .X30 := by rintro rfl; revert hr; decide
   exact fr.reg r (by simp [n0, n30])
 
-macro "emit_bytes" : tactic => `(tactic| (
+macro "emit_bytes" : tactic => `(tactic| set_option maxRecDepth 32000 in (
   repeat' (
     apply Message.byte
     · intro s; refine Eq.trans (fetch _ ?_ _) ?_ <;> first | decide | rfl
     · intro s
       refine Eq.trans (fetch _ ?_ _) ?_
       · decide
-      exact call _ (target "device_put" 12088 (by decide)) (by decide))
+      exact call _ (target "device_put" pc%L.device_put (by decide)) (by decide))
   exact Message.done))
 
-theorem crlf : Message 7212 7228 [13, 10] := by emit_bytes
+theorem crlf : Message pc%L.newline_4 pc%L.newline_20 [13, 10] := by emit_bytes
 
-theorem ok_message : Message 12028 12060 [79, 107, 13, 10] := by emit_bytes
+theorem ok_message : Message pc%L.ok_8 pc%L.ok_40 [79, 107, 13, 10] := by emit_bytes
 
-theorem syntax_message : Message 10880 10976 "Syntax error".toUTF8.data.toList := by emit_bytes
+theorem syntax_message : Message pc%L.syntax_8 pc%L.syntax_104 "Syntax error".toUTF8.data.toList := by emit_bytes
 
 end GWBasic.Proofs.Interactive.Entry

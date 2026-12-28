@@ -16,15 +16,15 @@ private def Resolved (w : Spec.Workspace) (n : Nat) (b : UInt8) (xs out name : L
     (target : Bool) (reserve : Nat) (choice : Option Spec.Keyword) (run : Cycle Model.State) : Prop :=
   ∃ (ts : Spec.Code) (tail : List UInt8) (actual : Bool), tail.length ≤ xs.length ∧
     resolve name xs choice = (ts, chars tail) ∧ ModeOK (nextMode target (char b) ts) actual tail ∧
-    Reached w n tail (out ++ ts.flatMap tokenBytes) actual 296 (reserve + allowance tail) run
+    Reached w n tail (out ++ ts.flatMap tokenBytes) actual pc%L.scan (reserve + allowance tail) run
 
 private theorem unmatched (h : Candidate w n i xs out name target s)
     (ordinary : nextMode target (char b) (tokens name) = target)
     (first : char b ≠ '?') (enough : reserve + allowance xs + 1597 ≤ gas) :
-    Resolved w n b xs out name target reserve none (exec gas 2456 s) := by
+    Resolved w n b xs out name target reserve none (exec gas pc%L.scan_after_SYSTEM s) := by
   obtain ⟨k, rfl⟩ := splitGas gas 13
   obtain ⟨g, t, room, ready, run⟩ := compareGO.run h (by decide) k
-  change exec (k+13) 2456 s = _ at run
+  change exec (k+13) pc%L.scan_after_SYSTEM s = _ at run
   rw [run]
   by_cases go : name = [71,79]
   · subst name
@@ -49,7 +49,7 @@ private theorem unmatched (h : Candidate w n i xs out name target s)
 
 private theorem remark (h : Tape w n i xs (out ++ [keywordByte .rem]) target s)
     (enough : reserve + allowance xs + 1597 ≤ gas) :
-    Resolved w n b xs out name target reserve (some .rem) (exec gas 504 s) := by
+    Resolved w n b xs out name target reserve (some .rem) (exec gas pc%L.literalTail s) := by
   unfold allowance at enough
   obtain ⟨g, rfl⟩ : ∃ g, gas = g + 4 + xs.length * 9 := ⟨gas-(4+xs.length*9), by omega⟩
   obtain ⟨j, k, t, ready, left, run⟩ := literal h g
@@ -61,7 +61,7 @@ private theorem remark (h : Tape w n i xs (out ++ [keywordByte .rem]) target s)
 
 private theorem data (h : Tape w n i xs (out ++ [keywordByte .data]) target s)
     (enough : reserve + allowance xs + 1597 ≤ gas) :
-    Resolved w n b xs out name target reserve (some .data) (exec gas 540 s) := by
+    Resolved w n b xs out name target reserve (some .data) (exec gas pc%L.dataFields s) := by
   unfold allowance at enough
   obtain ⟨g, rfl⟩ : ∃ g, gas = g + 6 + xs.length * 12 := ⟨gas-(6+xs.length*12), by omega⟩
   obtain ⟨seen, rest, parts, spec, j, k, t, ready, left, run⟩ := data_scan h false g
@@ -81,20 +81,20 @@ private theorem regular {keyword : Spec.Keyword}
   refine ⟨[.keyword keyword], xs, keyword.expectsLine, Nat.le_refl _, ?_, ?_, ?_⟩
   · cases keyword <;> first | rfl | contradiction
   · rw [keyword_mode first]; exact Or.inl rfl
-  · have pc : afterKeyword keyword = if keyword.expectsLine then 292 else 284 := by
+  · have pc : afterKeyword keyword = if keyword.expectsLine then pc%L.scanTarget else pc%L.scanPlain := by
       cases keyword <;> first | rfl | contradiction
     rw [pc, show [Spec.Token.keyword keyword].flatMap tokenBytes = [keywordByte keyword] from rfl]
     obtain ⟨k, rfl⟩ := splitGas gas 2
     cases keyword.expectsLine
-    · rw [ite_eq_right (by decide), more (Trim.at284 _), more (Trim.at288 _)]
+    · rw [ite_eq_right (by decide), more (step%Trim.L.scanPlain _), more (step%Trim.L.scanPlain_4 _)]
       exact ⟨_, k, _, h.setMode false, by omega, rfl⟩
-    · rw [ite_eq_left rfl, more (at292 _)]
+    · rw [ite_eq_left rfl, more (step%L.scanTarget _)]
       exact ⟨_, k+1, _, h.setMode true, by omega, rfl⟩
 
 private theorem resolveName (h : Candidate w n i xs out name target s)
     (ordinary : nextMode target (char b) (tokens name) = target)
     (first : char b ≠ '?') (enough : reserve + allowance xs + 1597 + 608 ≤ gas) :
-    Resolved w n b xs out name target reserve (lookupName name) (exec gas 724 s) := by
+    Resolved w n b xs out name target reserve (lookupName name) (exec gas pc%L.matchKeyword_4 s) := by
   obtain ⟨k, rfl⟩ := splitGas gas 608
   have result := recognize h k
   unfold lookupName
@@ -116,7 +116,7 @@ private theorem resolveName (h : Candidate w n i xs out name target s)
     exact regular kept first rem dat (by omega)
 
 set_option maxRecDepth 8192 in
-theorem correct : Handler 632 := by
+theorem correct : Handler pc%L.word := by
   intro w n i b xs out target s gas reserve h pc val enough
   obtain ⟨_, _, _, _, _, _, start, upper⟩ := first_letter b pc
   let size := (xs.takeWhile nameChar).length
@@ -136,7 +136,7 @@ theorem correct : Handler 632 := by
   obtain ⟨ts, rest, actual, bound, spec, mode, go⟩ := resolveName ready ordinary start budget
   rw [run]
   refine ⟨ts, rest, false, Nat.le_trans bound (by rw [List.length_drop]; omega),
-    ?_, actual, exec g 724 t, mode, go, rfl⟩
+    ?_, actual, exec g pc%L.matchKeyword_4 t, mode, go, rfl⟩
   have eq := word_spec pc xs target
   dsimp only at eq
   rw [spec] at eq

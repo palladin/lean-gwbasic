@@ -5,17 +5,17 @@ the entry points of the MBF routines. -/
 
 namespace GWBasic.Proofs.Interactive.Entry.Scan.Decimal
 
-verify_pc 3012 .. 3084
-verify_pc 3088 .. 3176
-verify_pc 3180 .. 3264
-verify_pc 3268 .. 3344
-verify_pc 3348 .. 3464
-verify_pc 3468 .. 3560
-verify_pc 3564 .. 3644
-verify_pc 3648 .. 3732
-verify_pc 3736 .. 3804
-verify_pc 3808 .. 3876
-verify_pc 3880 .. 3956
-verify_pc 3960 .. 4036
+verify_pc L.decimal .. L.decimalStart_28
+verify_pc L.literalDigit .. L.countDigit
+verify_pc L.accumulateDigit .. L.saveHighLimb_8
+verify_pc L.literalSpaces .. L.literalPoint_12
+verify_pc L.literalSuffix .. L.literalDefault_48
+verify_pc L.lineReference .. L.exponentD
+verify_pc L.exponentStart .. L.exponentChar_28
+verify_pc L.exponentChar_32 .. L.autoPrecision_12
+verify_pc L.buildFloat .. L.zeroSingle
+verify_pc L.applyPower .. L.literalRounding_8
+verify_pc L.literalOverflow .. L.literalOverflow_76
+verify_pc L.literalOverflow_80 .. L.emitLiteral_20
 
 end GWBasic.Proofs.Interactive.Entry.Scan.Decimal

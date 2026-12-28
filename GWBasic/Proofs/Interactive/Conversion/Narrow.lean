@@ -15,7 +15,7 @@ open Packed
 variable {s t : CPU.State} {v : Value} {kind : NumericType} {p : Precision}
   {x : Magnitude} {gas n : Nat} {neg : Bool} {rs : List XReg}
 
-verify_pc 9696 .. 9708
+verify_pc L.narrowSingle .. L.narrowSingle_12
 
 def cut (x : Magnitude) : Magnitude := ⟨x.m / 2^32, x.e⟩
 
@@ -31,11 +31,11 @@ private theorem roundAligned (ok : Normal .single x.m) :
     split <;> simp <;> omega
 
 private theorem reduce (regs : Number .double x s) (dest : s.get .X8 = 4) (gas : Nat) :
-    ∃ t, exec (gas+8) 9672 s = exec gas 8548 t ∧
+    ∃ t, exec (gas+8) pc%L.convert_24 s = exec gas pc%L.roundStorage t ∧
       Frame s t [.X0,.X15,.X17,.X20] ∧ Number .single (cut x) t := by
-  execute_pc 9672 .. 9684
+  execute_pc L.convert_24 .. L.convert_36
   rw [ite_eq_left (by simp [compared_eq, get_put, dest])]
-  execute_pc 9696 .. 9708
+  execute_pc L.narrowSingle .. L.narrowSingle_12
   refine ⟨_, rfl, ?_, ?_, ?_, ?_⟩
   · keep_registers
   · simp [get_put, get_compared, dest, widthCode]
@@ -95,7 +95,7 @@ private theorem afterRound {f : Spec.MBF64} (s : CPU.State)
       (by rw [eq]; rfl)), sg⟩
 
 theorem narrow {f : Spec.MBF64} (val : Holds s (.double f)) (dest : s.get .X8 = 4) (gas : Nat) :
-    ∃ g t, gas ≤ g ∧ exec (gas+36) 9672 s = exec g (CPU.returnPC s .X30) t ∧
+    ∃ g t, gas ≤ g ∧ exec (gas+36) pc%L.convert_24 s = exec g (CPU.returnPC s .X30) t ∧
       Frame s t regs ∧ Stage t ((Value.double f).coerceTo .single) := by
   obtain ⟨u, run, fr, number⟩ := reduce val.2 dest (gas+28)
   have valid := cut_valid (storable_unpack .double f.bits.toNat f.bits.toNat_lt)

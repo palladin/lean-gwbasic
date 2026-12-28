@@ -4,7 +4,7 @@ namespace GWBasic.Proofs.Interactive.Entry.Flow
 
 open GWBasic.Core GWBasic.AArch64
 open Kraken.AArch64 (XReg)
-open Diagnostic (at12112 at10976 at10980)
+open Diagnostic
 
 variable {s : Spec.State} {loc : Option Nat} {m : CPU.State} {gas : Nat}
   {d : Spec.Diagnostic} {r : Running} {dst : Int64}
@@ -21,7 +21,7 @@ theorem ErrorText.run (code : ErrorText d dst) (h : Active s loc m)
   let b := a.put .X30 (errorPC d+8).toUInt64.toBitVec
   have active := (h.col fr (column := 0) (by decide) reset).link (errorPC d+8).toUInt64.toBitVec
   have before : exec (u+3*len+2) (errorPC d+4) a = exec (u+3*len) (errorPC d+8) b := by
-    rw [code.notice, more (at12112 _), CPU.returnPC, get_put, ite_eq_left rfl]
+    rw [code.notice, more (step%L.device_diagnostic _), CPU.returnPC, get_put, ite_eq_left rfl]
   obtain ⟨t, saved, out⟩ := code.text.frame b u
   refine ⟨u, t, by omega, active.keep saved, ?_⟩
   rw [show gas+14+3*d.text.toUTF8.data.toList.length = gas+2+3*len+11+1 by unfold len; omega,
@@ -65,7 +65,7 @@ theorem report (h : Active s loc m) (plain : d ≠ .syntaxError ∨ loc = none)
     obtain rfl := plain.resolve_left (by simp)
     obtain ⟨g, t, left, active, run⟩ := Messages.syntaxError.run h k
     obtain ⟨m, rfl⟩ := splitGas g 2
-    rw [run, more (at10976 _), more (at10980 _), compared_eq, active.direct, ite_eq_left (by decide)]
+    rw [run, more (step%L.syntax_104 _), more (step%L.syntax_108 _), compared_eq, active.direct, ite_eq_left (by decide)]
     exact Match.start _ (Match.output _ (location (s := {s with column := 0}) (active.cmp .X24 1) (by omega)))
   obtain ⟨dst, code, next⟩ := label syntaxErr
   obtain ⟨g, t, left, active, run⟩ := code.run h k
@@ -73,15 +73,15 @@ theorem report (h : Active s loc m) (plain : d ≠ .syntaxError ∨ loc = none)
   rw [run, next]
   exact Match.start _ (Match.output _ (location (s := {s with column := 0}) active (by omega)))
 
-verify_pc 4
+verify_pc L.Linterrupt
 
-theorem interrupted (h : Active s loc m) (pending : s.pending = .interrupted loc) (pc : m.pc = 4) :
+theorem interrupted (h : Active s loc m) (pending : s.pending = .interrupted loc) (pc : m.pc = pc%L.Linterrupt) :
     Matches (Related r) (Spec.Session.execute s) (Model.execute none m) := by
   rw [Spec.Session.execute, Spec.step, pending]
-  have machine : Model.execute none m = exec slice 4 m := by
+  have machine : Model.execute none m = exec slice pc%L.Linterrupt m := by
     unfold exec segment Model.execute
-    rw [show located 4 m = m by unfold located; rw [← pc]]
-  rw [machine, show slice = 2097151+1 from rfl, more (at4 _)]
+    rw [show located pc%L.Linterrupt m = m by unfold located; rw [← pc]]
+  rw [machine, show slice = (slice-1)+1 from rfl, more (step%L.Linterrupt _)]
   exact report (d := .stopped) h (.inl (by decide)) (by decide)
 
 end GWBasic.Proofs.Interactive.Entry.Flow

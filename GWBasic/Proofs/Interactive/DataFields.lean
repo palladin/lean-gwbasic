@@ -11,18 +11,18 @@ open Reader (chars)
 variable {w : Spec.Workspace} {n i : Nat} {xs out : List UInt8}
   {target : Bool} {s : CPU.State} {b : UInt8}
 
-def dataPC (quoted : Bool) : Int64 := if quoted then 588 else 540
+def dataPC (quoted : Bool) : Int64 := if quoted then pc%L.quotedData else pc%L.dataFields
 def toggle (b : UInt8) (q : Bool) := if b == 34 then !q else q
 
-private theorem fieldTest : quoteTest 580 540 588 := by
+private theorem fieldTest : quoteTest pc%L.dataFields_40 pc%L.dataFields pc%L.quotedData := by
   intro gas s
-  rw [more (at580 _), more (at584 _)]
+  rw [more (step%L.dataFields_40 _), more (step%L.dataFields_44 _)]
   simp only [compared, Bool.not_eq_true', beq_eq_false_iff_ne, ne_eq, ite_not]
 
 private theorem colon (h : Tape w n i (58 :: xs) out target s) (gas : Nat) :
-    Reached w n (58 :: xs) out target 296 gas (exec (gas + 6) 540 s) := by
+    Reached w n (58 :: xs) out target pc%L.scan gas (exec (gas + 6) pc%L.dataFields s) := by
   have eq : (compared (peeking s) .X1 58).equal = true := beq_iff_eq.mpr (peek h).2
-  rw [dataFields.nextByte h, more (at556 _), more (at560 _), ite_eq_left eq]
+  rw [dataFields.nextByte h, more (step%L.dataFields_16 _), more (step%L.dataFields_20 _), ite_eq_left eq]
   exact ⟨_, _, _, (peek h).1.cmp .X1 58, Nat.le_refl _, rfl⟩
 
 private theorem field (h : Tape w n i (b :: xs) out target s)
@@ -42,9 +42,9 @@ private theorem field (h : Tape w n i (b :: xs) out target s)
       rw [show u.get .X1 = CPU.widen b from (push_reg _ _ _ _ .X1).trans val]
       exact byte_eq (b := b) (v := 34)
     have ready := (peek h).1.cmp .X1 58
-    change Reached _ _ _ _ _ _ _ (exec _ 540 _)
-    rw [dataFields.nextByte h, more (at556 _), more (at560 _), ite_eq_right off,
-      copyData.push ready val, fieldTest, show (if u.get .X1 = 34 then (588 : Int64) else 540) =
+    change Reached _ _ _ _ _ _ _ (exec _ pc%L.dataFields _)
+    rw [dataFields.nextByte h, more (step%L.dataFields_16 _), more (step%L.dataFields_20 _), ite_eq_right off,
+      copyData.push ready val, fieldTest, show (if u.get .X1 = 34 then (pc%L.quotedData : Int64) else pc%L.dataFields) =
         dataPC (toggle b false) by
           by_cases q : b = 34
           · rw [ite_eq_left (quote.mpr q), q]; rfl
@@ -56,10 +56,10 @@ private theorem field (h : Tape w n i (b :: xs) out target s)
       rw [show u.get .X1 = CPU.widen b from (push_reg _ _ _ _ .X1).trans (peek h).2]
       exact byte_eq (b := b) (v := 34)
     have ready := ((peek h).1.push b).cmp .X1 34
-    change Reached _ _ _ _ _ _ _ (exec _ 588 _)
+    change Reached _ _ _ _ _ _ _ (exec _ pc%L.quotedData _)
     rw [quotedData.nextByte h, copyQuotedData.push (peek h).1 (v := b) (peek h).2, inDataTest]
     by_cases last : b = 34
-    · rw [ite_eq_left (quote.mpr last), more (at628 _)]
+    · rw [ite_eq_left (quote.mpr last), more (step%L.quotedData_40 _)]
       refine ⟨_, gas+1, _, ready, by omega, ?_⟩
       rw [last]; rfl
     · rw [ite_eq_right (mt quote.mp last)]
@@ -70,11 +70,11 @@ private theorem field (h : Tape w n i (b :: xs) out target s)
 theorem data_scan (h : Tape w n i xs out target s) (q : Bool) (gas : Nat) :
     ∃ seen rest, xs = seen ++ rest ∧
       Spec.Tokenizer.dataFields q (chars xs) = (chars seen, chars rest) ∧
-      Reached w n rest (out ++ seen) target 296 (gas + rest.length * 12)
+      Reached w n rest (out ++ seen) target pc%L.scan (gas + rest.length * 12)
         (exec (gas + 6 + xs.length * 12) (dataPC q) s) := by
   induction xs generalizing s i out q gas with
   | nil =>
-    have reader : Reads (dataPC q) (if q then 604 else 556) := by
+    have reader : Reads (dataPC q) (if q then pc%L.quotedData_16 else pc%L.dataFields_16) := by
       cases q
       · exact dataFields
       · exact quotedData

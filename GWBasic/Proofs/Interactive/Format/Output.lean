@@ -36,7 +36,7 @@ theorem finishFixed {str : String} (text : Text str whole 17)
     (wr : Wrote s t 64512 (encoded str) layoutRegs)
     (flag : t.get .X3 = bit whole) (code : s.get .X15 = widthCode p)
     (mode : s.get .X7 = bit listing) (gas : Nat) :
-    ∃ g u, gas ≤ g ∧ segment (gas+11) 9232 t = segment g 9276 u ∧
+    ∃ g u, gas ≤ g ∧ segment (gas+11) pc%L.formatSuffix t = segment g pc%L.formatDone u ∧
       Wrote s u 64512 (encoded (str ++ suffix p listing whole)) layoutRegs ∧
       Output listing (str ++ suffix p listing whole) u := by
   have b := text.bound
@@ -58,7 +58,7 @@ theorem writeLayout (src : Input i cs s) (ne : cs ≠ []) (len : cs.length ≤ p
     (code : s.get .X15 = widthCode p) (pos : s.get .X19 = 64512)
     (val : s.get .X16 = bias (pointAt p power cs)) (lt : power.natAbs < 100)
     (flag : s.get .X3 = 1) (mode : s.get .X7 = bit listing) (gas : Nat) :
-    ∃ g t, gas ≤ g ∧ segment (gas+351) (layoutPC p power cs) s = segment g 9276 t ∧
+    ∃ g t, gas ≤ g ∧ segment (gas+351) (layoutPC p power cs) s = segment g pc%L.formatDone t ∧
       Wrote s t 64512 (encoded (layout p power listing cs)) layoutRegs ∧
       Output listing (layout p power listing cs) t := by
   have count := digitCount p

@@ -15,7 +15,7 @@ variable {p : Precision} {x : Magnitude} {s t : CPU.State} {gas reserve : Nat}
 open Display (Printable digit)
 variable {n k i : Nat} {cs : List Char}
 
-verify_pc 9016 .. 9044
+verify_pc L.stripTrailing .. L.testExponent
 
 abbrev trimRegs : List XReg := [.X0,.X21,.X27]
 
@@ -57,13 +57,13 @@ private theorem checkZero {c : Char} (d : c.isDigit = true) :
 
 private theorem pop (pos : s.get .X21 = .ofNat 64 (i+k+1))
     (start : s.get .X20 = .ofNat 64 i) (fit : i+k < 65536) (gas : Nat) :
-    ∃ t, segment (gas+3) 9016 s = segment gas (if k = 0 then 9044 else 9028) t ∧
+    ∃ t, segment (gas+3) pc%L.stripTrailing s = segment gas (if k = 0 then pc%L.testExponent else pc%L.stripTrailing_12) t ∧
       Frame s t trimRegs ∧ t.get .X21 = .ofNat 64 (i+k) := by
   have prev : s.get .X21 - 1 = .ofNat 64 (i+k) := by
     rw [pos, BitVec.ofNat_add (i+k) 1]; exact BitVec.add_sub_cancel _ _
   have eq : BitVec.ofNat 64 (i+k) = .ofNat 64 i ↔ k = 0 := by
     rw [Store.ofNat_eq (by omega) (by omega)]; omega
-  segment_pc 9016 .. 9024
+  segment_pc L.stripTrailing .. L.stripTrailing_8
   simp only [get_put, compared_eq, prev, start, ite_true, show XReg.X21 ≠ .X20 by decide,
     ite_false, BitVec.shiftLeft_zero, beq_iff_eq, eq]
   exact ⟨_, rfl, (Frame.refl.put (by decide)).cmp, by simp [get_compared, get_put]⟩
@@ -71,16 +71,16 @@ private theorem pop (pos : s.get .X21 = .ofNat 64 (i+k+1))
 private theorem checkLast {c : Char} (d : c.isDigit = true)
     (pos : s.get .X21 = .ofNat 64 i) (fit : i < 65536)
     (b : s.read (.ofNat 64 i) = c.toNat.toUInt8) (gas : Nat) :
-    ∃ t, segment (gas+4) 9028 s = segment gas (if c = '0' then 9016 else 9044) t ∧
+    ∃ t, segment (gas+4) pc%L.stripTrailing_12 s = segment gas (if c = '0' then pc%L.stripTrailing else pc%L.testExponent) t ∧
       Frame s t [.X0,.X27] := by
-  segment_pc 9028 .. 9040
+  segment_pc L.stripTrailing_12 .. L.stripTrailing_24
   simp only [get_put, read_put, compared_eq, pos, small_mask fit, b, ite_true, beq_iff_eq, checkZero d]
   exact ⟨_, rfl, ((Frame.refl.put (by decide)).put (by decide)).cmp⟩
 
 private theorem restore (pos : s.get .X21 = .ofNat 64 i) (gas : Nat) :
-    ∃ t, segment (gas+1) 9044 s = segment gas 9048 t ∧
+    ∃ t, segment (gas+1) pc%L.testExponent s = segment gas pc%L.testExponent_4 t ∧
       Frame s t trimRegs ∧ t.get .X21 = .ofNat 64 (i+1) := by
-  rw [internal (at9044 _)]
+  rw [internal (step%L.testExponent _)]
   refine ⟨_, rfl, Frame.refl.put (by decide), ?_⟩
   rw [get_put, ite_eq_left rfl, pos, BitVec.ofNat_add i 1]
   rfl
@@ -89,7 +89,7 @@ theorem trim (digits : Digits cs) (nz : ∃ c ∈ cs, c ≠ '0')
     (pos : s.get .X21 = .ofNat 64 (i+cs.length))
     (start : s.get .X20 = .ofNat 64 i) (fit : i+cs.length ≤ 65536)
     (buf : bytesAt s i (glyphs cs)) (gas : Nat) :
-    ∃ g t, gas ≤ g ∧ segment (gas+1+7*cs.length) 9016 s = segment g 9048 t ∧
+    ∃ g t, gas ≤ g ∧ segment (gas+1+7*cs.length) pc%L.stripTrailing s = segment g pc%L.testExponent_4 t ∧
       Frame s t trimRegs ∧ t.get .X21 = .ofNat 64 (i+(trimmed cs).length) := by
   induction cs using snocInduction generalizing s with
   | nil => simp at nz

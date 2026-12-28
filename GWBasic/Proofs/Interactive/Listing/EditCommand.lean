@@ -12,16 +12,16 @@ variable {s : Spec.State} {p : Spec.Cursor} {loc : Option Nat} {m : CPU.State}
 
 namespace Editing
 
-verify_pc 5556 .. 5604
-verify_pc 5672 .. 5696
+verify_pc L.editCmd .. L.editArgument_20
+verify_pc L.editSuffix .. L.editSuffix_24
 
-theorem emptyCheck : Test.Chain .X1 5608 5584 (boundaryTests 11124) := by
-  test_chain 5584 to 5608
+theorem emptyCheck : Test.Chain .X1 pc%L.editArgument_24 pc%L.editArgument (boundaryTests pc%L.undefinedLine) := by
+  test_chain L.editArgument to L.editArgument_24
 
-theorem endCheck : Test.Chain .X1 5696 5672 (boundaryTests 5700) := by
-  test_chain 5672 to 5696
+theorem endCheck : Test.Chain .X1 pc%L.editSuffix_24 pc%L.editSuffix (boundaryTests pc%L.editTarget) := by
+  test_chain L.editSuffix to L.editSuffix_24
 
-theorem space : DropOne 5556 5584 := by drop_one 5556 to 5584
+theorem space : DropOne pc%L.editCmd pc%L.editArgument := by drop_one L.editCmd to L.editArgument
 
 def response (s : Spec.State) (loc : Option Nat) (args : Code) :=
   if args = [] then Spec.report .terminal s loc .undefinedLine
@@ -45,7 +45,7 @@ theorem parser (start : Spec.Parser.skipSeparators p.body = .keyword .edit :: xs
 
 theorem executeEdit (render : Render) (correction : Correction) (h : Status s p stop m)
     (cur : Cursor stop xs m) (enough : 1246000 ≤ gas) :
-    Sim (response s p.line (splitArgs xs).1) (exec gas 5584 m) := by
+    Sim (response s p.line (splitArgs xs).1) (exec gas pc%L.editArgument m) := by
   obtain ⟨g, t, left, run, fr, next⟩ := cur.testEnd emptyCheck (by omega : 1245994+6 ≤ gas)
   have active := h.keep fr
   rw [run, response]
@@ -65,9 +65,9 @@ theorem executeEdit (render : Render) (correction : Correction) (h : Status s p 
     have init : Frame c d [.X7] := Frame.refl.put (by decide)
     have value : d.get .X7 = .ofNat 64 (s.work.resolve ref) := by
       simp [d, get_put, kept.reg .X17 (by decide), val]
-    rw [more (at5700 _)]
+    rw [more (step%L.editTarget _)]
     exact editLine render (act.active.keep init) small value (by omega)
-  · rw [more (at5696 _)]
+  · rw [more (step%L.editSuffix_24 _)]
     exact correction act (by omega)
 
 end Editing
@@ -75,7 +75,7 @@ end Editing
 theorem editCommand (render : Render) (correction : Correction) : Handle (.keyword .edit) := by
   intro s p stop gas m xs h start _ cur enough
   obtain ⟨g, t, lo, run, active, next⟩ := argument Editing.space h cur enough
-  change Sim _ (exec _ 5556 m)
+  change Sim _ (exec _ pc%L.editCmd m)
   rw [Editing.parser start, run]
   exact Editing.executeEdit render correction active next (by omega)
 

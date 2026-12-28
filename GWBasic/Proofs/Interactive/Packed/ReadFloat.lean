@@ -17,7 +17,7 @@ private theorem fraction (pos : s.get .X20 = .ofNat 64 (i+k))
     (endPtr : s.get .X19 = .ofNat 64 (i+(k+2))) (width : s.get .X15 = .ofNat 64 (k+2))
     (fits : i+k < 65536) (nz : 0 < k) (val : s.get .X17 = .ofNat 64 (n / 256^k))
     (buf : bytesAt s i (littleEndian n k)) (gas : Nat) :
-    ∃ t, segment (gas+3+6*k+1) 7976 s = segment gas (CPU.returnPC s .X30) t ∧
+    ∃ t, segment (gas+3+6*k+1) pc%L.readMantissa s = segment gas (CPU.returnPC s .X30) t ∧
       Frame s t fractionRegs ∧ t.get .X17 = .ofNat 64 (n*256) := by
   cases k with
   | zero => contradiction
@@ -31,8 +31,8 @@ private theorem fraction (pos : s.get .X20 = .ofNat 64 (i+k))
     obtain ⟨b, run, keep, acc⟩ := mantissa (by omega : i+k < 65536)
       ((fr.reg _ (by decide)).trans pos) idx ((fr.reg _ (by decide)).trans val) (buf.same fr.mem) (gas+3)
     have saved : Frame s b fractionRegs := (fr.weaken (by decide)).trans (keep.weaken (by decide))
-    rw [internal (at7976 _), BitVec.shiftLeft_zero, run]
-    segment_pc 8004 .. 8012
+    rw [internal (step%L.readMantissa _), BitVec.shiftLeft_zero, run]
+    segment_pc L.nextMantissaByte_24 .. L.nextMantissaByte_32
     have link : CPU.returnPC ((b.put .X0 0).put .X17 ((b.put .X0 0).get .X0 +
         ((b.put .X0 0).get .X17 <<< 8))) .X30 = CPU.returnPC s .X30 := by
       simp [CPU.returnPC, get_put, saved.reg .X30 (by decide)]
@@ -44,7 +44,7 @@ private theorem nonzero (pos : s.get .X20 = .ofNat 64 (i+(k+1)))
     (endPtr : s.get .X19 = .ofNat 64 (i+(k+2))) (width : s.get .X15 = .ofNat 64 (k+2))
     (count : k = lowCount p) (fits : i+k < 65536) (zero : s.get .X23 = 0)
     (buf : bytesAt s i (littleEndian n (k+1))) (gas : Nat) :
-    ∃ g t, gas ≤ g ∧ segment (gas+47) 7944 s = segment g (CPU.returnPC s .X30) t ∧
+    ∃ g t, gas ≤ g ∧ segment (gas+47) pc%L.readPacked_40 s = segment g (CPU.returnPC s .X30) t ∧
       Frame s t (.X23 :: fractionRegs) ∧ t.get .X17 = .ofNat 64 (significant p n * 256) ∧
       t.get .X23 = signWord (n.testBit (p.width-1)) := by
   subst k
@@ -68,7 +68,7 @@ private theorem nonzero (pos : s.get .X20 = .ofNat 64 (i+(k+1)))
 theorem readFloat (p : Precision) (bits : Nat) (lt : bits < 2^(p.width+8)) (gas : Nat)
     (fits : i+(lowCount p+2) ≤ 65536) (len : s.get .X15 = widthCode p)
     (pos : s.get .X19 = .ofNat 64 i) (buf : bytesAt s i (littleEndian bits (lowCount p+2))) :
-    ∃ g t, gas ≤ g ∧ segment (gas+57) 7904 s = segment g (CPU.returnPC s .X30) t ∧
+    ∃ g t, gas ≤ g ∧ segment (gas+57) pc%L.readPacked s = segment g (CPU.returnPC s .X30) t ∧
       Frame s t loadRegs ∧ t.get .X19 = .ofNat 64 (i+(lowCount p+2)) ∧
       Number p (unpack p bits) t ∧ t.get .X23 = signWord (sign p bits) := by
   let e := bits / 2^p.width
@@ -97,9 +97,9 @@ theorem readFloat (p : Precision) (bits : Nat) (lt : bits < 2^(p.width+8)) (gas 
   have test : b.equal = true ↔ e = 0 := by
     rw [show b = compared _ _ _ from rfl, compared_eq, get_put, ite_eq_right (by decide), exponent,
       beq_iff_eq, show (0 : Word) = .ofNat 64 0 from rfl, Store.ofNat_eq (by omega) (by decide)]
-  rw [pre, internal (at7932 _), internal (at7936 _), internal (at7940 _)]
+  rw [pre, internal (step%L.readPacked_28 _), internal (step%L.readPacked_32 _), internal (step%L.readPacked_36 _)]
   by_cases z : e = 0
-  · rw [ite_eq_left (test.mpr z), internal (at8060 _), link]
+  · rw [ite_eq_left (test.mpr z), internal (step%L.packedDone _), link]
     have mag : b.get .X17 = 0 := by simp [b, get_compared, get_put]
     rw [z] at exp
     unfold e at z
@@ -127,7 +127,7 @@ theorem readFloat (p : Precision) (bits : Nat) (lt : bits < 2^(p.width+8)) (gas 
 
 theorem readPacked (gas : Nat) (fits : i + bytes v.kind ≤ 65536) (len : s.get .X15 = width v.kind)
     (pos : s.get .X19 = .ofNat 64 i) (buf : bytesAt s i (valueBytes v)) :
-    ∃ g t, gas ≤ g ∧ segment (gas+57) 7904 s = segment g (CPU.returnPC s .X30) t ∧
+    ∃ g t, gas ≤ g ∧ segment (gas+57) pc%L.readPacked s = segment g (CPU.returnPC s .X30) t ∧
       Frame s t loadRegs ∧ t.get .X19 = .ofNat 64 (i+bytes v.kind) ∧ Holds t v := by
   cases v with
   | integer n =>
@@ -145,7 +145,7 @@ theorem readPacked (gas : Nat) (fits : i + bytes v.kind ≤ 65536) (len : s.get 
 theorem readCall (gas : Nat) (pc : Int64) (fits : i + bytes v.kind ≤ 65536)
     (len : s.get .X15 = width v.kind) (pos : s.get .X19 = .ofNat 64 i)
     (buf : bytesAt s i (valueBytes v)) :
-    ∃ g t, gas ≤ g ∧ segment (gas+57) 7904 (s.put .X30 pc.toUInt64.toBitVec) = segment g pc t ∧
+    ∃ g t, gas ≤ g ∧ segment (gas+57) pc%L.readPacked (s.put .X30 pc.toUInt64.toBitVec) = segment g pc t ∧
       Frame s t (.X30 :: loadRegs) ∧ t.get .X19 = .ofNat 64 (i+bytes v.kind) ∧ Holds t v := by
   let a := s.put .X30 pc.toUInt64.toBitVec
   have link : Frame s a [.X30] := Frame.refl.put (by decide)

@@ -99,7 +99,7 @@ theorem begin_scan {line} (sc : Scanner w line) (ok : LineOK line) :
     ∃ (xs : List UInt8) (i : Nat) (t : CPU.State) (g : Nat),
       Reader.chars xs = Spec.Tokenizer.trim (Reader.chars sc.text) ∧
       Tape w (sc.number.getD 65535) i xs [] false t ∧ Trim.budget ≤ g ∧
-      sc.run = exec g 296 t := by
+      sc.run = exec g pc%L.scan t := by
   obtain ⟨xs, i, t, g, src, ok', work, limit, direct, column, num, bound, input,
     x2, x3, x12, enough, run⟩ := Trim.prepare sc ok
   have := ok'.bound

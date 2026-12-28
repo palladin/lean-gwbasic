@@ -91,6 +91,6 @@ theorem split_boundary_part (h : (splitArgs xs).1 = []) :
 /-- Syntax errors in stored statements re-enter EDIT. Direct syntax
 errors are already covered by report. -/
 def Correction : Prop := ∀ {s p stop gas m}, Status s p stop m → 1160000 ≤ gas →
-  Sim (Spec.report .terminal s p.line .syntaxError) (exec gas 10872 m)
+  Sim (Spec.report .terminal s p.line .syntaxError) (exec gas pc%L.syntax m)
 
 end GWBasic.Proofs.Interactive.Entry.Flow

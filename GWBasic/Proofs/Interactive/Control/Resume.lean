@@ -42,11 +42,11 @@ structure Row (s : Spec.State) (loc : Option Nat) (lines : List Line) (m : CPU.S
 
 inductive Paused : Running where
   | statement {s p stop m} (point : Point s p stop m) (pending : s.pending = .statement p)
-      (pc : m.pc = 4368) : Paused s none m
+      (pc : m.pc = pc%L.nextStatement_4) : Paused s none m
   | listing {s loc lines m} (row : Row s loc lines m) (pending : s.pending = .listing loc lines)
-      (pc : m.pc = 6072) : Paused s none m
+      (pc : m.pc = pc%L.writeLine) : Paused s none m
   | interrupted {s loc m} (active : Active s loc m) (pending : s.pending = .interrupted loc)
-      (pc : m.pc = 4) : Paused s none m
+      (pc : m.pc = pc%L.Linterrupt) : Paused s none m
 
 abbrev Sim := Match Paused
 
@@ -79,21 +79,21 @@ theorem Point.keep (h : Point s p stop m) (fr : Frame m t rs)
 theorem Point.pending (h : Point s p stop m) (pending : Spec.Pending) :
     Point {s with pending} p stop m := ⟨⟨h.active.pending _, h.place, h.source⟩, h.cursor⟩
 
-verify_pc 4368
+verify_pc L.nextStatement_4
 
 /-- Stored statements start with a fresh slice. Direct statements share
 their first slice with the scanner. -/
 def extra (p : Spec.Cursor) := if p.line.isSome then 800000 else 0
 
 def Dispatch : Prop := ∀ {s p stop gas m}, Point s p stop m → Scan.remaining + extra p ≤ gas →
-  Sim (Spec.execute .terminal s p) (exec gas 4096 m)
+  Sim (Spec.execute .terminal s p) (exec gas pc%L.statement m)
 
 def WriteRow : Prop := ∀ {s loc lines m}, Row s loc lines m → s.pending = .listing loc lines →
-  Sim (Spec.step .terminal s) (exec slice 6072 m)
+  Sim (Spec.step .terminal s) (exec slice pc%L.writeLine m)
 
 theorem direct (run : Dispatch) {w line xs gas m} (valid : Store.Valid w) (source : Source xs)
     (enough : Scan.remaining ≤ gas) (ready : Scan.Ready w 65535 (packed xs) m) :
-    Matches (Related Paused) (process w line (.direct xs)) (exec gas 4096 m) := by
+    Matches (Related Paused) (process w line (.direct xs)) (exec gas pc%L.statement m) := by
   let s : Spec.State := { work := w, pending := .submit line }
   have active : Active s none m :=
     ⟨valid, ready.stored, by rw [Store.start, Store.records, program_size]; exact ready.limit,
@@ -117,17 +117,17 @@ theorem resumePaused (run : Dispatch) (list : WriteRow) {s c m} (h : Paused s c 
   cases h with
   | interrupted active pending pc => exact interrupted active pending pc
   | statement point pending pc =>
-    have machine : Model.execute none m = exec slice 4368 m := by
+    have machine : Model.execute none m = exec slice pc%L.nextStatement_4 m := by
       unfold exec segment Model.execute
-      rw [show located 4368 m = m by unfold located; rw [← pc]]
-    rw [Spec.Session.execute, Spec.step, pending, machine, show slice = 2097151+1 from rfl, more (at4368 _)]
+      rw [show located pc%L.nextStatement_4 m = m by unfold located; rw [← pc]]
+    rw [Spec.Session.execute, Spec.step, pending, machine, show slice = (slice-1)+1 from rfl, more (step%L.nextStatement_4 _)]
     apply run point
     unfold extra
     split <;> decide
   | listing row pending pc =>
-    have machine : Model.execute none m = exec slice 6072 m := by
+    have machine : Model.execute none m = exec slice pc%L.writeLine m := by
       unfold exec segment Model.execute
-      rw [show located 6072 m = m by unfold located; rw [← pc]]
+      rw [show located pc%L.writeLine m = m by unfold located; rw [← pc]]
     rw [machine]
     exact list row pending
 

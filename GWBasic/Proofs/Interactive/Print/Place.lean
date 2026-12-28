@@ -11,7 +11,7 @@ open Kraken.AArch64 (XReg)
 
 variable {m : CPU.State} {col len n : Nat} {pc : Int64}
 
-verify_pc 7328 .. 7412
+verify_pc L.beginItem .. L.itemReady
 
 def margin (col : Nat) := if col = 80 then 0 else col
 
@@ -53,7 +53,7 @@ abbrev itemRegs : List XReg := [.X0,.X13,.X20,.X28,.X30]
 
 private theorem reduce (k : Nat) (pos : 0 < n) (bound : n ≤ 80*(k+1)) (small : n ≤ 400)
     (value : m.get .X13 = .ofNat 64 n) (back : m.get .X28 = pc.toUInt64.toBitVec) (gas : Nat) :
-    ∃ g t, gas ≤ g ∧ exec (gas+3+4*k) 7396 m = exec g pc t ∧
+    ∃ g t, gas ≤ g ∧ exec (gas+3+4*k) pc%L.wrap m = exec g pc t ∧
       Frame m t [.X13] ∧ t.get .X13 = .ofNat 64 ((n-1)%80+1) := by
   induction k generalizing n m
   all_goals
@@ -63,8 +63,8 @@ private theorem reduce (k : Nat) (pos : 0 < n) (bound : n ≤ 80*(k+1)) (small :
       rw [Store.ofNat_ge (by decide) (by omega)]; omega
     by_cases low : n ≤ 80
     · rw [Nat.add_right_comm gas 3]
-      execute_pc 7396 .. 7400
-      rw [ite_eq_left (test.mpr low), more (at7412 _)]
+      execute_pc L.wrap .. L.wrap_4
+      rw [ite_eq_left (test.mpr low), more (step%L.itemReady _)]
       have ret : CPU.returnPC (compared m .X13 81) .X28 = pc := by
         rw [CPU.returnPC, get_compared, back]
       rw [ret, show (n-1)%80+1 = n by omega]
@@ -72,9 +72,9 @@ private theorem reduce (k : Nat) (pos : 0 < n) (bound : n ≤ 80*(k+1)) (small :
     try omega
   rename_i k ih
   rw [Nat.mul_succ, ← Nat.add_assoc]
-  execute_pc 7396 .. 7400
+  execute_pc L.wrap .. L.wrap_4
   rw [ite_eq_right (mt test.mp low)]
-  execute_pc 7404 .. 7408
+  execute_pc L.wrap_8 .. L.wrap_12
   let a := (compared m .X13 81).put .X13 (m.get .X13 - 80)
   have fr : Frame m a [.X13] := Frame.refl.cmp.put (by decide)
   have num : a.get .X13 = .ofNat 64 (n-80) := by
@@ -89,24 +89,24 @@ private theorem reduce (k : Nat) (pos : 0 < n) (bound : n ≤ 80*(k+1)) (small :
 private theorem columns (ok : col ≤ 80) (pos : 0 < len) (le : len ≤ 255)
     (column : m.get .X13 = .ofNat 64 col) (width : m.get .X6 = .ofNat 64 len)
     (back : m.get .X28 = pc.toUInt64.toBitVec) (gas : Nat) :
-    ∃ g t, gas ≤ g ∧ exec (gas+20) 7392 m = exec g pc t ∧
+    ∃ g t, gas ≤ g ∧ exec (gas+20) pc%L.reserveColumns m = exec g pc t ∧
       Frame m t itemRegs ∧ t.get .X13 = .ofNat 64 ((col+len-1)%80+1) := by
   let a := m.put .X13 (m.get .X13 + m.get .X6)
   have fr : Frame m a [.X13] := Frame.refl.put (by decide)
   have sum : a.get .X13 = .ofNat 64 (col+len) := by simp [a, get_put, column, width, BitVec.ofNat_add]
   obtain ⟨g, t, lo, run, ft, out⟩ := reduce 4 (by omega) (by omega) (by omega) sum
     ((fr.reg _ (by decide)).trans back) gas
-  rw [more (at7392 _), BitVec.shiftLeft_zero]
+  rw [more (step%L.reserveColumns _), BitVec.shiftLeft_zero]
   exact ⟨g, t, lo, run, (fr.trans ft).weaken (by decide), out⟩
 
-private theorem crlf : Message 7372 7388 [13,10] := by emit_bytes
+private theorem crlf : Message pc%L.checkMargin_20 pc%L.checkMargin_36 [13,10] := by emit_bytes
 
 private theorem checkMargin (ok : col ≤ 80) (pos : 0 < len) (le : len ≤ 255)
     (column : m.get .X13 = .ofNat 64 col) (width : m.get .X6 = .ofNat 64 len)
     (back : m.get .X28 = pc.toUInt64.toBitVec) (gas : Nat) :
-    ∃ g t, gas ≤ g ∧ exec (gas+32) 7352 m = output (line col len) (exec g pc t) ∧
+    ∃ g t, gas ≤ g ∧ exec (gas+32) pc%L.checkMargin m = output (line col len) (exec g pc t) ∧
       Frame m t itemRegs ∧ t.get .X13 = .ofNat 64 ((startColumn col len+len-1)%80+1) := by
-  execute_pc 7352 .. 7356
+  execute_pc L.checkMargin .. L.checkMargin_4
   have zero : (compared m .X13 0).equal = true ↔ col = 0 := by
     rw [compared_eq, beq_iff_eq, column]
     exact Store.ofNat_eq (by omega) (by decide : 0 < 2^64)
@@ -118,7 +118,7 @@ private theorem checkMargin (ok : col ≤ 80) (pos : 0 < len) (le : len ≤ 255)
       ((cmp.reg _ (by decide)).trans width) ((cmp.reg _ (by decide)).trans back) (gas+10)
     exact ⟨g, t, by omega, run, (cmp.weaken (by decide)).trans ft, out⟩
   rw [ite_eq_right (mt zero.mp z)]
-  execute_pc 7360 .. 7368
+  execute_pc L.checkMargin_8 .. L.checkMargin_16
   let a := compared ((compared m .X13 0).put .X20 (m.get .X13+m.get .X6)) .X20 81
   have fr : Frame m a [.X20] := (Frame.refl.cmp.put (by decide)).cmp
   have sum : a.get .X20 = .ofNat 64 (col+len) := by
@@ -129,7 +129,7 @@ private theorem checkMargin (ok : col ≤ 80) (pos : 0 < len) (le : len ≤ 255)
     change BitVec.ofNat 64 81 ≤ .ofNat 64 (col+len) ↔ _
     rw [Store.ofNat_ge (by decide) (by omega), wrap]; omega
   simp only [get_compared, BitVec.shiftLeft_zero]
-  change ∃ g t, _ ∧ exec (gas+27) (if !a.ge then 7392 else 7372) a = _ ∧ _
+  change ∃ g t, _ ∧ exec (gas+27) (if !a.ge then pc%L.reserveColumns else pc%L.checkMargin_20) a = _ ∧ _
   by_cases w : wrap col len
   · rw [test.mpr w, ite_eq_right (by decide), line, startColumn, ite_eq_left w, ite_eq_left w]
     obtain ⟨b, fb, put⟩ := crlf.frame a (gas+21)
@@ -138,8 +138,8 @@ private theorem checkMargin (ok : col ≤ 80) (pos : 0 < len) (le : len ≤ 255)
       ((fr.weaken (by decide)).trans (fb.weaken (by decide))).put (by decide)
     obtain ⟨g, t, low, run, ft, out⟩ := columns (col := 0) (by decide) pos le
       (by simp [c, get_put]) ((fc.reg _ (by decide)).trans width) ((fc.reg _ (by decide)).trans back) gas
-    change exec (gas+27) 7372 a = _ at put
-    rw [put, more (at7388 _), run]
+    change exec (gas+27) pc%L.checkMargin_20 a = _ at put
+    rw [put, more (step%L.checkMargin_36 _), run]
     exact ⟨g, t, low, rfl, (fc.weaken (by decide)).trans ft, out⟩
   · rw [ite_eq_left (by simpa using mt test.mp w), line, startColumn, ite_eq_right w, ite_eq_right w]
     obtain ⟨g, t, low, run, ft, out⟩ := columns ok pos le ((fr.reg _ (by decide)).trans column)
@@ -149,7 +149,7 @@ private theorem checkMargin (ok : col ≤ 80) (pos : 0 < len) (le : len ≤ 255)
 theorem beginItem (ok : col ≤ 80) (le : len ≤ 255)
     (column : m.get .X13 = .ofNat 64 col) (width : m.get .X6 = .ofNat 64 len)
     (pc : Int64) (gas : Nat) :
-    ∃ g t, gas ≤ g ∧ exec (gas+38) 7328 (m.put .X30 pc.toUInt64.toBitVec) =
+    ∃ g t, gas ≤ g ∧ exec (gas+38) pc%L.beginItem (m.put .X30 pc.toUInt64.toBitVec) =
       output (before col len) (exec g pc t) ∧ Frame m t itemRegs ∧ t.get .X13 = .ofNat 64 (after col len) := by
   let a := compared ((m.put .X30 pc.toUInt64.toBitVec).put .X28 pc.toUInt64.toBitVec) .X6 0
   have fr : Frame m a itemRegs := ((Frame.refl.put (by decide)).put (by decide)).cmp
@@ -160,16 +160,16 @@ theorem beginItem (ok : col ≤ 80) (le : len ≤ 255)
     change (a.get .X6 == 0) = true ↔ _
     rw [beq_iff_eq, size]
     exact Store.ofNat_eq (by omega) (by decide : 0 < 2^64)
-  execute_pc 7328 .. 7336
+  execute_pc L.beginItem .. L.beginItem_8
   simp only [get_put, ite_true]
-  change ∃ g t, _ ∧ exec (gas+35) (if a.equal then 7412 else 7340) a = _ ∧ _
+  change ∃ g t, _ ∧ exec (gas+35) (if a.equal then pc%L.itemReady else pc%L.beginItem_12) a = _ ∧ _
   rw [before, after]
   by_cases z : len = 0
-  · rw [ite_eq_left (zero.mpr z), ite_eq_left z, ite_eq_left z, more (at7412 _)]
+  · rw [ite_eq_left (zero.mpr z), ite_eq_left z, ite_eq_left z, more (step%L.itemReady _)]
     rw [show CPU.returnPC a .X28 = pc by rw [CPU.returnPC, back]]
     exact ⟨gas+34, a, by omega, rfl, fr, first⟩
   rw [ite_eq_right (mt zero.mp z), ite_eq_right z, ite_eq_right z]
-  execute_pc 7340 .. 7344
+  execute_pc L.beginItem_12 .. L.beginItem_16
   let b := compared a .X13 80
   have fb : Frame a b [] := Frame.refl.cmp
   have endLine : b.equal = true ↔ col = 80 := by
@@ -177,7 +177,7 @@ theorem beginItem (ok : col ≤ 80) (le : len ≤ 255)
     rw [beq_iff_eq, fb.reg _ (by decide), first]
     exact Store.ofNat_eq (by omega) (by decide : 80 < 2^64)
   by_cases full : col = 80
-  · rw [ite_eq_right (by rw [endLine.mpr full]; decide), more (at7348 _), margin, ite_eq_left full]
+  · rw [ite_eq_right (by rw [endLine.mpr full]; decide), more (step%L.beginItem_20 _), margin, ite_eq_left full]
     have fc : Frame a (b.put .X13 0) [.X13] := (fb.weaken (by decide)).put (by decide)
     obtain ⟨g, t, low, run, ft, out⟩ := checkMargin (col := 0) (by decide) (by omega) le
       (by simp [get_put]) ((fc.reg _ (by decide)).trans size) ((fc.reg _ (by decide)).trans back) gas

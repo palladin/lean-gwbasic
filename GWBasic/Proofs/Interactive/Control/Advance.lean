@@ -48,7 +48,7 @@ private theorem separated (h : Active s loc m) (place : Place s.work m stop loc 
 theorem afterStatement (h : Active s loc m) (place : Place s.work m stop loc ls)
     (source : Reach rest) (cur : Cursor stop xs m) (edge : Boundary xs rest)
     (enough : 66000 ≤ gas) :
-    Sim (Spec.advance .terminal s ⟨loc, rest, ls⟩) (exec gas 4296 m) := by
+    Sim (Spec.advance .terminal s ⟨loc, rest, ls⟩) (exec gas pc%L.afterStatement m) := by
   obtain ⟨k, rfl⟩ := splitGas gas 6
   let a := compared m .X1 0
   let b := compared a .X1 39
@@ -56,21 +56,21 @@ theorem afterStatement (h : Active s loc m) (place : Place s.work m stop loc ls)
   cases edge with
   | eol =>
     have zero : a.equal = true := beq_iff_eq.mpr cur.val
-    rw [more (at4296 _), more (at4300 _), ite_eq_left zero]
+    rw [more (step%L.afterStatement _), more (step%L.afterStatement_4 _), ite_eq_left zero]
     exact endLine (h.cmp _ _) (place.keep rfl rfl) (cur.toBuffer.keep rfl) cur.ptr (by omega)
   | comment =>
     have nz : a.equal = false := by change (m.get .X1 == 0) = _; rw [cur.val]; rfl
     have eq : b.equal = true := beq_iff_eq.mpr cur.val
-    rw [more (at4296 _), more (at4300 _), nz, ite_eq_right (by decide), more (at4304 _),
-      more (at4308 _), ite_eq_left eq]
+    rw [more (step%L.afterStatement _), more (step%L.afterStatement_4 _), nz, ite_eq_right (by decide), more (step%L.afterStatement_8 _),
+      more (step%L.afterStatement_12 _), ite_eq_left eq]
     have fr : Frame m b [] := Frame.refl.cmp.cmp
     exact nextStatement (p := ⟨loc, _, ls⟩) ⟨⟨h.keep fr, place.keep rfl rfl, source⟩, cur.keep fr⟩ (by omega)
   | @colon tail =>
     have nz : a.equal = false := by change (m.get .X1 == 0) = _; rw [cur.val]; rfl
     have ne : b.equal = false := by change (m.get .X1 == 39) = _; rw [cur.val]; rfl
     have eq : c.equal = true := beq_iff_eq.mpr cur.val
-    rw [more (at4296 _), more (at4300 _), nz, ite_eq_right (by decide), more (at4304 _),
-      more (at4308 _), ne, ite_eq_right (by decide), more (at4312 _), more (at4316 _),
+    rw [more (step%L.afterStatement _), more (step%L.afterStatement_4 _), nz, ite_eq_right (by decide), more (step%L.afterStatement_8 _),
+      more (step%L.afterStatement_12 _), ne, ite_eq_right (by decide), more (step%L.afterStatement_16 _), more (step%L.afterStatement_20 _),
       eq, ite_eq_right (by decide)]
     have fr : Frame m c [] := Frame.refl.cmp.cmp.cmp
     have size' : size (.char ':' :: tail) = 1 + size tail := size_cons _ _
@@ -83,7 +83,7 @@ theorem afterStatement (h : Active s loc m) (place : Place s.work m stop loc ls)
       (by omega : 40000+6+11*size (spaces tail) ≤ g)
     rw [space_skip] at run next
     have saved := ((fr.weaken (by decide)).trans keep).trans fr'
-    have seq : exec (g+4+leading (packed tail)*6+1) 4320 c =
+    have seq : exec (g+4+leading (packed tail)*6+1) pc%L.skipSeparator c =
         exec v (donePC false (head (skipSeparators tail))) t := skip.trans run
     rw [seq]
     exact separated (h.keep saved) (place.keep (saved.reg _ (by decide)) rfl) source next (clean tail) lo

@@ -70,6 +70,12 @@ def trailingError (rest : Code) : Diagnostic :=
     else .syntaxError
   | _ => .syntaxError
 
+def addend? : Code → Option (AddOp × Code)
+  | .char '+' :: tail => some (.plus, tail)
+  | .char '-' :: tail => some (.minus, tail)
+  | _ => none
+
+mutual
 /-- Parse one operand, completing each conversion as its parenthesis closes. -/
 def operand : Code → Except Diagnostic (Expr × Code)
   | [] => .error .missing
@@ -78,10 +84,10 @@ def operand : Code → Except Diagnostic (Expr × Code)
     let (arg, rest) ← operand tail
     return (.negate arg, rest)
   | .char '(' :: tail => do
-    let (arg, rest) ← operand tail
+    let (arg, rest) ← expression tail
     match rest with
     | .char ')' :: more => return (arg, spaces more)
-    | _ => return (← rejectAfter arg (trailingError rest), [])
+    | _ => return (← rejectAfter arg .syntaxError, [])
   | .keyword k :: tail => do
     let dest ← match k with
       | .cint => pure NumericType.integer
@@ -92,13 +98,38 @@ def operand : Code → Except Diagnostic (Expr × Code)
     let (arg, rest) ← operand tail
     return (.convert dest arg, rest)
   | tokens => primary tokens
+termination_by xs => (xs.length, 0)
 
-def expression (tokens : Code) : Except Diagnostic (Expr × Code) := do
+def factor (tokens : Code) : Except Diagnostic (Expr × Code) := do
   let (expr, rest) ← operand tokens
   if let .char op :: _ := rest then
-    if ['+', '-', '*', '/'].contains op then
+    if ['*', '/'].contains op then
       return (← rejectAfter expr (trailingError rest), [])
   return (expr, rest)
+termination_by (tokens.length, 1)
+
+/-- Fold left so 10-3-2 parses as (10-3)-2. An invalid right operand
+must not discard a warning or failure from the left operand. -/
+def more (limit : Nat) (left : Expr) (rest : Code) : Except Diagnostic (Expr × Code) := do
+  let some (op, tail) := addend? rest | return (left, rest)
+  if _h : tail.length < limit then
+    match factor tail with
+    | .error d => return (← rejectAfter left d, [])
+    | .ok (right, next) => more tail.length (.binary op left right) next
+  else return (← rejectAfter left .syntaxError, [])
+termination_by (limit, 2)
+
+def expression (tokens : Code) : Except Diagnostic (Expr × Code) := do
+  let (left, rest) ← factor tokens
+  more (spaces tokens).length left rest
+termination_by (tokens.length, 3)
+decreasing_by
+  all_goals
+    have bound : (spaces tokens).length ≤ tokens.length := (List.dropWhile_suffix _).length_le
+    simp_wf
+    first | exact Prod.Lex.left _ _ (by omega) | exact Prod.Lex.right _ (by omega) | grind
+
+end
 
 def singleExpression (tokens : Code) : Except Diagnostic Expr := do
   let (expr, rest) ← expression tokens

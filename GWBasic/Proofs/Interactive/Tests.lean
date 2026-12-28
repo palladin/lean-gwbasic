@@ -59,7 +59,7 @@ end Test
 
 /-- Prove one link, giving the CMP and branch lemma names and the
 fallthrough PC. The two instructions determine the condition. -/
-macro "test_pair " x:ident y:ident next:num : tactic => `(tactic| (
+macro "test_pair " x:term:max y:term:max next:term:max : tactic => `(tactic| (
   refine Test.Chain.cons (next := $next) ?_ ?_
   · intro gas s
     rw [internal ($x _), internal ($y _)]
@@ -78,5 +78,8 @@ macro "test_chain " lo:num " to " hi:num : tactic => do
     let next := Syntax.mkNumLit (toString (addr+8))
     pairs := pairs.push (← `(tactic| test_pair $a $b $next))
   `(tactic| ($pairs:tactic*; exact .nil))
+
+macro "test_chain " lo:ident " to " hi:ident : tactic => do
+  `(tactic| test_chain $(← Site.number lo):num to $(← Site.number hi):num)
 
 end GWBasic.Proofs.Interactive.Entry

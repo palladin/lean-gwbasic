@@ -55,31 +55,31 @@ private theorem first (s : CPU.State) (gas : Nat) :
     let q := (s.get .X17-1)/5
     let r := s.get .X17-1-q*5
     ∃ t, Frame s t [.X0, .X17, .X20] ∧ t.get .X17 = q ∧ t.get .X20 = r ∧
-      segment (gas+4) 8352 s = segment gas 8368 t := by
-  segment_pc 8352 .. 8364
+      segment (gas+4) pc%L.divideTen s = segment gas pc%L.divideTen_16 t := by
+  segment_pc L.divideTen .. L.divideTen_12
   refine ⟨_, ?_, ?_, ?_, rfl⟩
   · keep_registers
   all_goals simp [get_put]
 
 private theorem combine (s : CPU.State) (gas : Nat) :
     let d := if s.get .X20 = 4 then (3 : Word) else s.get .X20
-    ∃ g t, gas ≤ g ∧ segment (gas+4) 8368 s = segment g 8384 t ∧
+    ∃ g t, gas ≤ g ∧ segment (gas+4) pc%L.divideTen_16 s = segment g pc%L.divRemainder_4 t ∧
       Frame s t [.X0, .X17, .X20] ∧ t.get .X17 = d + (s.get .X17 <<< (2 : Nat)) := by
   dsimp only
-  segment_pc 8368 .. 8372
+  segment_pc L.divideTen_16 .. L.divideTen_20
   by_cases eq : s.get .X20 = 4#64
   · rw [ite_eq_right (by simp [compared_eq, eq])]
-    segment_pc 8376 .. 8380
+    segment_pc L.divideTen_24 .. L.divRemainder
     refine ⟨_, _, by omega, rfl, ?_, ?_⟩
     · keep_registers
     · simp [get_put, get_compared, eq]
-  · rw [ite_eq_left (by simp [compared_eq, eq]), internal (at8380 _)]
+  · rw [ite_eq_left (by simp [compared_eq, eq]), internal (step%L.divRemainder _)]
     refine ⟨_, _, by omega, rfl, ?_, ?_⟩
     · keep_registers
     · simp [get_put, get_compared, eq]
 
 theorem quotient (regs : Number prec x s) (ok : Normal prec x.m) (gas : Nat) :
-    ∃ g t, gas ≤ g ∧ segment (gas+8) 8352 s = segment g 8384 t ∧
+    ∃ g t, gas ≤ g ∧ segment (gas+8) pc%L.divideTen s = segment g pc%L.divRemainder_4 t ∧
       Frame s t [.X0, .X17, .X20] ∧ (t.get .X17).toNat = (4*x.m-1)/5 := by
   obtain ⟨u, fu, q, r, run⟩ := first s (gas+4)
   obtain ⟨g, t, enough, go, ft, mag⟩ := combine u gas
@@ -88,19 +88,19 @@ theorem quotient (regs : Number prec x s) (ok : Normal prec x.m) (gas : Nat) :
   exact qr _ (by rw [regs.mantissa]; exact ok.nonzero)
 
 private theorem threshold (code : s.get .X15 = widthCode prec) (gas : Nat) :
-    ∃ g t, gas ≤ g ∧ segment (gas+7) 8384 s = segment g 8416 t ∧
+    ∃ g t, gas ≤ g ∧ segment (gas+7) pc%L.divRemainder_4 s = segment g pc%L.divNormalize t ∧
       Frame s t [.X14, .X0, .X20] ∧ (t.get .X20).toNat = 2^(prec.width + 7) ∧
       t.get .X14 = s.get .X14 - 3 := by
-  segment_pc 8384 .. 8400
+  segment_pc L.divRemainder_4 .. L.divRemainder_20
   cases prec with
   | single =>
-    rw [ite_eq_left (by simp [compared_eq, get_put, code, widthCode]), internal (at8412 _)]
+    rw [ite_eq_left (by simp [compared_eq, get_put, code, widthCode]), internal (step%L.divSingle _)]
     refine ⟨_, _, by omega, rfl, ?_, ?_, ?_⟩
     · keep_registers
     all_goals simp [get_put, get_compared, Precision.width]
   | double =>
     rw [ite_eq_right (by simp [compared_eq, get_put, code, widthCode])]
-    segment_pc 8404 .. 8408
+    segment_pc L.divRemainder_24 .. L.divRemainder_28
     refine ⟨_, _, by omega, rfl, ?_, ?_, ?_⟩
     · keep_registers
     all_goals simp [get_put, get_compared, Precision.width]
@@ -119,8 +119,8 @@ private theorem normalize (code : s.get .X15 = widthCode prec)
     (limit : (s.get .X20).toNat = 2^(prec.width+7))
     (mag : (s.get .X17).toNat = (4*x.m-1)/5) (gas : Nat) :
     ∃ g t, gas ≤ g ∧ Frame s t [.X14, .X17] ∧ Number prec (x.divTen prec) t ∧
-      segment (gas+5) 8416 s = segment g (CPU.returnPC s .X30) t := by
-  segment_pc 8416 .. 8420
+      segment (gas+5) pc%L.divNormalize s = segment g (CPU.returnPC s .X30) t := by
+  segment_pc L.divNormalize .. L.divNormalize_4
   have cmp : s.get .X20 ≤ s.get .X17 ↔ 2^(prec.width+7) ≤ (4*x.m-1)/5 := by
     rw [BitVec.le_def, limit, mag]
   unfold Magnitude.divTen
@@ -129,7 +129,7 @@ private theorem normalize (code : s.get .X15 = widthCode prec)
   · rename_i small
     have ne := mt cmp.mp (Nat.not_le.mpr small)
     rw [ite_eq_right (by simp [compared_ge, ne])]
-    segment_pc 8424 .. 8432
+    segment_pc L.divNormalize_8 .. L.divDone
     let u := compared s .X17 (s.get .X20 <<< (0 : Nat))
     let t := (u.put .X17 (u.get .X17 + (u.get .X17 <<< (0 : Nat)))).put .X14 (u.get .X14 - 1)
     have fr : Frame s t [.X14, .X17] := (Frame.refl.cmp.put (by decide)).put (by decide)
@@ -142,13 +142,13 @@ private theorem normalize (code : s.get .X15 = widthCode prec)
       simp [t, u, get_put, get_compared]
   · rename_i large
     have ge := cmp.mpr (Nat.le_of_not_gt large)
-    rw [ite_eq_left (by simp [compared_ge, ge]), internal (at8432 _)]
+    rw [ite_eq_left (by simp [compared_ge, ge]), internal (step%L.divDone _)]
     exact ⟨gas+2, _, by omega, Frame.refl.cmp,
       ⟨code, exp.trans (exponent_three _).symm, mag⟩, rfl⟩
 
 theorem divide (regs : Number prec x s) (ok : Normal prec x.m) (gas : Nat) :
     ∃ g t, gas ≤ g ∧ Frame s t mathRegs ∧ Number prec (x.divTen prec) t ∧
-      segment (gas+20) 8352 s = segment g (CPU.returnPC s .X30) t := by
+      segment (gas+20) pc%L.divideTen s = segment g (CPU.returnPC s .X30) t := by
   obtain ⟨g, u, enough, run, fr, mag⟩ := quotient regs ok (gas+12)
   obtain ⟨k, rfl⟩ := splitGas g 7
   obtain ⟨g, t, spare, go, ft, limit, exp⟩ :=

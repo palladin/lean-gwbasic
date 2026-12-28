@@ -31,6 +31,30 @@ example : (Value.single ⟨0x90000000⟩).convert .integer = none := by decide +
 example : (Value.single ⟨0x90800000⟩).convert .integer =
     some (.integer (-32768)) := by decide +kernel
 
+-- Printed values alone cannot distinguish a fitting integer from a
+-- promoted single. Check both outcomes with −32768 on the right.
+example : Value.add .plus (.integer 40) (.integer 2) = (.integer 42,false) := by decide +kernel
+example : Value.add .plus (.integer 32767) (.integer 1) =
+    (.single ⟨0x90000000⟩,false) := by decide +kernel
+example : Value.add .minus (.integer (-32768)) (.integer (-32768)) =
+    (.integer 0,false) := by decide +kernel
+example : Value.add .minus (.integer (-1)) (.integer (-32768)) =
+    (.integer 32767,false) := by decide +kernel
+example : Value.add .minus (.integer 0) (.integer (-32768)) =
+    (.single ⟨0x90000000⟩,false) := by decide +kernel
+example : Value.add .minus (.integer (-32767)) (.integer 1) =
+    (.integer (-32768),false) := by decide +kernel
+
+-- Ties at 2^24, mixed-precision cancellation and signed saturation.
+example : Value.add .plus (.single ⟨0x99000000⟩) (.integer 1) =
+    (.single ⟨0x99000000⟩,false) := by decide +kernel
+example : Value.add .plus (.single ⟨0x99000000⟩) (.integer 3) =
+    (.single ⟨0x99000002⟩,false) := by decide +kernel
+example : Value.add .minus (.double ⟨0x9900000080000000⟩) (.single ⟨0x99000000⟩) =
+    (.double ⟨0x8100000000000000⟩,false) := by decide +kernel
+example : Value.add .plus (.double ⟨0xffffffffffffffff⟩) (.double ⟨0xffffffffffffffff⟩) =
+    (.double ⟨0xffffffffffffffff⟩,true) := by decide +kernel
+
 #guard tokenize "32768;16777217" ==
   [.numeric (.single ⟨0x90000000⟩), .char ';', .numeric (.double ⟨0x9900000080000000⟩)]
 #guard expand (tokenize "?1.5!;1.25#;0.1;3.40#;32768;12345678!;1E-9;1D22") ==

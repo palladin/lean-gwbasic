@@ -16,7 +16,7 @@ variable {s : Spec.State} {p : Spec.Cursor} {m t : CPU.State} {gas stop n : Nat}
 
 namespace Scalar
 
-verify_pc 9524 .. 9620
+verify_pc L.scalar .. L.doubleSlot_8
 
 variable {i : Fin 26} {c : Char}
 
@@ -24,15 +24,15 @@ abbrev regs : List XReg := [.X1,.X4,.X15,.X19,.X20,.X27]
 
 abbrev letter (b : UInt8) := 65 ≤ b.toNat ∧ b.toNat < 91
 
-private theorem letters : Test.Chain .X1 9540 9524 [⟨.lt,65,10872⟩,⟨.ge,91,10872⟩] := by
-  test_chain 9524 to 9540
+private theorem letters : Test.Chain .X1 pc%L.scalar_16 pc%L.scalar [⟨.lt,65,pc%L.syntax⟩,⟨.ge,91,pc%L.syntax⟩] := by
+  test_chain L.scalar to L.scalar_16
 
 theorem validate (cur : Cursor stop xs m) (gas : Nat) :
-    ∃ g t, gas ≤ g ∧ exec (gas+4) 9524 m =
-      exec g (if letter (head xs) then 9540 else 10872) t ∧ Frame m t [] := by
+    ∃ g t, gas ≤ g ∧ exec (gas+4) pc%L.scalar m =
+      exec g (if letter (head xs) then pc%L.scalar_16 else pc%L.syntax) t ∧ Frame m t [] := by
   obtain ⟨g, t, lo, run, fr, _⟩ := cur.tests letters gas
-  have eq : ∀ b : UInt8, Test.select 9540 (CPU.widen b) [⟨.lt,65,10872⟩,⟨.ge,91,10872⟩] =
-      if letter b then 9540 else 10872 := by decide +kernel
+  have eq : ∀ b : UInt8, Test.select pc%L.scalar_16 (CPU.widen b) [⟨.lt,65,pc%L.syntax⟩,⟨.ge,91,pc%L.syntax⟩] =
+      if letter b then pc%L.scalar_16 else pc%L.syntax := by decide +kernel
   rw [eq] at run
   exact ⟨g, t, lo, run, fr⟩
 
@@ -43,7 +43,7 @@ theorem nameTest (cur : Cursor stop (.char c :: xs) m) :
 
 private theorem index (cur : Cursor stop (.char c :: xs) m) (letter : c.toNat = 65+i.val)
     (gas : Nat) :
-    ∃ t, exec (gas+4) 9540 m = exec gas 9556 t ∧ Frame m t regs ∧ Cursor stop xs t ∧
+    ∃ t, exec (gas+4) pc%L.scalar_16 m = exec gas pc%L.scalar_32 t ∧ Frame m t regs ∧ Cursor stop xs t ∧
       t.get .X19 = .ofNat 64 i.val := by
   have code : (head (.char c :: xs)).toNat = c.toNat := Store.printable_byte (cur.ok c (by simp))
   have sub : m.get .X1 - 65 = .ofNat 64 i.val := by
@@ -51,14 +51,14 @@ private theorem index (cur : Cursor stop (.char c :: xs) m) (letter : c.toNat = 
     exact BitVec.add_sub_cancel _ _
   have buf := cur.toBuffer.tail
   have pos := cur.toBuffer.nextPtr cur.ptr rfl
-  execute_pc 9540 .. 9552
+  execute_pc L.scalar_16 .. L.scalar_28
   simp only [get_put, ite_true, ite_false, reduceCtorEq, read_put, sub, pos, small_mask buf.fits, buf.read]
   refine ⟨_, rfl, ?_, ⟨buf.keep rfl, ?_, ?_⟩, ?_⟩
   · keep_registers
   all_goals simp [get_put]
 
-private theorem suffixes : Test.Chain .X1 9572 9556 [⟨.eq,37,9596⟩,⟨.eq,35,9612⟩] := by
-  test_chain 9556 to 9572
+private theorem suffixes : Test.Chain .X1 pc%L.scalar_48 pc%L.scalar_32 [⟨.eq,37,pc%L.integerSlot⟩,⟨.eq,35,pc%L.doubleSlot⟩] := by
+  test_chain L.scalar_32 to L.scalar_48
 
 def suffix (b : UInt8) : Option NumericType :=
   if b = 37 then some .integer else if b = 35 then some .double
@@ -67,26 +67,26 @@ def suffix (b : UInt8) : Option NumericType :=
 private theorem layout (kind : NumericType) (ix : m.get .X19 = .ofNat 64 i.val)
     (cur : Cursor stop xs m) (gas : Nat) :
     ∃ g t, gas ≤ g ∧ exec (gas+6) (match kind with
-        | .integer => 9596 | .single => 9572 | .double => 9612) m =
-      exec g (if kind = .single ∧ head xs ≠ 33 then 9628 else 9624) t ∧
+        | .integer => pc%L.integerSlot | .single => pc%L.scalar_48 | .double => pc%L.doubleSlot) m =
+      exec g (if kind = .single ∧ head xs ≠ 33 then pc%L.skipSpace else pc%L.nextChar) t ∧
       Frame m t [.X15,.X19,.X20] ∧ t.get .X15 = width kind ∧ t.get .X19 = .ofNat 64 (slot i kind) := by
   cases kind with
   | integer =>
-    execute_pc 9596 .. 9608
+    execute_pc L.integerSlot .. L.integerSlot_12
     refine ⟨_, _, by omega, rfl, ?_, ?_, ?_⟩
     · keep_registers
     · simp [get_put]; rfl
     · simp [get_put, ix, slot, BitVec.shiftLeft_eq_mul_twoPow, -BitVec.mul_twoPow_eq_shiftLeft, BitVec.ofNat_add, BitVec.ofNat_mul]
       all_goals rw [BitVec.mul_comm]; rfl
   | double =>
-    execute_pc 9612 .. 9620
+    execute_pc L.doubleSlot .. L.doubleSlot_8
     refine ⟨_, _, by omega, rfl, ?_, ?_, ?_⟩
     · keep_registers
     · simp [get_put]; rfl
     · simp [get_put, ix, slot, BitVec.shiftLeft_eq_mul_twoPow, -BitVec.mul_twoPow_eq_shiftLeft, BitVec.ofNat_add, BitVec.ofNat_mul]
       all_goals rw [BitVec.mul_comm]; rfl
   | single =>
-    execute_pc 9572 .. 9588
+    execute_pc L.scalar_48 .. L.scalar_64
     have test : (m.get .X1 == 33) = true ↔ head xs = 33 := by
       rw [cur.val, beq_iff_eq]; exact Scan.byte_eq (v := 33)
     simp only [compared_eq, get_put, ite_true, ite_false, reduceCtorEq, test, true_and]
@@ -98,7 +98,7 @@ private theorem layout (kind : NumericType) (ix : m.get .X19 = .ofNat 64 i.val)
       · simp [get_compared, get_put, ix, slot, BitVec.shiftLeft_eq_mul_twoPow, -BitVec.mul_twoPow_eq_shiftLeft,
           BitVec.ofNat_add, BitVec.ofNat_mul]
         all_goals rw [BitVec.mul_comm]; rfl
-    · rw [ite_eq_right bang, ite_eq_left bang, more (at9592 _)]
+    · rw [ite_eq_right bang, ite_eq_left bang, more (step%L.scalar_68 _)]
       refine ⟨_, _, by omega, rfl, ?_, ?_, ?_⟩
       · keep_registers
       · simp [get_compared, get_put]; rfl
@@ -108,19 +108,19 @@ private theorem layout (kind : NumericType) (ix : m.get .X19 = .ofNat 64 i.val)
 
 private theorem locate (ix : m.get .X19 = .ofNat 64 i.val) (cur : Cursor stop xs m) (gas : Nat) :
     let k := (suffix (head xs)).getD .single
-    ∃ g t, gas ≤ g ∧ exec (gas+10) 9556 m =
-      exec g (if (suffix (head xs)).isSome then 9624 else 9628) t ∧
+    ∃ g t, gas ≤ g ∧ exec (gas+10) pc%L.scalar_32 m =
+      exec g (if (suffix (head xs)).isSome then pc%L.nextChar else pc%L.skipSpace) t ∧
       Frame m t [.X15,.X19,.X20] ∧ t.get .X15 = width k ∧ t.get .X19 = .ofNat 64 (slot i k) := by
   obtain ⟨g, a, lo, test, fr, next⟩ := cur.tests suffixes (gas+6)
   obtain ⟨j, rfl⟩ := splitGas g 6
   let k := (suffix (head xs)).getD .single
   obtain ⟨u, t, fuel, step, ft, fmt, pos⟩ := layout k ((fr.reg _ (by decide)).trans ix) next j
-  have select : ∀ b : UInt8, Test.select 9572 (CPU.widen b) [⟨.eq,37,9596⟩,⟨.eq,35,9612⟩] =
-      (match (suffix b).getD .single with | .integer => 9596 | .single => 9572 | .double => 9612) := by
+  have select : ∀ b : UInt8, Test.select pc%L.scalar_48 (CPU.widen b) [⟨.eq,37,pc%L.integerSlot⟩,⟨.eq,35,pc%L.doubleSlot⟩] =
+      (match (suffix b).getD .single with | .integer => pc%L.integerSlot | .single => pc%L.scalar_48 | .double => pc%L.doubleSlot) := by
     decide +kernel
   have dest : ∀ b : UInt8,
-      (if (suffix b).getD .single = .single ∧ b ≠ 33 then (9628 : Int64) else 9624) =
-      (if (suffix b).isSome then 9624 else 9628) := by decide +kernel
+      (if (suffix b).getD .single = .single ∧ b ≠ 33 then (pc%L.skipSpace : Int64) else pc%L.nextChar) =
+      (if (suffix b).isSome then pc%L.nextChar else pc%L.skipSpace) := by decide +kernel
   rw [select] at test
   refine ⟨u, t, by omega, ?_, (fr.weaken (by decide)).trans ft, fmt, pos⟩
   rw [← dest]
@@ -190,7 +190,7 @@ theorem plain {c : Char} (letter : 65 ≤ c.toNat ∧ c.toNat < 91) :
 theorem call (cur : Cursor stop (.char c :: xs) m) (shape : Reach (.char c :: xs))
     (name : 65 ≤ c.toNat ∧ c.toNat < 91) (pc : Int64) (gas : Nat) :
     ∃ g t ys k, ∃ i : Fin 26, gas + 6*size ys ≤ g ∧
-      exec (gas+6*size xs+24) 9524 (m.put .X30 pc.toUInt64.toBitVec) = exec g pc t ∧
+      exec (gas+6*size xs+24) pc%L.scalar (m.put .X30 pc.toUInt64.toBitVec) = exec g pc t ∧
       Frame m t (.X30 :: regs) ∧ Cursor stop ys t ∧ Spelling c xs ys k ∧
       c = Char.ofNat (65+i.val) ∧ t.get .X15 = width k ∧ t.get .X19 = .ofNat 64 (slot i k) := by
   let i : Fin 26 := ⟨c.toNat-65, by omega⟩

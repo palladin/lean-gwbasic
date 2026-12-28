@@ -143,4 +143,7 @@ macro "drop_one " lo:num " to " hi:num : tactic => do
     change Spaces $first $hi
     space_loop $a $b $c $d $e $f))
 
+macro "drop_one " lo:ident " to " hi:ident : tactic => do
+  `(tactic| drop_one $(← Site.number lo):num to $(← Site.number hi):num)
+
 end GWBasic.Proofs.Interactive.Entry.Flow

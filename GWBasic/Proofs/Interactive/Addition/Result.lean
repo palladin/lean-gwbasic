@@ -1,0 +1,53 @@
+import GWBasic.Proofs.Interactive.Conversion.Storage
+import GWBasic.Proofs.Interactive.Message
+import GWBasic.Proofs.Interactive.Packed.Round
+
+/-! The exit contract of an arithmetic reduction. Only overflow can write to the terminal. -/
+
+namespace GWBasic.Proofs.Interactive.Entry.Arithmetic
+
+open GWBasic.Core GWBasic.AArch64
+open Kraken.AArch64 (XReg)
+open Spec (AddOp NumericType Value)
+open Spec.MBF Spec.MBF.Add Packed
+
+variable {s t : CPU.State} {p : Precision} {gas n : Nat} {neg : Bool} {x : Magnitude}
+
+abbrev regs : List XReg :=
+  [.X0,.X3,.X5,.X7,.X8,.X14,.X15,.X16,.X17,.X19,.X20,.X21,.X22,.X23,.X27,.X30]
+
+inductive Done (s : CPU.State) (run : Cycle Model.State) (budget : Nat) : Value × Bool → Prop where
+  | ok {g t v} (lo : budget ≤ g) (fr : Frame s t regs) (val : Holds t v)
+      (step : run = exec g pc%L.atomReady t) : Done s run budget (v, false)
+  | warning {g t v} (lo : budget ≤ g) (fr : Frame s t (.X13 :: regs)) (col : t.get .X13 = 0)
+      (val : Holds t v) (step : run = Spec.emit "Overflow\r\n" (exec g pc%L.atomReady t)) :
+      Done s run budget (v, true)
+
+theorem Done.before {run answer rs} (h : Done t run n answer)
+    (fr : Frame s t rs) (sub : rs ⊆ regs := by decide) : Done s run n answer := by
+  cases h with
+  | ok lo ft val step => exact .ok lo ((fr.weaken sub).trans ft) val step
+  | warning lo ft col val step =>
+    exact .warning lo (((fr.weaken sub).weaken (by decide)).trans ft) col val step
+
+def Valid (p : Precision) (x : Magnitude) :=
+  x = ⟨0,0⟩ ∨ Normal p x.m ∧ 0 < x.e ∧ x.e ≤ 256
+
+theorem expNat {e : Int} (lo : 0 ≤ e) (hi : e ≤ 257) :
+    (BitVec.ofInt 64 e).toNat = e.toNat := by
+  conv => lhs; rw [← Int.toNat_of_nonneg lo, BitVec.ofInt_natCast, BitVec.toNat_ofNat, Nat.mod_eq_of_lt (by omega)]
+
+theorem eqZero {w : Word} : w = 0 ↔ w.toNat = 0 := by
+  rw [← BitVec.toNat_inj]; rfl
+
+theorem mod_msub (a b : Word) :
+    (a - a / b * b).toNat = a.toNat % b.toNat := by
+  have bound := a.isLt
+  have div := Nat.div_add_mod a.toNat b.toNat
+  rw [Nat.mul_comm] at div
+  rw [BitVec.toNat_sub, BitVec.toNat_mul, BitVec.toNat_udiv, Nat.mod_eq_of_lt (a := a.toNat / b.toNat * b.toNat) (by omega)]
+  omega
+
+theorem notSign (b : Bool) : (1 : Word) - signWord b = signWord (!b) := by cases b <;> rfl
+
+end GWBasic.Proofs.Interactive.Entry.Arithmetic

@@ -28,9 +28,9 @@ theorem store_step (pos : s.get .X19 = .ofNat 64 a) (fits : a < 65536)
     ∃ t, Writes s t a [(s.get .X17).toNat.toUInt8] loopRegs ∧
       t.get .X19 = .ofNat 64 (a+1) ∧ t.get .X17 = s.get .X17 / 256 ∧
       t.get .X21 = .ofNat 64 k ∧
-      exec (gas+7) 8084 s = exec gas (if k = 0 then 8112 else 8084) t := by
-  have save : exec (gas+7) 8084 s = exec (gas+4) 8096 (store s .X17) := by
-    execute_pc 8084 .. 8092
+      exec (gas+7) pc%L.writeMantissa s = exec gas (if k = 0 then pc%L.writeMantissa_28 else pc%L.writeMantissa) t := by
+  have save : exec (gas+7) pc%L.writeMantissa s = exec (gas+4) pc%L.writeMantissa_12 (store s .X17) := by
+    execute_pc L.writeMantissa .. L.writeMantissa_8
     simp [get_put, get_write, store]
   obtain ⟨write, next⟩ := store_byte pos fits .X17
   let t := store s .X17
@@ -50,8 +50,8 @@ theorem store_step (pos : s.get .X19 = .ofNat 64 a) (fits : a < 65536)
       rw [beq_iff_eq, count, ← BitVec.toNat_inj, BitVec.toNat_ofNat, Nat.mod_eq_of_lt (by omega)]
       rfl
     rw [save]
-    execute_pc 8096 .. 8108
-    change exec gas (if !v.equal then 8084 else 8112) v = _
+    execute_pc L.writeMantissa_12 .. L.writeMantissa_24
+    change exec gas (if !v.equal then pc%L.writeMantissa else pc%L.writeMantissa_28) v = _
     simp only [Bool.not_eq_true', ← Bool.not_eq_true, eq, ite_not]
 
 theorem store_low (pos : s.get .X19 = .ofNat 64 a) (fits : a+k ≤ 65536)
@@ -59,7 +59,7 @@ theorem store_low (pos : s.get .X19 = .ofNat 64 a) (fits : a+k ≤ 65536)
     (positive : 0 < k) (bound : k ≤ 8) (gas : Nat) :
     ∃ t, Writes s t a (littleEndian (s.get .X17).toNat k) loopRegs ∧
       t.get .X19 = .ofNat 64 (a+k) ∧ (t.get .X17).toNat = (s.get .X17).toNat / 256^k ∧
-      exec (gas+7*k) 8084 s = exec gas 8112 t := by
+      exec (gas+7*k) pc%L.writeMantissa s = exec gas pc%L.writeMantissa_28 t := by
   induction k generalizing a s with
   | zero => contradiction
   | succ k ih =>

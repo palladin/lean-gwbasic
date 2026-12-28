@@ -40,15 +40,15 @@ private theorem update (w : Word) :
   omega
 
 theorem sticky (s : CPU.State) (gas : Nat) :
-    ∃ g t, gas ≤ g ∧ segment (gas+7) 8520 s = segment g (CPU.returnPC s .X30) t ∧
+    ∃ g t, gas ≤ g ∧ segment (gas+7) pc%L.sticky s = segment g (CPU.returnPC s .X30) t ∧
       Frame s t [.X0, .X20, .X17] ∧ (t.get .X17).toNat =
         if s.get .X21 = 0 then (s.get .X17).toNat else (s.get .X17).toNat ||| 1 := by
-  segment_pc 8520 .. 8524
+  segment_pc L.sticky .. L.sticky_4
   by_cases zero : s.get .X21 = 0#64
-  · rw [ite_eq_left (by simp [compared_eq, zero]), internal (at8544 _), ite_eq_left (by exact zero)]
+  · rw [ite_eq_left (by simp [compared_eq, zero]), internal (step%L.mulDone _), ite_eq_left (by exact zero)]
     exact ⟨_, _, by omega, rfl, Frame.refl.cmp, rfl⟩
   · rw [ite_eq_right (by simp [compared_eq, zero]), ite_eq_right (by exact zero)]
-    segment_pc 8528 .. 8544
+    segment_pc L.sticky_8 .. L.mulDone
     let u := ((compared s .X21 0).put .X0 2).put .X20 (s.get .X17 / 2)
     let t := (u.put .X17 1).put .X17 (1 + ((s.get .X17 / 2) <<< (1 : Nat)))
     have fr : Frame s t [.X0, .X20, .X17] :=

@@ -16,19 +16,19 @@ variable {p : Precision} {x : Magnitude} {s t : CPU.State} {gas reserve : Nat}
 open Display (Printable digit)
 variable {n k i : Nat} {cs : List Char}
 
-verify_pc 8972 .. 9012
+verify_pc L.formatDigit .. L.formatDigit_40
 
 abbrev digitRegs : List XReg := [.X17,.X19,.X20,.X22,.X27]
 
 private theorem splitDigit (val : s.get .X17 = .ofNat 64 n) (lt : n < 2^64)
     (ten : s.get .X0 = 10) (gas : Nat) :
-    ∃ t, segment (gas+4) 8972 s = segment gas 8988 t ∧ Frame s t [.X17,.X19,.X22] ∧
+    ∃ t, segment (gas+4) pc%L.formatDigit s = segment gas pc%L.formatDigit_16 t ∧ Frame s t [.X17,.X19,.X22] ∧
       t.get .X17 = .ofNat 64 (n/10) ∧ t.get .X22 = .ofNat 64 (n%10+48) := by
   have div : s.get .X17 / s.get .X0 = .ofNat 64 (n/10) := by
     rw [val, ten]; exact Display.divNat lt (by decide : 10 < 2^64)
   have rem : s.get .X17 - BitVec.ofNat 64 (n/10) * s.get .X0 = .ofNat 64 (n%10) := by
     rw [val, ten]; exact Display.modNat lt (by decide : 10 < 2^64)
-  segment_pc 8972 .. 8984
+  segment_pc L.formatDigit .. L.formatDigit_12
   refine ⟨_, rfl, ?_, ?_, ?_⟩
   · keep_registers
   all_goals simp [get_put, div, rem, BitVec.ofNat_add]
@@ -36,7 +36,7 @@ private theorem splitDigit (val : s.get .X17 = .ofNat 64 n) (lt : n < 2^64)
 theorem writeDigit {a : Nat} (val : s.get .X17 = .ofNat 64 n) (lt : n < 2^64)
     (ten : s.get .X0 = 10) (pos : s.get .X20 = .ofNat 64 (i+1))
     (endAt : s.get .X8 = .ofNat 64 a) (le : a ≤ i) (fit : i < 65536) (gas : Nat) :
-    ∃ t, segment (gas+9) 8972 s = segment gas (if i = a then 9008 else 8972) t ∧
+    ∃ t, segment (gas+9) pc%L.formatDigit s = segment gas (if i = a then pc%L.formatDigit_36 else pc%L.formatDigit) t ∧
       Writes s t i [digit (n%10)] digitRegs ∧
       t.get .X17 = .ofNat 64 (n/10) ∧ t.get .X22 = .ofNat 64 (n%10+48) ∧
       t.get .X20 = .ofNat 64 i ∧ t.get .X27 = .ofNat 64 i := by
@@ -55,11 +55,11 @@ theorem writeDigit {a : Nat} (val : s.get .X17 = .ofNat 64 n) (lt : n < 2^64)
     exact Store.ofNat_eq (by omega) (by omega)
   refine ⟨compared v .X20 (v.get .X8), ?_, wr.after Frame.refl.cmp, ?_, ?_, ?_, ?_⟩
   · rw [run]
-    segment_pc 8988 .. 8996
+    segment_pc L.formatDigit_16 .. L.formatDigit_24
     simp only [get_put, prev, small_mask fit, low, ite_true, show XReg.X20 ≠ .X22 by decide,
       show XReg.X27 ≠ .X22 by decide, ite_false]
-    change segment (gas+2) 9000 v = _
-    segment_pc 9000 .. 9004
+    change segment (gas+2) pc%L.formatDigit_28 v = _
+    segment_pc L.formatDigit_28 .. L.formatDigit_32
     by_cases eq : i = a <;> simp [compared_eq, cmp, eq]
   all_goals simp [v, r, get_compared, get_write, get_put, q, d]
 
@@ -75,13 +75,13 @@ private theorem replace {a b : UInt8} {u : CPU.State}
 
 private theorem carry (h : Sized 0 n) (q : s.get .X17 = .ofNat 64 (n/10))
     (d : s.get .X22 = .ofNat 64 (n%10+48)) (pos : s.get .X27 = .ofNat 64 i) (gas : Nat) :
-    ∃ t, segment (gas+2) 9008 s = segment gas 9016 t ∧
+    ∃ t, segment (gas+2) pc%L.formatDigit_36 s = segment gas pc%L.stripTrailing t ∧
       Writes s t i [digit (n%10+n/10)] digitRegs ∧ t.get .X20 = s.get .X20 := by
   have small := (raw_one h).2
   have low : CPU.byte (s.get .X22 + s.get .X17) = digit (n%10+n/10) := by
     rw [d, q, ← BitVec.ofNat_add, show n%10+48+n/10 = n%10+n/10+48 by omega]
     exact Store.lowByte (by omega)
-  segment_pc 9008 .. 9012
+  segment_pc L.formatDigit_36 .. L.formatDigit_40
   simp only [get_put, ite_true, show XReg.X22 ≠ .X27 by decide, ite_false, pos, BitVec.shiftLeft_zero, low]
   refine ⟨_, rfl, ?_, ?_⟩
   · apply Writes.before (Writes.byte _)
@@ -91,7 +91,7 @@ private theorem carry (h : Sized 0 n) (q : s.get .X17 = .ofNat 64 (n/10))
 theorem generate (h : Sized k n) (val : s.get .X17 = .ofNat 64 n) (lt : n < 2^64)
     (ten : s.get .X0 = 10) (pos : s.get .X20 = .ofNat 64 (i+k+1))
     (endAt : s.get .X8 = .ofNat 64 i) (fit : i+k < 65536) (gas : Nat) :
-    ∃ t, segment (gas+2+9*(k+1)) 8972 s = segment gas 9016 t ∧
+    ∃ t, segment (gas+2+9*(k+1)) pc%L.formatDigit s = segment gas pc%L.stripTrailing t ∧
       Writes s t i (glyphs (raw k n)) digitRegs ∧ t.get .X20 = .ofNat 64 i := by
   induction k generalizing n s with
   | zero =>

@@ -20,15 +20,15 @@ variable {a : Nat} {b : UInt8} {bs : List UInt8} {rs : List XReg}
 
 variable {power : Int} {listing whole : Bool}
 
-verify_pc 8720 .. 8732
-verify_pc 9212 .. 9216
+verify_pc L.format .. L.format_12
+verify_pc L.formatZero .. L.formatZero_4
 
 abbrev saved : List XReg := [.X1,.X2,.X4,.X5,.X9,.X10,.X11,.X12,.X13,.X15,.X23,.X24]
 abbrev live : List XReg := .X28 :: saved
 
 private theorem zero (code : s.get .X15 = widthCode p) (mode : s.get .X7 = bit listing)
     (flag : s.get .X3 = 1) (gas : Nat) :
-    ∃ g t, gas ≤ g ∧ segment (gas+16) 9212 s = segment g 9276 t ∧
+    ∃ g t, gas ≤ g ∧ segment (gas+16) pc%L.formatZero s = segment g pc%L.formatDone t ∧
       Scratch 64512 s t live ∧ Output listing ("0" ++ suffix p listing true) t := by
   let r := (s.put .X19 64512).put .X0 48
   have fr : Frame s r [.X0,.X19] := (Frame.refl.put (by decide)).put (by decide)
@@ -41,12 +41,12 @@ private theorem zero (code : s.get .X15 = widthCode p) (mode : s.get .X7 = bit l
   obtain ⟨g, t, fuel, tail, write, out⟩ := finishFixed txt w
     ((wr.reg _ (by decide)).trans ((fr.reg _ (by decide)).trans flag)) code mode gas
   refine ⟨g, t, fuel, ?_, Scratch.writes write.toWrites (by decide) (by have := out.bound; omega), out⟩
-  segment_pc 9212 .. 9216
+  segment_pc L.formatZero .. L.formatZero_4
   exact put.trans tail
 
 private theorem compose (d : Decimal p n power s) (mode : s.get .X7 = bit listing)
     (code : s.get .X15 = widthCode p) (flag : s.get .X3 = 1) (gas : Nat) :
-    ∃ g t, gas ≤ g ∧ segment (gas+626) 8956 s = segment g 9276 t ∧
+    ∃ g t, gas ≤ g ∧ segment (gas+626) pc%L.toDigits s = segment g pc%L.formatDone t ∧
       Scratch 64512 s t live ∧ Output listing (layout p power listing (significant p n)) t := by
   obtain ⟨g, u, i, fuel, gen, savedRegs, input, ne, len⟩ := digits d (gas+363)
   obtain ⟨k, rfl⟩ := splitGas g 12
@@ -68,7 +68,7 @@ private theorem compose (d : Decimal p n power s) (mode : s.get .X7 = bit listin
 private theorem nonzero {bits : Nat} (regs : Number p (unpack p bits) s)
     (ok : Normal p (unpack p bits).m) (lo : 0 < (unpack p bits).e) (hi : (unpack p bits).e ≤ 255)
     (mode : s.get .X7 = bit listing) (flag : s.get .X3 = 1) (gas : Nat) :
-    ∃ g t, gas ≤ g ∧ segment (gas+2655) 8736 s = segment g 9276 t ∧
+    ∃ g t, gas ≤ g ∧ segment (gas+2655) pc%L.format_16 s = segment g pc%L.formatDone t ∧
       Scratch 64512 s t live ∧ Output listing (render p bits listing) t := by
   obtain ⟨g, u, fuel, init, fr, d⟩ := scale regs ok lo hi (gas+626)
   obtain ⟨k, rfl⟩ := splitGas g 626
@@ -80,17 +80,17 @@ private theorem nonzero {bits : Nat} (regs : Number p (unpack p bits) s)
 
 theorem format {bits : Nat} (regs : Number p (unpack p bits) s) (fit : bits < 2^(p.width+8))
     (mode : s.get .X7 = bit listing) (gas : Nat) :
-    ∃ g t, gas ≤ g ∧ segment (gas+2662) 8720 s = segment g (CPU.returnPC s .X30) t ∧
+    ∃ g t, gas ≤ g ∧ segment (gas+2662) pc%L.format s = segment g (CPU.returnPC s .X30) t ∧
       Scratch 64512 s t saved ∧ Output listing (render p bits listing) t ∧
         t.get .X6 = .ofNat 64 (encoded (render p bits listing)).length := by
   let r := compared ((s.put .X28 (s.get .X30)).put .X3 1) .X14 0
   have fr : Frame s r [.X28,.X3] := by unfold r; keep_registers
   have flag : r.get .X3 = 1 := by simp [r, get_compared, get_put]
-  have pre : segment (gas+2662) 8720 s =
-      segment (gas+2658) (if s.get .X14 = 0 then 9212 else 8736) r := by
-    segment_pc 8720 .. 8732
+  have pre : segment (gas+2662) pc%L.format s =
+      segment (gas+2658) (if s.get .X14 = 0 then pc%L.formatZero else pc%L.format_16) r := by
+    segment_pc L.format .. L.format_12
     simp [r, compared_eq, get_put]
-  have body : ∃ g u, gas+3 ≤ g ∧ segment (gas+2662) 8720 s = segment g 9276 u ∧
+  have body : ∃ g u, gas+3 ≤ g ∧ segment (gas+2662) pc%L.format s = segment g pc%L.formatDone u ∧
       Scratch 64512 r u live ∧ Output listing (render p bits listing) u := by
     rw [pre]
     rcases Packed.storable_unpack p bits fit with eq | ⟨norm, pos, hi⟩

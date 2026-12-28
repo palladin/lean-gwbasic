@@ -10,10 +10,10 @@ open Kraken.AArch64 (XReg)
 open Spec (Line)
 open Store (records start)
 
-verify_pc 4452 .. 4516
+verify_pc L.beginLine .. L.storedSpace_20
 
-theorem storedSpace : Spaces 4496 4364 := by
-  space_loop at4496 at4500 at4504 at4508 at4512 at4516
+theorem storedSpace : Spaces pc%L.storedSpace pc%L.nextStatement := by
+  space_loop step%L.storedSpace step%L.storedSpace_4 step%L.storedSpace_8 step%L.storedSpace_12 step%L.storedSpace_16 step%L.storedSpace_20
 
 variable {s : Spec.State} {loc : Option Nat} {m : CPU.State} {gas : Nat}
   {pre post ls : List Line} {l : Line}
@@ -42,7 +42,7 @@ theorem Active.recordAt (h : Active s loc m) (split : s.work.lines = pre ++ l ::
 
 theorem restartLine (h : Active s (some l.number) m) (split : s.work.lines = pre ++ l :: post)
     (pos : m.get .X10 = .ofNat 64 (start pre)) (enough : 13777 ≤ gas) :
-    Sim (Spec.beginLine .terminal s (l :: post)) (exec gas 4492 m) := by
+    Sim (Spec.beginLine .terminal s (l :: post)) (exec gas pc%L.restartLine m) := by
   obtain ⟨_, src, len, fit, buf⟩ := h.recordAt split
   rw [record, List.append_assoc, bytesAt.append] at buf
   rw [Store.record_length] at fit
@@ -63,13 +63,13 @@ theorem restartLine (h : Active s (some l.number) m) (split : s.work.lines = pre
     rw [Store.record_length]; unfold Store.body size packed; omega
   have point : Point s ⟨some l.number, l.body, post⟩ _ t :=
     ⟨⟨h.keep frame, .stored split ((frame.reg _ (by decide)).trans pos) last, .first src⟩, cursor⟩
-  rw [more (at4492 _), step]
+  rw [more (step%L.restartLine _), step]
   exact nextStatement point (by omega)
 
 theorem enterRecord (h : Active s loc m) (split : s.work.lines = pre ++ l :: post)
     (pos : m.get .X10 = .ofNat 64 (start pre)) (num : m.get .X5 = .ofNat 64 l.number)
     (enough : 13779 ≤ gas) :
-    Sim (Spec.beginLine .terminal s (l :: post)) (exec gas 4484 m) := by
+    Sim (Spec.beginLine .terminal s (l :: post)) (exec gas pc%L.enterRecord m) := by
   obtain ⟨k, rfl⟩ := splitGas gas 2
   let a := (m.put .X12 (m.get .X5)).put .X24 1
   have fr : Frame m a [.X12, .X24] := by unfold a; keep_registers
@@ -80,17 +80,17 @@ theorem enterRecord (h : Active s loc m) (split : s.work.lines = pre ++ l :: pos
     · simp [a, get_put, mode]
     · rintro n ⟨⟩
       exact ⟨(h.recordAt split).1, by simp [a, get_put, num]⟩
-  execute_pc 4484 .. 4488
+  execute_pc L.enterRecord .. L.enterRecord_4
   exact restartLine active split ((fr.reg _ (by decide)).trans pos) (by omega)
 
 theorem beginLine (h : Active s loc m) (split : s.work.lines = pre ++ ls)
     (pos : m.get .X10 = .ofNat 64 (start pre)) (enough : 13787 ≤ gas) :
-    Sim (Spec.beginLine .terminal s ls) (exec gas 4452 m) := by
+    Sim (Spec.beginLine .terminal s ls) (exec gas pc%L.beginLine m) := by
   obtain ⟨k, rfl⟩ := splitGas gas 8
   obtain ⟨limit, fits, _⟩ := h.suffix split
   let a := compared m .X10 (m.get .X11)
   have active := h.cmp .X10 (m.get .X11)
-  rw [more (at4452 _), BitVec.shiftLeft_zero, more (at4456 _), compared_ge]
+  rw [more (step%L.beginLine _), BitVec.shiftLeft_zero, more (step%L.beginLine_4 _), compared_ge]
   cases ls with
   | nil =>
     rw [ite_eq_left (by simp [limit, pos, records])]
@@ -104,7 +104,7 @@ theorem beginLine (h : Active s loc m) (split : s.work.lines = pre ++ ls)
       omega)]
     obtain ⟨small, _, _, _, line⟩ := h.recordAt split
     rw [record, List.append_assoc, bytesAt.append] at line
-    have read : ∃ b, exec (k+6) 4460 a = exec k 4484 b ∧ Frame a b [.X27, .X20, .X5] ∧
+    have read : ∃ b, exec (k+6) pc%L.beginLine_8 a = exec k pc%L.enterRecord b ∧ Frame a b [.X27, .X20, .X5] ∧
         b.get .X5 = .ofNat 64 l.number := by
       have buf : bytesAt a (start pre) [l.number.toUInt8, (l.number >>> 8).toUInt8] := line.1
       obtain ⟨lo, hi⟩ := bytesAt.cons.mp buf
@@ -112,7 +112,7 @@ theorem beginLine (h : Active s loc m) (split : s.work.lines = pre ++ ls)
       have idx : a.get .X10 = .ofNat 64 (start pre) := pos
       have next : BitVec.ofNat 64 (start pre) + 1 = .ofNat 64 (start pre + 1) := by
         rw [BitVec.ofNat_add (start pre) 1]; rfl
-      execute_pc 4460 .. 4480
+      execute_pc L.beginLine_8 .. L.beginLine_28
       refine ⟨_, rfl, ?_, ?_⟩
       · refine Frame.put ?_ (by decide)
         refine Frame.put ?_ (by decide)

@@ -15,25 +15,25 @@ variable {s : Spec.State} {p : Spec.Cursor} {m t : CPU.State} {gas stop n : Nat}
   {xs ys tail : Code} {v : Value} {x : Token} {rs : List XReg}
 variable {st : Stack} {b : UInt8}
 
-verify_pc 9948 .. 9964
-verify_pc 10368 .. 10396
-verify_pc 10592
+verify_pc L.pushOperator .. L.unaryNext_4
+verify_pc L.popOperator .. L.popOperator_28
+verify_pc L.returnNumber
 
 theorem unaryNext (h : Buffer stop (x :: xs) m)
     (ptr : m.get .X4 = .ofNat 64 (address stop (x :: xs))) (one : (tokenBytes x).length = 1)
     (gas : Nat) :
-    ∃ t, exec (gas+1+5+leading (packed xs)*5+2) 9960 m = exec gas 9848 t ∧
+    ∃ t, exec (gas+1+5+leading (packed xs)*5+2) pc%L.unaryNext m = exec gas pc%L.unary t ∧
       Frame m t nextRegs ∧ Cursor stop (spaces xs) t := by
-  obtain ⟨t, run, fr, cur⟩ := nextCall h ptr one 9964 (gas+1)
-  change exec (gas+1+5+leading (packed xs)*5+1) 9624 (m.put .X30 9964) = _ at run
-  rw [more (at9960 _), run, more (at9964 _)]
+  obtain ⟨t, run, fr, cur⟩ := nextCall h ptr one pc%L.unaryNext_4 (gas+1)
+  change exec (gas+1+5+leading (packed xs)*5+1) pc%L.nextChar (m.put .X30 pc%L.unaryNext_4) = _ at run
+  rw [more (step%L.unaryNext _), run, more (step%L.unaryNext_4 _)]
   exact ⟨t, rfl, fr, cur⟩
 
 private theorem writeOp (top : m.get .X6 = .ofNat 64 n) (fit : n < 65536)
     (val : m.get .X1 = CPU.widen b) (gas : Nat) :
-    ∃ t, exec (gas+3) 9948 m = exec gas 9960 t ∧
+    ∃ t, exec (gas+3) pc%L.pushOperator m = exec gas pc%L.unaryNext t ∧
       Frame (m.write (.ofNat 64 n) b) t [.X6,.X27] ∧ t.get .X6 = .ofNat 64 (n+1) := by
-  execute_pc 9948 .. 9956
+  execute_pc L.pushOperator .. L.pushOperator_8
   simp only [get_put, ite_true, get_write, top, small_mask fit, val, byte_widen, reduceCtorEq, ite_false]
   refine ⟨_, rfl, ?_, ?_⟩
   · have fr : Frame (m.write (.ofNat 64 n) b) ((m.put .X27 (.ofNat 64 n)).write (.ofNat 64 n) b)
@@ -44,7 +44,7 @@ private theorem writeOp (top : m.get .X6 = .ofNat 64 n) (fit : n < 65536)
 theorem push (h : Context s p stop st (x :: xs) m) (init : Init m)
     (one : (tokenBytes x).length = 1) (ordinary : Lexical.stepMode .code x = .code)
     (op : Frame m t [.X1]) (val : t.get .X1 = CPU.widen b) (gas : Nat) :
-    ∃ u, exec (gas+1+5+leading (packed xs)*5+5) 9948 t = exec gas 9848 u ∧
+    ∃ u, exec (gas+1+5+leading (packed xs)*5+5) pc%L.pushOperator t = exec gas pc%L.unary u ∧
       Context s p stop (st.push b) (spaces xs) u ∧ Init u := by
   have room := h.room
   rw [weight_cons, capacity] at room
@@ -86,13 +86,13 @@ theorem push (h : Context s p stop st (x :: xs) m) (init : Init m)
 
 private theorem readOp (top : m.get .X6 = .ofNat 64 (n+1)) (fit : n < 65536) (lo : 64000 ≤ n)
     (byte : m.read (.ofNat 64 n) = b) (gas : Nat) :
-    ∃ t, exec (gas+8) 10368 m = exec gas (if b = 45 then 10544 else 10400) t ∧
+    ∃ t, exec (gas+8) pc%L.popOperator m = exec gas (if b = 45 then pc%L.negate else pc%L.popOperator_32) t ∧
       Frame m t [.X0,.X6,.X27,.X8] ∧ t.get .X6 = .ofNat 64 n ∧ t.get .X8 = CPU.widen b := by
-  execute_pc 10368 .. 10376
+  execute_pc L.popOperator .. L.popOperator_8
   have ne : m.get .X6 ≠ 64000#64 := by
     rw [top, ne_eq, ← BitVec.toNat_inj]; simp; omega
   rw [ite_eq_right (by simp [compared_eq, get_put, ne])]
-  execute_pc 10380 .. 10396
+  execute_pc L.popOperator_12 .. L.popOperator_28
   have dec : m.get .X6 - 1 = .ofNat 64 n := by
     rw [top, BitVec.ofNat_add]; exact BitVec.add_sub_cancel _ _
   have test : (CPU.widen b == 45) = true ↔ b = 45 := beq_iff_eq.trans (Scan.byte_eq (v := 45))
@@ -103,7 +103,7 @@ private theorem readOp (top : m.get .X6 = .ofNat 64 (n+1)) (fit : n < 65536) (lo
   all_goals simp [get_compared, get_put]
 
 theorem pop (h : Context s p stop (st.push b) xs m) (val : Holds m v) (gas : Nat) :
-    ∃ t, exec (gas+8) 10368 m = exec gas (if b = 45 then 10544 else 10400) t ∧
+    ∃ t, exec (gas+8) pc%L.popOperator m = exec gas (if b = 45 then pc%L.negate else pc%L.popOperator_32) t ∧
       Context s p stop st xs t ∧ Holds t v ∧ t.get .X8 = CPU.widen b := by
   have room := h.room
   simp only [Stack.push, List.length_append, List.length_singleton, capacity] at room
@@ -118,10 +118,10 @@ theorem pop (h : Context s p stop (st.push b) xs m) (val : Holds m v) (gas : Nat
 
 theorem done {dst : Word} {back : Int64}
     (h : Context s p stop ⟨[], dst, back⟩ xs m) (val : Holds m v) (gas : Nat) :
-    ∃ t, exec (gas+4) 10368 m = exec gas back t ∧ Status s p stop t ∧ Cursor stop xs t ∧
+    ∃ t, exec (gas+4) pc%L.popOperator m = exec gas back t ∧ Status s p stop t ∧ Cursor stop xs t ∧
       Holds t v ∧ t.get .X2 = dst := by
-  execute_pc 10368 .. 10376
-  rw [ite_eq_left (by simp [compared_eq, get_put, h.saved.top]), more (at10592 _)]
+  execute_pc L.popOperator .. L.popOperator_8
+  rw [ite_eq_left (by simp [compared_eq, get_put, h.saved.top]), more (step%L.returnNumber _)]
   let a := compared (m.put .X0 64000) .X6 64000
   have fr : Frame m a [.X0] := (Frame.refl.put (by decide)).cmp
   refine ⟨a, ?_, h.status.keep fr, h.cur.keep fr, val.frame fr, (fr.reg _ (by decide)).trans h.saved.dest⟩

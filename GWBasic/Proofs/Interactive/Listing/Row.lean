@@ -44,22 +44,22 @@ def Render : Prop := ∀ {w m pre l post gas}, Store.Valid w → Stored w m →
   w.lines = pre ++ l :: post → m.get .X10 = .ofNat 64 (start pre) →
   m.get .X5 = .ofNat 64 l.number → m.get .X11 = .ofNat 64 (start w.lines) →
   490000 ≤ gas →
-  ∃ g t, 80 ≤ g ∧ segment gas 6072 m = Trace.emit (encoded l.text) (segment g 7072 t) ∧
+  ∃ g t, 80 ≤ g ∧ segment gas pc%L.writeLine m = Trace.emit (encoded l.text) (segment g pc%L.listEol t) ∧
     Stored {w with current := l.number} t ∧ (∀ r ∈ rowSaved, t.get r = m.get r) ∧
     t.get .X4 = .ofNat 64 (start pre + (record l).length) ∧
     LineOK ((encoded l.text).take capacity)
 
-verify_pc 7072 .. 7120
+verify_pc L.listEol .. L.listEol_48
 
 private theorem nextNumber {i : Nat} {s : CPU.State} (gas : Nat) (small : i + 1 < 65536) (bound : n ≤ 65535)
     (pos : s.get .X10 = .ofNat 64 i) (buf : bytesAt s i (littleEndian n 2)) :
-    ∃ a : CPU.State, exec (gas+6) 7096 s = exec gas 7120 a ∧
+    ∃ a : CPU.State, exec (gas+6) pc%L.listEol_24 s = exec gas pc%L.listEol_48 a ∧
       Frame s a [.X27, .X20, .X5] ∧ a.get .X5 = .ofNat 64 n := by
   change bytesAt s i [n.toUInt8, (n >>> 8).toUInt8] at buf
   obtain ⟨lo, hi⟩ := bytesAt.cons.mp buf
   have high := (bytesAt.cons.mp hi).1
   have next : BitVec.ofNat 64 i + 1 = .ofNat 64 (i+1) := by rw [BitVec.ofNat_add]; rfl
-  execute_pc 7096 .. 7116
+  execute_pc L.listEol_24 .. L.listEol_44
   refine ⟨_, rfl, ?_, ?_⟩
   · keep_registers
   · simp only [get_put, read_put, pos, ite_true, show XReg.X20 ≠ .X5 by decide,
@@ -70,7 +70,7 @@ private theorem nextNumber {i : Nat} {s : CPU.State} (gas : Nat) (small : i + 1 
 private theorem following (h : Active s loc m) (split : s.work.lines = pre ++ post)
     (pos : m.get .X4 = .ofNat 64 (start pre)) (hi : last ≤ 65529)
     (top : m.get .X8 = .ofNat 64 last) (enough : 44 ≤ gas) :
-    Sim (Spec.listLines .terminal s loc (post.takeWhile (·.number ≤ last))) (exec gas 7084 m) := by
+    Sim (Spec.listLines .terminal s loc (post.takeWhile (·.number ≤ last))) (exec gas pc%L.listEol_12 m) := by
   obtain ⟨k, rfl⟩ := splitGas gas 3
   let a := m.put .X10 (m.get .X4)
   have fr : Frame m a [.X10] := Frame.refl.put (by decide)
@@ -81,10 +81,10 @@ private theorem following (h : Active s loc m) (split : s.work.lines = pre ++ po
     rw [limit, idx, Store.ofNat_ge (by omega) (by omega)]; omega
   let b := compared a .X10 (a.get .X11)
   have act := active.cmp .X10 (a.get .X11)
-  have step : exec (k+3) 7084 m = exec k (if (records post).length = 0 then 12020 else 7096) b := by
-    refine (more (at7084 _)).trans ?_
-    change exec (k+2) 7088 a = _
-    rw [more (at7088 _), BitVec.shiftLeft_zero, more (at7092 _), compared_ge]
+  have step : exec (k+3) pc%L.listEol_12 m = exec k (if (records post).length = 0 then pc%L.ok else pc%L.listEol_24) b := by
+    refine (more (step%L.listEol_12 _)).trans ?_
+    change exec (k+2) pc%L.listEol_16 a = _
+    rw [more (step%L.listEol_16 _), BitVec.shiftLeft_zero, more (step%L.listEol_20 _), compared_ge]
     simp only [decide_eq_true_eq, bound]; rfl
   rw [step]
   cases post with
@@ -101,7 +101,7 @@ private theorem following (h : Active s loc m) (split : s.work.lines = pre ++ po
     obtain ⟨u, rfl⟩ := splitGas k 6
     obtain ⟨t, read, keep, num⟩ := nextNumber (s := b) u (by omega) (by omega : l.number ≤ 65535) idx buf.1
     obtain ⟨v, rfl⟩ := splitGas u 1
-    rw [ite_eq_right ne, read, more (at7120 _)]
+    rw [ite_eq_right ne, read, more (step%L.listEol_48 _)]
     exact listNext (act.keep keep) split ((keep.reg _ (by decide)).trans idx) num hi
       ((keep.reg _ (by decide)).trans ((fr.reg _ (by decide)).trans top)) (by omega)
 
@@ -109,16 +109,16 @@ private theorem endRow (h : Active s loc m) (split : s.work.lines = pre ++ post)
     (pos : m.get .X4 = .ofNat 64 (start pre)) (hi : last ≤ 65529)
     (top : m.get .X8 = .ofNat 64 last) (enough : 80 ≤ gas) :
     Sim (Spec.emit "\r\n" (Spec.listLines .terminal {s with column := 0} loc
-      (post.takeWhile (·.number ≤ last)))) (exec gas 7072 m) := by
+      (post.takeWhile (·.number ≤ last)))) (exec gas pc%L.listEol m) := by
   obtain ⟨k, rfl⟩ := splitGas gas 12
-  let a := (compared m .X24 3).put .X30 7084
-  have act := (h.cmp .X24 3).link 7084
+  let a := (compared m .X24 3).put .X30 pc%L.listEol_12
+  have act := (h.cmp .X24 3).link pc%L.listEol_12
   have ne : ¬(mode loc == 3) = true := by cases loc <;> simp [mode] <;> decide
   obtain ⟨t, run, fr, val⟩ := Display.newline a k
-  have ret : CPU.returnPC a .X30 = 7084 := by simp [a, CPU.returnPC, get_put]; rfl
+  have ret : CPU.returnPC a .X30 = pc%L.listEol_12 := by simp [a, CPU.returnPC, get_put]; rfl
   have init : Frame m a [.X30] := Frame.refl.cmp.put (by decide)
-  rw [more (at7072 _), more (at7076 _), compared_eq, h.direct, ite_eq_right ne,
-    more (at7080 _), run, ret]
+  rw [more (step%L.listEol _), more (step%L.listEol_4 _), compared_eq, h.direct, ite_eq_right ne,
+    more (step%L.listEol_8 _), run, ret]
   exact Match.output _ (following (act.col fr (column := 0) (by decide) val) split
     ((fr.reg _ (by decide)).trans ((init.reg _ (by decide)).trans pos)) hi
     ((fr.reg _ (by decide)).trans ((init.reg _ (by decide)).trans top)) (by omega))
@@ -148,16 +148,16 @@ theorem editRow (render : Render) (valid : Store.Valid w) (stored : Stored w m)
     (idx : m.get .X10 = .ofNat 64 (start pre)) (num : m.get .X5 = .ofNat 64 l.number)
     (lim : m.get .X11 = .ofNat 64 (start w.lines)) (flag : m.get .X24 = 3)
     (enough : 490000 ≤ gas) :
-    Sim (Spec.prefill w l) (segment gas 6072 m (some #[])) := by
+    Sim (Spec.prefill w l) (segment gas pc%L.writeLine m (some #[])) := by
   obtain ⟨g, t, left, run, mem, saved, _, ok⟩ := render valid stored split idx num lim enough
   obtain ⟨k, rfl⟩ := splitGas g 4
   have small := valid.number l (by rw [split]; simp)
   have tag := (saved .X24 (by decide)).trans flag
-  rw [run, Trace.start, internal (at7072 _), internal (at7076 _), compared_eq, tag,
+  rw [run, Trace.start, internal (step%L.listEol _), internal (step%L.listEol_4 _), compared_eq, tag,
     ite_eq_left (by decide), accept, Option.getD_some, List.toList_toArray]
-  let a := located 12084 ((compared t .X24 3).put .X30 12084)
+  let a := located pc%L.accept_4 ((compared t .X24 3).put .X30 pc%L.accept_4)
   have fr : Frame t a [.X30] := by
-    have link : Frame t ((compared t .X24 3).put .X30 12084) [.X30] := Frame.refl.cmp.put (by decide)
+    have link : Frame t ((compared t .X24 3).put .X30 pc%L.accept_4) [.X30] := Frame.refl.cmp.put (by decide)
     exact ⟨rfl, link.reg⟩
   have kept := transfer (t := a) mem fr.mem (fr.reg _ (by decide)) (by
     rw [fr.reg _ (by decide), saved _ (by decide), lim, ← program_size])

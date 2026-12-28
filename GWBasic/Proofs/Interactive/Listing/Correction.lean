@@ -10,45 +10,45 @@ open Kraken.AArch64 (XReg)
 open Spec (Code Line LineRef LineRange Workspace spaces)
 open Store (start records first before after)
 
-open Diagnostic (at10976 at10980 at11968 at11972 at12016 at12020 at12024 at12060 at12064 at12108)
+open Diagnostic
 
 variable {s : Spec.State} {p : Spec.Cursor} {loc : Option Nat} {m : CPU.State}
   {gas stop n last : Nat} {xs : Code}
 
 variable {pre post : List Line} {l : Line}
 
-verify_pc 10984 .. 10988
-verify_pc 12068 .. 12076
+verify_pc L.syntax_112 .. L.syntax_116
+verify_pc L.ok_48 .. L.ok_56
 
 namespace Correct
 
 abbrev regs : List XReg := .X24 :: Display.unsignedRegs
 
 theorem location (h : Active s (some n) m) (gas : Nat) :
-    ∃ g t, gas ≤ g ∧ exec (gas+96) 10976 m =
-      output (encoded (" in " ++ toString n)) (exec g 12016 t) ∧
+    ∃ g t, gas ≤ g ∧ exec (gas+96) pc%L.syntax_104 m =
+      output (encoded (" in " ++ toString n)) (exec g pc%L.endMessage t) ∧
       Frame m t regs ∧ t.get .X24 = 2 := by
   obtain ⟨le, val⟩ := h.location n rfl
   let a := ((compared m .X24 1).put .X24 2)
   let b := compared a .X24 0
   have init : Frame m b regs := by unfold b a; keep_registers
   have mode : a.get .X24 = 2 := by simp [a, get_put]
-  have prelude : exec (gas+96) 10976 m = exec (gas+90) 11976 b := by
-    rw [more (at10976 _), more (at10980 _), compared_eq, h.direct,
+  have prelude : exec (gas+96) pc%L.syntax_104 m = exec (gas+90) pc%L.location_8 b := by
+    rw [more (step%L.syntax_104 _), more (step%L.syntax_108 _), compared_eq, h.direct,
       ite_eq_right (by change ¬ (!(1#64 == 1)) = true; decide),
-      more (at10984 _), more (at10988 _), more (at11968 _), more (at11972 _), compared_eq, mode,
+      more (step%L.syntax_112 _), more (step%L.syntax_116 _), more (step%L.location _), more (step%L.location_4 _), compared_eq, mode,
       ite_eq_right (by decide)]
   obtain ⟨c, fr, out⟩ := in_message.frame b (gas+78)
   let d := c.put .X16 (c.get .X12)
   have keep : Frame m d regs := (init.trans (fr.weaken (by decide))).put (by decide)
   have value : d.get .X16 = .ofNat 64 n := by
     simp [d, get_put, fr.reg _ (by decide : XReg.X12 ∉ [XReg.X0, .X30]), init.reg _ (by decide : XReg.X12 ∉ regs), val]
-  obtain ⟨g, t, left, run, saved⟩ := Display.unsignedCall 12016 gas (by omega) value
-  have number : exec (gas+78) 12008 c = output (encoded (toString n)) (exec g 12016 t) :=
-    (more (at12008 c)).trans ((more (at12012 d)).trans run)
+  obtain ⟨g, t, left, run, saved⟩ := Display.unsignedCall pc%L.endMessage gas (by omega) value
+  have number : exec (gas+78) pc%L.location_40 c = output (encoded (toString n)) (exec g pc%L.endMessage t) :=
+    (more (step%L.location_40 c)).trans ((more (step%L.location_44 d)).trans run)
   refine ⟨g, t, left, ?_, keep.trans (saved.weaken (by decide)), ?_⟩
   · rw [prelude, encoded_append, output_append]
-    change exec (gas+78+3*" in ".toUTF8.data.toList.length) 11976 b = _
+    change exec (gas+78+3*" in ".toUTF8.data.toList.length) pc%L.location_8 b = _
     rw [out, number]; rfl
   · rw [saved.reg _ (by decide)]
     unfold d
@@ -58,22 +58,22 @@ theorem location (h : Active s (some n) m) (gas : Nat) :
 abbrev changed : List XReg := [.X0, .X7, .X13, .X24, .X28, .X30]
 
 theorem prompt (flag : m.get .X24 = 2) (gas : Nat) :
-    ∃ g t, gas ≤ g ∧ exec (gas+41) 12016 m =
-      output [13, 10] (output [79, 107, 13, 10] (exec g 5704 t)) ∧
+    ∃ g t, gas ≤ g ∧ exec (gas+41) pc%L.endMessage m =
+      output [13, 10] (output [79, 107, 13, 10] (exec g pc%L.editLine t)) ∧
       Frame m t changed ∧ t.get .X24 = 0 ∧ t.get .X13 = 0 ∧ t.get .X7 = m.get .X12 := by
-  let a := m.put .X30 12020
+  let a := m.put .X30 pc%L.ok
   obtain ⟨b, nl, fr, zero⟩ := Display.newline a (gas+31)
-  have ret : CPU.returnPC a .X30 = 12020 := by unfold a CPU.returnPC; rw [get_put, ite_eq_left rfl]; rfl
-  have first : exec (gas+41) 12016 m = output [13,10] (exec (gas+31) 12020 b) :=
-    (more (at12016 _)).trans (by rw [ret] at nl; exact nl)
-  obtain ⟨u, c, lo, start, keep, reset⟩ := Display.startCall (col := 0) 12024 (gas+19) (by decide) zero
+  have ret : CPU.returnPC a .X30 = pc%L.ok := by unfold a CPU.returnPC; rw [get_put, ite_eq_left rfl]; rfl
+  have first : exec (gas+41) pc%L.endMessage m = output [13,10] (exec (gas+31) pc%L.ok b) :=
+    (more (step%L.endMessage _)).trans (by rw [ret] at nl; exact nl)
+  obtain ⟨u, c, lo, start, keep, reset⟩ := Display.startCall (col := 0) pc%L.ok_4 (gas+19) (by decide) zero
   obtain ⟨k, rfl⟩ := splitGas u 19
-  let d := c.put .X30 12028
-  have second : exec (gas+31) 12020 b = exec (k+17) 12028 d := by
-    rw [more (at12020 _)]
+  let d := c.put .X30 pc%L.ok_8
+  have second : exec (gas+31) pc%L.ok b = exec (k+17) pc%L.ok_8 d := by
+    rw [more (step%L.ok _)]
     refine start.trans ?_
-    change exec (k+19) 12024 c = _
-    rw [more (at12024 _), more (at12108 _), CPU.returnPC, get_put, ite_eq_left rfl]; rfl
+    change exec (k+19) pc%L.ok_4 c = _
+    rw [more (step%L.ok_4 _), more (step%L.device_prompt _), CPU.returnPC, get_put, ite_eq_left rfl]; rfl
   obtain ⟨e, msg, out⟩ := ok_message.frame d (k+5)
   have pre : Frame m e Display.newlineRegs :=
     (((show Frame m a Display.newlineRegs from Frame.refl.put (by decide)).trans fr).trans
@@ -85,12 +85,12 @@ theorem prompt (flag : m.get .X24 = 2) (gas : Nat) :
     simp [d, get_put, reset]
   let f := (compared e .X24 2).put .X24 0
   let t := f.put .X7 (f.get .X12)
-  have finish : exec (k+5) 12060 e = exec k 5704 t := by
-    rw [more (at12060 _), more (at12064 _), compared_eq, two, ite_eq_right (by decide),
-      more (at12068 _), more (at12072 _), more (at12076 _)]
+  have finish : exec (k+5) pc%L.ok_40 e = exec k pc%L.editLine t := by
+    rw [more (step%L.ok_40 _), more (step%L.ok_44 _), compared_eq, two, ite_eq_right (by decide),
+      more (step%L.ok_48 _), more (step%L.ok_52 _), more (step%L.ok_56 _)]
   refine ⟨k, t, by omega, ?_, ?_, ?_, ?_, ?_⟩
   · rw [first, second]
-    have text : exec (k+17) 12028 d = _ := out
+    have text : exec (k+17) pc%L.ok_8 d = _ := out
     rw [text, finish]
   · exact ((pre.weaken (by decide)).cmp.put (by decide)).put (by decide)
   all_goals simp [t, f, get_put, get_compared, col, pre.reg .X12 (by decide)]
@@ -116,12 +116,12 @@ private theorem report_eq (s : Spec.State) (target : s.work.target l.number = so
 
 theorem storedSyntax (render : Render) (h : Active s (some l.number) m)
     (split : s.work.lines = pre ++ l :: post) (enough : 1160000 ≤ gas) :
-    Sim (Spec.report .terminal s (some l.number) .syntaxError) (exec gas 10872 m) := by
+    Sim (Spec.report .terminal s (some l.number) .syntaxError) (exec gas pc%L.syntax m) := by
   have target := self_target h.valid.order split
   obtain ⟨le, _⟩ := h.location l.number rfl
   obtain ⟨k, rfl⟩ := splitGas gas 50
   obtain ⟨g, a, lo, active, err⟩ := Messages.syntaxError.run h k
-  have first : exec (k+50) 10872 m = _ := err
+  have first : exec (k+50) pc%L.syntax m = _ := err
   obtain ⟨u, rfl⟩ := splitGas g 96
   obtain ⟨v, b, left, whereMsg, saved, mode⟩ := Correct.location active u
   obtain ⟨j, rfl⟩ := splitGas v 41

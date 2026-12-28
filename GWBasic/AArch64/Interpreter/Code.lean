@@ -6,6 +6,7 @@ public import GWBasic.AArch64.Interpreter.Control
 public import GWBasic.AArch64.Interpreter.Store
 public import GWBasic.AArch64.Interpreter.Print
 public import GWBasic.AArch64.Interpreter.Number
+public import GWBasic.AArch64.Interpreter.Addition
 public import GWBasic.AArch64.Interpreter.MBF
 public import GWBasic.AArch64.Interpreter.Literal
 public import GWBasic.AArch64.Interpreter.Format
@@ -97,7 +98,9 @@ def mkInterpreter (devices : Devices) : Kraken.AArch64.Program :=
   printDigits ++ beginItem ++ printCommand ++ printNumber ++ printString ++ separators ++
   scalarIO ++ normalise ++ scaleDecimal ++ rounding ++
   formatScale ++ formatDigits ++ formatScientific ++
-  scalar ++ conversion ++ atom ++ based ++ atomEnd ++ assignment ++ clearVariables ++
+  scalar ++ conversion ++ atom ++ based ++ atomEnd ++
+  addStack ++ addInteger ++ addFloat ++ addMantissas ++ addFinish ++
+  assignment ++ clearVariables ++
   diagnostics ++
   ⸨prog|
   device_put:

@@ -27,12 +27,12 @@ private theorem reported (d : Spec.Diagnostic) (w : Spec.Workspace) (line : List
 
 theorem edit_matches (valid : Valid w) (small : l.number ≤ 65529) (src : Source l.body)
     (enough : remaining ≤ gas) (h : Ready w l.number (body l) s) :
-    Matches (Related running) (process w line (.edit l)) (exec gas 5220 s) := by
+    Matches (Related running) (process w line (.edit l)) (exec gas pc%L.edit s) := by
   have result := edit valid.toListing small src h enough
   unfold process
   rw [Spec.processInput]
   generalize eq : w.edit l = res at result ⊢
-  generalize exec gas 5220 s = run at result ⊢
+  generalize exec gas pc%L.edit s = run at result ⊢
   cases result with
   | ok stored =>
     have saved := valid.edit small src h.size eq

@@ -114,11 +114,11 @@ theorem reset_keep {rs : List XReg} (h : Tape w n i xs out target (reset s))
 theorem end_exponent (h : Gap w n i xs (out ++ stage p ds) target s)
     (state : Exponent out p ds negative width i es s) (gas : Nat) :
     ∃ j g t, gas ≤ g ∧ Tape w n j (percent xs) (out ++ stage p ds) target (reset t) ∧
-      Exponent out p ds negative width j es t ∧ exec (gas+3) 3684 s = exec g 3696 t := by
-  execute_pc 3684 .. 3688
+      Exponent out p ds negative width j es t ∧ exec (gas+3) pc%L.exponentEnd s = exec g pc%L.powerSign t := by
+  execute_pc L.exponentEnd .. L.exponentEnd_4
   by_cases pct : (afterSpaces xs).headD 0 = 37
   · have eq : s.get .X1 = 37 := by rw [h.val, pct]; rfl
-    rw [ite_eq_right (by simp [compared_eq, eq]), more (at3692 _), percent, ite_eq_left pct]
+    rw [ite_eq_right (by simp [compared_eq, eq]), more (step%L.exponentEnd_8 _), percent, ite_eq_left pct]
     let t := (compared s .X1 37).put .X4 ((compared s .X1 37).get .X2 + 1)
     have fr : Frame s t [.X4] := Frame.refl.cmp.put (by decide)
     have next := (h.cmp .X1 37).look
@@ -133,20 +133,20 @@ theorem end_exponent (h : Gap w n i xs (out ++ stage p ds) target s)
     exact ⟨i, gas+1, _, by omega, (h.cmp .X1 37).saved, state.frame fr (Nat.le_refl _), rfl⟩
 
 theorem power_sign (state : Exponent out p ds negative width i es s) (gas : Nat) :
-    ∃ g t, gas ≤ g ∧ exec (gas+5) 3696 s = exec g 3720 t ∧
+    ∃ g t, gas ≤ g ∧ exec (gas+5) pc%L.powerSign s = exec g pc%L.autoPrecision t ∧
       Frame s t [.X0, .X16] ∧ t.get .X16 = bias (signed negative es) := by
-  execute_pc 3696 .. 3700
+  execute_pc L.powerSign .. L.powerSign_4
   cases negative with
   | false =>
     have zero : s.get .X14 = 0 := state.sign
-    rw [ite_eq_left (by simp [compared_eq, zero]), more (at3716 _)]
+    rw [ite_eq_left (by simp [compared_eq, zero]), more (step%L.positivePower _)]
     refine ⟨_, _, by omega, rfl, Frame.refl.cmp.put (by decide), ?_⟩
     rw [get_put, ite_eq_left rfl, get_compared, state.exponent]
     exact bias_positive es
   | true =>
     have one : s.get .X14 = 1 := state.sign
     rw [ite_eq_right (by simp [compared_eq, one])]
-    execute_pc 3704 .. 3712
+    execute_pc L.powerSign_8 .. L.powerSign_16
     refine ⟨_, _, by omega, rfl, ?_, ?_⟩
     · keep_registers
     · simp [get_put, get_compared, state.exponent]
@@ -159,7 +159,7 @@ theorem read_exponent (h : Tape w n i (b :: xs) (out ++ stage p ds) false s)
       tail.length ≤ xs.length ∧ Spec.Tokenizer.exponent (chars xs) = (z, chars tail) ∧
       floor + allowance tail ≤ g + 6*capacity ∧
       Tape w n j tail (out ++ stage p ds) false (reset t) ∧ Registers j out p ds t ∧
-      t.get .X15 = width ∧ t.get .X16 = bias z ∧ exec gas 3564 s = exec g 3720 t := by
+      t.get .X15 = width ∧ t.get .X16 = bias z ∧ exec gas pc%L.exponentStart s = exec g pc%L.autoPrecision t := by
   unfold allowance at enough
   obtain ⟨k, rfl⟩ : ∃ k, gas = k+9+4 := ⟨gas-13, by omega⟩
   obtain ⟨a, ta, ra, pos, init⟩ := exponent_init h fields code (k+9)

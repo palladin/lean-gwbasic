@@ -13,14 +13,14 @@ open Packed
 variable {s t : CPU.State} {v : Value} {kind : NumericType} {p : Precision}
   {x : Magnitude} {gas n : Nat} {neg : Bool} {rs : List XReg}
 
-verify_pc 9776 .. 9820
+verify_pc L.converted .. L.checkZero_12
 
 private theorem checkSign (s : CPU.State) (valid : s.get .X17 = 0 → s.get .X23 = 0) (gas : Nat) :
-    ∃ g t, gas ≤ g ∧ exec (gas+4) 9808 s = exec g (CPU.returnPC s .X30) t ∧ Frame s t [] := by
-  execute_pc 9808 .. 9812
+    ∃ g t, gas ≤ g ∧ exec (gas+4) pc%L.checkZero s = exec g (CPU.returnPC s .X30) t ∧ Frame s t [] := by
+  execute_pc L.checkZero .. L.checkZero_4
   by_cases zero : s.get .X17 = 0#64
   · rw [ite_eq_right (by simp [compared_eq, zero])]
-    execute_pc 9816 .. 9820
+    execute_pc L.checkZero_8 .. L.checkZero_12
     have fr : Frame s ((compared s .X17 0).put .X23 0) [] := by
       refine ⟨rfl, ?_⟩
       intro r _
@@ -30,35 +30,35 @@ private theorem checkSign (s : CPU.State) (valid : s.get .X17 = 0 → s.get .X23
       · rfl
     rw [fr.ret]
     exact ⟨gas, _, Nat.le_refl _, rfl, fr⟩
-  · rw [ite_eq_left (by simp [compared_eq, zero]), more (at9776 _)]
+  · rw [ite_eq_left (by simp [compared_eq, zero]), more (step%L.converted _)]
     exact ⟨gas+1, _, by omega, rfl, Frame.refl.cmp⟩
 
 private theorem range (s : CPU.State) (gas : Nat) :
-    ∃ t, exec (gas+4) 9788 s = exec gas (if limit s ≤ s.get .X17 then 11716 else 9804) t ∧
+    ∃ t, exec (gas+4) pc%L.checkValue_8 s = exec gas (if limit s ≤ s.get .X17 then pc%L.overflow else pc%L.checkValue_24) t ∧
       Frame s t [.X0] := by
-  execute_pc 9788 .. 9800
+  execute_pc L.checkValue_8 .. L.checkValue_20
   simp [get_put, compared_ge, limit]
   refine ⟨_, rfl, ?_⟩
   keep_registers
 
 def exitPC (r : Evaluation Value) (ret : Int64) : Int64 :=
   match r with
-  | .error _ => 11716
+  | .error _ => pc%L.overflow
   | _ => ret
 
 def Result (s : CPU.State) (r : Evaluation Value) : Prop :=
   r = .error .overflow ∨ Checked s r
 
 theorem checkValue {result : Evaluation Value} (h : Stage s result) (gas : Nat) :
-    ∃ g t, gas ≤ g ∧ exec (gas+11) 9780 s = exec g (exitPC result (CPU.returnPC s .X30)) t ∧
+    ∃ g t, gas ≤ g ∧ exec (gas+11) pc%L.checkValue s = exec g (exitPC result (CPU.returnPC s .X30)) t ∧
       Frame s t regs ∧ Result t result := by
-  execute_pc 9780 .. 9784
+  execute_pc L.checkValue .. L.checkValue_4
   let a := compared s .X15 2
   have cmp : Frame s a [] := Frame.refl.cmp
   by_cases int : s.get .X15 = 2#64
   · rw [ite_eq_right (by simp [compared_eq, int])]
     obtain ⟨u, test, fr⟩ := range a (gas+5)
-    change ∃ g t, _ ∧ exec (gas+9) 9788 a = _ ∧ _
+    change ∃ g t, _ ∧ exec (gas+9) pc%L.checkValue_8 a = _ ∧ _
     rw [test]
     have prior : Frame s u [.X0] := (cmp.weaken (by decide)).trans fr
     cases h with
@@ -72,7 +72,7 @@ theorem checkValue {result : Evaluation Value} (h : Stage s result) (gas : Nat) 
         have := Number.code val.2
         simp [int, widthCode] at this
       | integer n =>
-        rw [ite_eq_right (show ¬limit a ≤ a.get .X17 from integer_small val), more (at9804 _)]
+        rw [ite_eq_right (show ¬limit a ≤ a.get .X17 from integer_small val), more (step%L.checkValue_24 _)]
         have ff : Frame s (u.put .X14 0) [.X0,.X14] := (prior.weaken (by decide)).put (by decide)
         have updated : Holds (u.put .X14 0) (.integer n) := by
           refine ⟨(ff.reg _ (by decide)).trans val.1, (ff.reg _ (by decide)).trans val.2.1, ?_⟩

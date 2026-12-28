@@ -72,7 +72,7 @@ structure RefCode (pc bad dst : Int64) (dot read : Int64) : Prop where
   test : Test.Chain .X1 read pc (refTests dot bad)
   current : ∀ g s, exec (g+1) dot s = exec g (dot+4) (s.put .X17 (s.get .X9))
   skip : DropOne (dot+4) dst
-  digits : ∀ g s, exec (g+1) read s = exec g 8 (s.put .X30 (read+4).toUInt64.toBitVec)
+  digits : ∀ g s, exec (g+1) read s = exec g pc%L.readLineNumber (s.put .X30 (read+4).toUInt64.toBitVec)
   finish : ∀ g s, exec (g+1) (read+4) s = exec g dst s
 
 theorem RefCode.run {pc bad dst dot read : Int64} {reserve : Nat}
@@ -123,28 +123,28 @@ theorem RefCode.run {pc bad dst dot read : Int64} {reserve : Nat}
     · rw [not_dot no, reference_none cur.ok d]; rfl
     · rw [run, ite_eq_right d]
 
-verify_pc 5608 .. 5668
+verify_pc L.editArgument_24 .. L.editCurrentSpace_20
 
-theorem editRef : RefCode 5608 11304 5672 5640 5632 := by
-  refine ⟨?_, fun _ s => more (at5640 s), ?_, fun _ s => more (at5632 s), fun _ s => more (at5636 s)⟩
-  · test_chain 5608 to 5632
-  · change DropOne 5644 5672
-    drop_one 5644 to 5672
+theorem editRef : RefCode pc%L.editArgument_24 pc%L.illegal pc%L.editSuffix pc%L.editCurrent pc%L.editArgument_48 := by
+  refine ⟨?_, fun _ s => more (step%L.editCurrent s), ?_, fun _ s => more (step%L.editArgument_48 s), fun _ s => more (step%L.editArgument_52 s)⟩
+  · test_chain L.editArgument_24 to L.editArgument_48
+  · change DropOne pc%L.editCurrent_4 pc%L.editSuffix
+    drop_one L.editCurrent_4 to L.editSuffix
 
-verify_pc 5808 .. 5868
+verify_pc L.listArgument_40 .. L.listCurrentSpace_20
 
-theorem firstRef : RefCode 5808 10872 5872 5840 5832 := by
-  refine ⟨?_, fun _ s => more (at5840 s), ?_, fun _ s => more (at5832 s), fun _ s => more (at5836 s)⟩
-  · test_chain 5808 to 5832
-  · change DropOne 5844 5872
-    drop_one 5844 to 5872
+theorem firstRef : RefCode pc%L.listArgument_40 pc%L.syntax pc%L.listFirst pc%L.listCurrent pc%L.listArgument_64 := by
+  refine ⟨?_, fun _ s => more (step%L.listCurrent s), ?_, fun _ s => more (step%L.listArgument_64 s), fun _ s => more (step%L.listArgument_68 s)⟩
+  · test_chain L.listArgument_40 to L.listArgument_64
+  · change DropOne pc%L.listCurrent_4 pc%L.listFirst
+    drop_one L.listCurrent_4 to L.listFirst
 
-verify_pc 5944 .. 6004
+verify_pc L.rangeArgument_24 .. L.rangeCurrentSpace_20
 
-theorem lastRef : RefCode 5944 10872 6008 5976 5968 := by
-  refine ⟨?_, fun _ s => more (at5976 s), ?_, fun _ s => more (at5968 s), fun _ s => more (at5972 s)⟩
-  · test_chain 5944 to 5968
-  · change DropOne 5980 6008
-    drop_one 5980 to 6008
+theorem lastRef : RefCode pc%L.rangeArgument_24 pc%L.syntax pc%L.rangeLast pc%L.rangeCurrent pc%L.rangeArgument_48 := by
+  refine ⟨?_, fun _ s => more (step%L.rangeCurrent s), ?_, fun _ s => more (step%L.rangeArgument_48 s), fun _ s => more (step%L.rangeArgument_52 s)⟩
+  · test_chain L.rangeArgument_24 to L.rangeArgument_48
+  · change DropOne pc%L.rangeCurrent_4 pc%L.rangeLast
+    drop_one L.rangeCurrent_4 to L.rangeLast
 
 end GWBasic.Proofs.Interactive.Entry.Flow

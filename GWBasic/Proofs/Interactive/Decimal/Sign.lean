@@ -27,7 +27,7 @@ theorem exponent_init (h : Tape w n i (b :: xs) (out ++ stage p ds) target s)
     (fields : Registers i out p ds s) (code : s.get .X15 = width) (gas : Nat) :
     ∃ t, Tape w n (i+1) xs (out ++ stage p ds) target t ∧
       Exponent out p ds false width (i+1) [] t ∧ t.get .X4 = .ofNat 64 (i+1) ∧
-      exec (gas+4) 3564 s = exec gas 3580 t := by
+      exec (gas+4) pc%L.exponentStart s = exec gas pc%L.exponentStart_16 t := by
   let u := advance ((s.put .X14 0).put .X16 0)
   let t := u.put .X4 (u.get .X2)
   have ready := ((h.put .X14 0).put .X16 0).advance
@@ -39,7 +39,7 @@ theorem exponent_init (h : Tape w n i (b :: xs) (out ++ stage p ds) target s)
   · simp [t, u, advance, get_put, mode]
   · simp [t, u, advance, get_put]; rfl
   · rw [show t = u.put .X4 _ from rfl, get_put, ite_eq_left rfl]; exact ready.source
-  · execute_pc 3564 .. 3576
+  · execute_pc L.exponentStart .. L.exponentStart_12
     rfl
 
 theorem Exponent.frame {rs : List XReg} (h : Exponent out p ds negative width i es s)
@@ -56,17 +56,17 @@ private theorem consume (h : Tape w n i (b :: xs) (out ++ stage p ds) target s)
     (state : Exponent out p ds negative width i [] s) (gas : Nat) :
     ∃ t, Tape w n (i+1) xs (out ++ stage p ds) target t ∧
       Exponent out p ds negative width (i+1) [] t ∧ t.get .X4 = .ofNat 64 (i+1) ∧
-      exec (gas+2) 3608 s = exec gas 3616 t := by
+      exec (gas+2) pc%L.exponentSign s = exec gas pc%L.exponentChar t := by
   let t := (advance s).put .X4 ((advance s).get .X2)
   have fr : Frame s t [.X2, .X4] := (Frame.refl.put (by decide)).put (by decide)
   refine ⟨t, h.advance.put .X4 _, state.frame fr (Nat.le_succ _), ?_, ?_⟩
   · rw [show t = (advance s).put _ _ from rfl, get_put, ite_eq_left rfl]; exact h.advance.source
-  · execute_pc 3608 .. 3612
+  · execute_pc L.exponentSign .. L.exponentSign_4
     rfl
 
 private theorem loaded_sign (s : CPU.State) (gas : Nat) :
-    exec (gas+2) 3580 s = exec gas 3588 (loaded s) := by
-  execute_pc 3580 .. 3584
+    exec (gas+2) pc%L.exponentStart_16 s = exec gas pc%L.exponentStart_24 (loaded s) := by
+  execute_pc L.exponentStart_16 .. L.exponentStart_20
   simp [get_put, read_put, loaded]
 
 theorem read_sign (h : Tape w n i xs (out ++ stage p ds) target s)
@@ -74,9 +74,9 @@ theorem read_sign (h : Tape w n i xs (out ++ stage p ds) target s)
     (mark : s.get .X4 = .ofNat 64 i) (gas : Nat) :
     ∃ j g t, gas ≤ g ∧ Tape w n j (unsigned xs) (out ++ stage p ds) target t ∧
       Exponent out p ds (sign xs) width j [] t ∧ t.get .X4 = .ofNat 64 j ∧
-      exec (gas+9) 3580 s = exec g 3616 t := by
+      exec (gas+9) pc%L.exponentStart_16 s = exec g pc%L.exponentChar t := by
   rw [loaded_sign]
-  execute_pc 3588 .. 3592
+  execute_pc L.exponentStart_24 .. L.exponentStart_28
   have fr : Frame s (compared (loaded s) .X1 43) [.X1, .X27] :=
     ((Frame.refl.put (by decide)).put (by decide)).cmp
   have ready := h.load.cmp .X1 43
@@ -93,10 +93,10 @@ theorem read_sign (h : Tape w n i xs (out ++ stage p ds) target s)
   · have ne : (loaded s).get .X1 ≠ 43#64 := by
       rw [loaded_byte h]; exact mt (byte_eq (v := 43)).mp plus
     rw [ite_eq_right (by simp [compared_eq, ne])]
-    execute_pc 3596 .. 3600
+    execute_pc L.exponentStart_32 .. L.exponentStart_36
     by_cases minus : xs.headD 0 = 45
     · have eq : (loaded s).get .X1 = 45 := by rw [loaded_byte h, minus]; rfl
-      rw [ite_eq_right (by simp [compared_eq, get_compared, eq]), more (at3604 _)]
+      rw [ite_eq_right (by simp [compared_eq, get_compared, eq]), more (step%L.exponentStart_40 _)]
       let t := (compared (compared (loaded s) .X1 43) .X1 45).put .X14 1
       have ft : Frame s t [.X1, .X27, .X14] := (fr.weaken (by decide)).cmp.put (by decide)
       have neg : Exponent out p ds true width i [] t :=

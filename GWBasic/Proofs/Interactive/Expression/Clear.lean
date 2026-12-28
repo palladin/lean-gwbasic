@@ -16,12 +16,12 @@ variable {s : Spec.State} {p : Spec.Cursor} {m t : CPU.State} {gas stop n : Nat}
 
 namespace Clear
 
-verify_pc 4848 .. 4976
-verify_pc 12092
+verify_pc L.cls .. L.clearText_8
+verify_pc L.device_clear
 
 private theorem device (s : CPU.State) (gas : Nat) :
-    exec (gas+1) 12092 s = clear (exec gas (CPU.returnPC s .X30) s) := by
-  have step := at12092 s
+    exec (gas+1) pc%L.device_clear s = clear (exec gas (CPU.returnPC s .X30) s) := by
+  have step := step%L.device_clear s
   unfold atInstruction at step
   rw [exec, segment, advance]
   unfold located at *
@@ -30,11 +30,11 @@ private theorem device (s : CPU.State) (gas : Nat) :
 theorem clearText (h : Status s p stop m) (cur : Cursor stop xs m)
     (source : Reach tail) (edge : Boundary xs tail) (lo : 66004 ≤ gas) :
     Sim (clear (Spec.advance .terminal {s with column := 0} {p with body := tail}))
-      (exec gas 4968 m) := by
+      (exec gas pc%L.clearText m) := by
   obtain ⟨j, rfl⟩ := splitGas gas 4
-  let a := m.put .X30 4972
-  have link : CPU.returnPC a .X30 = 4972 := by simp [CPU.returnPC, a, get_put]; rfl
-  rw [more (at4968 _), device, link, more (at4972 _), more (at4976 _)]
+  let a := m.put .X30 pc%L.clearText_4
+  have link : CPU.returnPC a .X30 = pc%L.clearText_4 := by simp [CPU.returnPC, a, get_put]; rfl
+  rw [more (step%L.clearText _), device, link, more (step%L.clearText_4 _), more (step%L.clearText_8 _)]
   let b := a.put .X13 0
   have fr : Frame m b [.X30,.X13] := (Frame.refl.put (by decide)).put (by decide)
   have col : b.get .X13 = 0 := by simp [b, get_put]
@@ -45,14 +45,14 @@ theorem clearText (h : Status s p stop m) (cur : Cursor stop xs m)
 private theorem mode {z : Int16} (h : Status s p stop m) (cur : Cursor stop xs m)
     (source : Reach tail) (edge : Boundary xs tail) (val : Holds m (.integer z))
     (conv : v.convert .integer = some (.integer z)) (lo : 66010 ≤ gas) :
-    Sim (Spec.clearScreen .terminal s {p with body := tail} v) (exec gas 4944 m) := by
+    Sim (Spec.clearScreen .terminal s {p with body := tail} v) (exec gas pc%L.clsMode_12 m) := by
   obtain ⟨j, rfl⟩ := splitGas gas 6
   rw [Spec.clearScreen, conv]
   dsimp only
   have sg : (m.get .X23 == 0) = true ↔ ¬z < 0 := by
     rw [val.1]
     by_cases neg : z < 0 <;> simp [signWord, Value.negative, neg]
-  execute_pc 4944 .. 4948
+  execute_pc L.clsMode_12 .. L.clsMode_16
   by_cases neg : z < 0
   · rw [ite_eq_left (by simp [neg]), ite_eq_left (by rw [compared_eq]; simpa using mt sg.mp (not_not_intro neg))]
     exact report (d := .illegal) (h.active.cmp _ _) (.inl (by decide)) (by omega)
@@ -63,14 +63,14 @@ private theorem mode {z : Int16} (h : Status s p stop m) (cur : Cursor stop xs m
     rw [BitVec.le_def, val.2.2, gt_iff_lt, Int16.lt_iff_toInt_lt]
     change 3 ≤ z.toInt.natAbs ↔ 2 < z.toInt
     omega
-  execute_pc 4952 .. 4956
+  execute_pc L.clsMode_20 .. L.clsMode_24
   by_cases large : z > 2
   · rw [ite_eq_left (by simp [large]), ite_eq_left (by rw [compared_ge, get_compared, decide_eq_true_eq, hi]; exact large)]
     exact report (d := .illegal) ((h.active.cmp _ _).cmp _ _) (.inl (by decide)) (by omega)
   have small : ¬ (compared (compared m .X23 0) .X17 3).ge = true := by
     rw [compared_ge, get_compared, decide_eq_true_eq, hi]; exact large
   rw [ite_eq_right (by simp [neg, large]), ite_eq_right small]
-  execute_pc 4960 .. 4964
+  execute_pc L.clsMode_28 .. L.clsMode_32
   let a := compared (compared (compared m .X23 0) .X17 3) .X17 1
   have fr : Frame m a [] := Frame.refl.cmp.cmp.cmp
   have one : a.equal = true ↔ (z == 1) = true := by
@@ -88,14 +88,14 @@ private theorem mode {z : Int16} (h : Status s p stop m) (cur : Cursor stop xs m
 theorem clearScreen (h : Status s p stop m) (cur : Cursor stop xs m)
     (source : Reach tail) (edge : Boundary xs tail) (val : Holds m v)
     (lo : reserve p + 1000 ≤ gas) :
-    Sim (Spec.clearScreen .terminal s {p with body := tail} v) (exec gas 4932 m) := by
+    Sim (Spec.clearScreen .terminal s {p with body := tail} v) (exec gas pc%L.clsMode m) := by
   have le := reserve_le p
   obtain ⟨j, rfl⟩ : ∃ j, gas = j+364+1 := ⟨gas-365, by omega⟩
   have fr : Frame m (m.put .X8 2) [.X8] := Frame.refl.put (by decide)
   obtain ⟨g, t, fuel, step, ft, out⟩ := Conversion.cls.run (kind := .integer) (val.frame fr)
     (by rw [get_put, ite_eq_left rfl]; rfl) j
   have ctx := (h.keep fr).keep ft
-  rw [more (at4932 _), step]
+  rw [more (step%L.clsMode _), step]
   unfold Value.coerceTo at out ⊢
   cases eq : v.convert .integer with
   | none =>
@@ -112,23 +112,23 @@ theorem clearScreen (h : Status s p stop m) (cur : Cursor stop xs m)
       cases ok with
       | ordinary held _ => exact mode ctx ((cur.keep fr).keep ft) source edge held eq (by omega)
 
-theorem space : DropOne 4848 4876 := by drop_one 4848 to 4876
+theorem space : DropOne pc%L.cls pc%L.clsArgument := by drop_one L.cls to L.clsArgument
 
-private theorem empty : Test.Chain .X1 4900 4876 (boundaryTests 4968) := by
-  test_chain 4876 to 4900
+private theorem empty : Test.Chain .X1 pc%L.clsArgument_24 pc%L.clsArgument (boundaryTests pc%L.clearText) := by
+  test_chain L.clsArgument to L.clsArgument_24
 
-private theorem endTest : EndTest 4904 4932 := by
+private theorem endTest : EndTest pc%L.clsArgument_28 pc%L.clsMode := by
   constructor
   intro xs m stop gas cur
-  have test : Test.Chain .X1 4928 4904 (boundaryTests 4932) := by
-    test_chain 4904 to 4928
+  have test : Test.Chain .X1 pc%L.clsArgument_52 pc%L.clsArgument_28 (boundaryTests pc%L.clsMode) := by
+    test_chain L.clsArgument_28 to L.clsArgument_52
   obtain ⟨g, t, lo, run, fr, _⟩ := cur.testEnd test (by omega : gas+1+6 ≤ gas+7)
   by_cases eq : (splitArgs xs).1 = []
   · rw [ite_eq_left eq] at run ⊢
     exact ⟨g, t, by omega, run, fr⟩
   · rw [ite_eq_right eq] at run ⊢
     obtain ⟨j, rfl⟩ := splitGas g 1
-    rw [more (at4928 _)] at run
+    rw [more (step%L.clsArgument_52 _)] at run
     exact ⟨j, t, by omega, run, fr⟩
 
 private def action (s : Spec.State) (p : Spec.Cursor) (tail : Code) : Action :=
@@ -146,8 +146,8 @@ theorem correct : Handle (.keyword .cls) := by
   have bound := enough p
   unfold capacity at bound
   obtain ⟨u, t, spare, branch, fr, next⟩ := after.testEnd empty
-    (by omega : reserve p + 150001 + 6 ≤ g)
-  change Sim _ (exec _ 4848 m)
+    (by omega : reserve p + 790001 + 6 ≤ g)
+  change Sim _ (exec _ pc%L.cls m)
   rw [perform start (by decide), step, branch]
   by_cases eq : (splitArgs (spaces xs)).1 = []
   · rw [ite_eq_left eq, eq]
@@ -156,7 +156,7 @@ theorem correct : Handle (.keyword .cls) := by
       (by have := reserve_le p; omega)
   rw [ite_eq_right eq, spec _ _ _ eq]
   obtain ⟨j, rfl⟩ := splitGas u 1
-  rw [more (at4900 _)]
+  rw [more (step%L.clsArgument_24 _)]
   apply singleCall (ha.keep fr) next shape.tail.spaces (spaces_twice _) endTest (by omega)
   intro col g ys v t status cursor source edge held _ left
   exact clearScreen status cursor source edge held left

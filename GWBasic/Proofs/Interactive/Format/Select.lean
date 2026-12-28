@@ -19,10 +19,10 @@ variable {a : Nat} {b : UInt8} {bs : List UInt8} {rs : List XReg}
 
 variable {power : Int} {listing whole : Bool}
 
-verify_pc 9048 .. 9092
+verify_pc L.testExponent_4 .. L.testExponent_48
 
 def layoutPC (p : Precision) (power : Int) (cs : List Char) : Int64 :=
-  if useExp p power cs then 9288 else fixedPC (power+1)
+  if useExp p power cs then pc%L.scientific else fixedPC (power+1)
 
 def pointAt (p : Precision) (power : Int) (cs : List Char) :=
   if useExp p power cs then power else power+1
@@ -31,8 +31,8 @@ abbrev selectRegs : List XReg := [.X0,.X8,.X16,.X19]
 
 private theorem room (src : Input i cs s) (n : s.get .X6 = .ofNat 64 p.digits)
     (val : s.get .X16 = bias power) (lo : -56 ≤ power) (hi : power ≤ 50) (gas : Nat) :
-    ∃ t, segment (gas+5) 9064 s =
-      segment gas (if (cs.length : Int)-power > (p.digits : Int)+1 then 9288 else 9084) t ∧
+    ∃ t, segment (gas+5) pc%L.testExponent_20 s =
+      segment gas (if (cs.length : Int)-power > (p.digits : Int)+1 then pc%L.scientific else pc%L.testExponent_40) t ∧
       Frame s t [.X0,.X8] := by
   have count := digitCount p
   have fit := src.hi
@@ -44,7 +44,7 @@ private theorem room (src : Input i cs s) (n : s.get .X6 = .ofNat 64 p.digits)
       n, BitVec.toNat_ofNat, BitVec.toNat_ofNat, BitVec.toNat_ofNat]
     change (cs.length % 2^64 + 127) % 2^64 ≤ _ ↔ _
     omega
-  segment_pc 9064 .. 9080
+  segment_pc L.testExponent_20 .. L.testExponent_36
   simp only [get_put, compared_ge, diff, BitVec.shiftLeft_zero, ite_true,
     show XReg.X8 ≠ .X16 by decide, show XReg.X8 ≠ .X6 by decide, show XReg.X0 ≠ .X8 by decide, ite_false]
   by_cases large : (cs.length : Int)-power > (p.digits : Int)+1
@@ -57,7 +57,7 @@ private theorem room (src : Input i cs s) (n : s.get .X6 = .ofNat 64 p.digits)
 
 theorem select (src : Input i cs s) (n : s.get .X6 = .ofNat 64 p.digits)
     (val : s.get .X16 = bias power) (lo : -56 ≤ power) (hi : power ≤ 50) (gas : Nat) :
-    ∃ g t, gas ≤ g ∧ segment (gas+12) 9048 s = segment g (layoutPC p power cs) t ∧
+    ∃ g t, gas ≤ g ∧ segment (gas+12) pc%L.testExponent_4 s = segment g (layoutPC p power cs) t ∧
       Frame s t selectRegs ∧ t.get .X19 = 64512 ∧ t.get .X16 = bias (pointAt p power cs) := by
   have count := digitCount p
   have test : s.get .X6 + 128#64 ≤ s.get .X16 ↔ power ≥ (p.digits : Int) := by
@@ -66,9 +66,9 @@ theorem select (src : Input i cs s) (n : s.get .X6 = .ofNat 64 p.digits)
     omega
   let r := (s.put .X19 64512).put .X0 (s.get .X6 + 128)
   let t := compared r .X16 (r.get .X0)
-  have prefixRun : segment (gas+12) 9048 s =
-      segment (gas+8) (if power ≥ (p.digits : Int) then 9288 else 9064) t := by
-    segment_pc 9048 .. 9060
+  have prefixRun : segment (gas+12) pc%L.testExponent_4 s =
+      segment (gas+8) (if power ≥ (p.digits : Int) then pc%L.scientific else pc%L.testExponent_20) t := by
+    segment_pc L.testExponent_4 .. L.testExponent_16
     simp [t, r, get_put, compared_ge, test]
   have fr : Frame s t [.X0,.X19] := by unfold t r; keep_registers
   have pos : t.get .X19 = 64512 := by simp [t, r, get_compared, get_put]
@@ -91,7 +91,7 @@ theorem select (src : Input i cs s) (n : s.get .X6 = .ofNat 64 p.digits)
   have fixed : useExp p power cs = false := by simp [useExp]; omega
   rw [ite_eq_right large, fixed, fixedPC]
   simp only [Bool.false_eq_true, ite_false]
-  segment_pc 9084 .. 9092
+  segment_pc L.testExponent_40 .. L.testExponent_48
   have check : 129#64 ≤ bias (power+1) ↔ 0 < power+1 := by
     rw [BitVec.le_def, bias_nat (by omega) (by omega)]
     change 129 ≤ _ ↔ _

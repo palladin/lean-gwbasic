@@ -14,7 +14,7 @@ open Packed
 variable {s t : CPU.State} {v : Value} {kind : NumericType} {p : Precision}
   {x : Magnitude} {gas n : Nat} {neg : Bool} {rs : List XReg}
 
-verify_pc 9672 .. 9692
+verify_pc L.convert_24 .. L.convert_44
 
 private theorem extended (w : UInt32) :
     (w.toUInt64 <<< 32).toNat = w.toNat * 4294967296 := by
@@ -40,16 +40,16 @@ theorem widenWord (w : UInt32) :
     omega
 
 theorem widen {f : Spec.MBF32} (val : Holds s (.single f)) (dest : s.get .X8 = 8) (gas : Nat) :
-    ∃ t, exec (gas+6) 9672 s = exec gas (CPU.returnPC s .X30) t ∧
+    ∃ t, exec (gas+6) pc%L.convert_24 s = exec gas (CPU.returnPC s .X30) t ∧
       Frame s t regs ∧ Holds t (.double ⟨f.bits.toUInt64 <<< 32⟩) := by
   obtain ⟨sg, exp, mag, fits⟩ := widenWord f.bits
   have input : Number .single (unpack .single f.bits.toNat) s := val.2
   have shift : (s.get .X17 <<< (32 : Nat)).toNat =
       (unpack .double (f.bits.toUInt64 <<< 32).toNat).m := by
     rw [BitVec.toNat_shiftLeft, input.mantissa, Nat.shiftLeft_eq, mag, Nat.mod_eq_of_lt fits]
-  execute_pc 9672 .. 9684
+  execute_pc L.convert_24 .. L.convert_36
   rw [ite_eq_right (by simp [compared_eq, get_put, dest])]
-  execute_pc 9688 .. 9692
+  execute_pc L.convert_40 .. L.convert_44
   simp only [get_put, get_compared, CPU.returnPC, show XReg.X15 ≠ .X30 by decide,
     show XReg.X20 ≠ .X30 by decide, show XReg.X17 ≠ .X30 by decide, show XReg.X15 ≠ .X17 by decide,
     show XReg.X20 ≠ .X17 by decide, ite_true, ite_false]

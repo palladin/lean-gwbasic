@@ -8,23 +8,23 @@ open Kraken.AArch64 (XReg)
 open Spec (Code spaces)
 open Reader (digit)
 
-verify_pc 4636 .. 4680
+verify_pc L.goto .. L.gotoArgument_16
 
-theorem gotoSpace : DropOne 4636 4664 := by drop_one 4636 to 4664
+theorem gotoSpace : DropOne pc%L.goto pc%L.gotoArgument := by drop_one L.goto to L.gotoArgument
 
-private def tests : List Test.Case := [⟨.lt, 48, 10872⟩, ⟨.ge, 58, 10872⟩]
+private def tests : List Test.Case := [⟨.lt, 48, pc%L.syntax⟩, ⟨.ge, 58, pc%L.syntax⟩]
 
-private theorem gotoArgument : Test.Chain .X1 4680 4664 tests := by
-  test_chain 4664 to 4680
+private theorem gotoArgument : Test.Chain .X1 pc%L.gotoArgument_16 pc%L.gotoArgument tests := by
+  test_chain L.gotoArgument to L.gotoArgument_16
 
-private theorem targetPC : ∀ b : UInt8, Test.select 4680 (CPU.widen b) tests =
-    if digit b then 4680 else 10872 := by decide +kernel
+private theorem targetPC : ∀ b : UInt8, Test.select pc%L.gotoArgument_16 (CPU.widen b) tests =
+    if digit b then pc%L.gotoArgument_16 else pc%L.syntax := by decide +kernel
 
 variable {s : Spec.State} {p : Spec.Cursor} {xs : Code} {stop gas reserve : Nat} {m : CPU.State}
 
 theorem readCall (h : Status s p stop m) (cur : Cursor stop xs m)
     (d : digit (head xs)) (pc : Int64) (budget : reserve + 29839 ≤ gas) :
-    ∃ g t y v, reserve ≤ g ∧ exec gas 8 (m.put .X30 pc.toUInt64.toBitVec) = exec g pc t ∧
+    ∃ g t y v, reserve ≤ g ∧ exec gas pc%L.readLineNumber (m.put .X30 pc.toUInt64.toBitVec) = exec g pc t ∧
       Status s p stop t ∧ Cursor stop y t ∧ v ≤ 65529 ∧ t.get .X17 = .ofNat 64 v ∧
       (∃ rest, Spec.lineNumber (splitArgs xs).1 = some (v, rest) ∧ spaces rest = (splitArgs y).1) ∧
       (splitArgs xs).2 = (splitArgs y).2 ∧
@@ -52,16 +52,16 @@ theorem gotoCommand (correction : Correction) : Handle (.keyword .goTo) := by
   obtain ⟨k, rfl⟩ := splitGas g 4
   obtain ⟨u, a, left, check, saved, args⟩ := next.tests gotoArgument k
   rw [targetPC] at check
-  have code : exec (k+4) 4664 t = _ := check
-  change Sim _ (exec _ 4636 m)
+  have code : exec (k+4) pc%L.gotoArgument t = _ := check
+  change Sim _ (exec _ pc%L.goto m)
   rw [run, code, Spec.execute, parse_command start (by decide), Spec.Parser.command]
   by_cases d : digit (head (spaces xs))
   · rw [ite_eq_left d]
     obtain ⟨v, rfl⟩ := splitGas u 1
     obtain ⟨g, b, y, n, spare, number, status, _, small, val, ⟨tail, spec, _⟩, _, _⟩ :=
-      readCall (active.keep saved) args d 4684 (by omega : 677100 + 29839 ≤ v)
-    rw [spec, more (at4680 _)]
-    have enter : exec v 8 (a.put .X30 4684) = exec g 4684 b := number
+      readCall (active.keep saved) args d pc%L.seekLine (by omega : 677100 + 29839 ≤ v)
+    rw [spec, more (step%L.gotoArgument_16 _)]
+    have enter : exec v pc%L.readLineNumber (a.put .X30 pc%L.seekLine) = exec g pc%L.seekLine b := number
     rw [enter]
     exact jump (p := {p with body := (splitArgs (spaces xs)).2}) status.active status.place small val spare
   · rw [ite_eq_right d, reference_none args.ok d]

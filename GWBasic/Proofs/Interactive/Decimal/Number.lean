@@ -20,7 +20,7 @@ def Emitted (w : Spec.Workspace) (n : Nat) (out : List UInt8) (limit reserve : N
     (answer : Spec.Code × List Char × Bool) (run : Cycle Model.State) : Prop :=
   ∃ (v : Spec.Value) (tail : List UInt8) (overflow : Bool) (rest : Cycle Model.State),
     tail.length ≤ limit ∧ answer = ([.numeric v], chars tail, overflow) ∧
-    Reached w n tail (out ++ tokenBytes (.numeric v)) false 296
+    Reached w n tail (out ++ tokenBytes (.numeric v)) false pc%L.scan
       (reserve + 4 + allowance tail) rest ∧ run = if overflow then warning rest else rest
 
 theorem Emitted.chunk {run : Cycle Model.State} {answer}
@@ -37,14 +37,14 @@ def SuffixHandler : Prop :=
     Gap w n i xs (out ++ stage p ds) false s → Registers i out p ds s →
     out.length + 9 + 9 * xs.length ≤ 9 * capacity →
     reserve + 4 + allowance xs + 2900 + 64 * fractional p ds ≤ gas + 6 * leading xs →
-    Emitted w n out xs.length reserve (literal p ds xs) (exec gas 3348 s)
+    Emitted w n out xs.length reserve (literal p ds xs) (exec gas pc%L.literalSuffix s)
 
 theorem at_point (h : Tape w n i (46 :: xs) (out ++ stage none whole) false s)
     (fields : Registers i out none whole s) (gas : Nat) :
     ∃ t, Tape w n (i+1) xs (out ++ stage (some whole) []) false t ∧
       Registers (i+1) out (some whole) [] t ∧ t.get .X4 = .ofNat 64 (i+1) ∧
-      exec (gas+4) 3332 s = exec gas 3268 t := by
-  execute_pc 3332 .. 3344
+      exec (gas+4) pc%L.literalPoint s = exec gas pc%L.literalSpaces t := by
+  execute_pc L.literalPoint .. L.literalPoint_12
   have ready := (h.put .X8 1).advance
   refine ⟨_, ready.put .X4 _, ⟨?_, ?_, ?_, ?_, ?_, ?_⟩, ?_, rfl⟩
   · simp [get_put, fields.start]
@@ -70,7 +70,7 @@ theorem fraction (finish : SuffixHandler)
     (dot : afterSpaces rest = 46 :: tail) (len : tail.length ≤ xs.length)
     (room : out.length + 9 + 9*tail.length ≤ 9*capacity)
     (enough : reserve + 4 + allowance tail + 2920 ≤ gas) :
-    Chunk w n b xs out false reserve (exec gas 3332 s) := by
+    Chunk w n b xs out false reserve (exec gas pc%L.literalPoint s) := by
   unfold allowance at enough
   obtain ⟨k, rfl⟩ := splitGas gas 4
   obtain ⟨t, ready, regs, mark, run⟩ := at_point h fields k
@@ -90,7 +90,7 @@ theorem fraction (finish : SuffixHandler)
     omega
   have := leading_le after
   obtain ⟨l, rfl⟩ := splitGas g 2
-  execute_pc 3308 .. 3312
+  execute_pc L.literalTailCheck .. L.literalTailCheck_4
   rw [ite_eq_left (by simp [compared_eq, ne])]
   have result := finish (reserve := reserve) (gas := l) (gap.cmp .X8 0)
     (final.cmp .X8 0) (by omega) (by
@@ -110,17 +110,17 @@ theorem after_whole (finish : SuffixHandler)
     (len : rest.length ≤ xs.length)
     (room : out.length + 9 + 9*rest.length ≤ 9*capacity)
     (enough : reserve + 4 + allowance rest + 2910 ≤ gas + 6*leading rest) :
-    Chunk w n b xs out false reserve (exec gas 3308 s) := by
+    Chunk w n b xs out false reserve (exec gas pc%L.literalTailCheck s) := by
   have bound := spaces_length rest
   unfold allowance at enough
   obtain ⟨k, rfl⟩ := splitGas gas 6
   have point : s.get .X8 = 0 := fields.point
   have flag : s.get .X12 = 0 := h.look.flag
-  execute_pc 3308 .. 3312
+  execute_pc L.literalTailCheck .. L.literalTailCheck_4
   rw [ite_eq_right (by simp [compared_eq, point])]
-  execute_pc 3316 .. 3320
+  execute_pc L.literalTailCheck_8 .. L.literalTailCheck_12
   rw [ite_eq_right (by simp [compared_eq, get_compared, flag])]
-  execute_pc 3324 .. 3328
+  execute_pc L.literalTailCheck_16 .. L.literalTailCheck_20
   have tape := ((h.cmp .X8 0).cmp .X12 0).cmp .X1 46
   have next := ((fields.cmp .X8 0).cmp .X12 0).cmp .X1 46
   by_cases dot : (afterSpaces rest).headD 0 = 46
@@ -146,7 +146,7 @@ theorem scan_whole (finish : SuffixHandler) (h : Tape w n i (b :: xs) out target
     (fields : Registers i out none [] s) (d : digit b) (val : s.get .X1 = CPU.widen b)
     (source : chunk target (char b) (chars xs) = decimal target (chars (b :: xs)))
     (enough : reserve + 4 + allowance xs + 2960 ≤ gas) :
-    Chunk w n b xs out target reserve (exec gas 3088 s) := by
+    Chunk w n b xs out target reserve (exec gas pc%L.literalDigit s) := by
   unfold allowance at enough
   obtain ⟨k, rfl⟩ := splitGas gas 37
   have initial : Tape w n i (b :: xs) (out ++ stage none []) target s := by
@@ -189,7 +189,7 @@ private theorem budget {a b k l : Nat} (enough : a + (b + 3072) ≤ k + 11 + 27)
 
 /-- All incoming paths from the main scanner, including a leading
 dot, ordinary digits, and textual line numbers. -/
-theorem correct_of_suffix (finish : SuffixHandler) : Handler 3012 := by
+theorem correct_of_suffix (finish : SuffixHandler) : Handler pc%L.decimal := by
   intro w n i b xs out target s gas reserve h pc val enough
   unfold allowance at enough
   rw [List.length_cons, Nat.mul_succ] at enough

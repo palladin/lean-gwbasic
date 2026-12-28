@@ -23,10 +23,10 @@ def afterT (k : Nat) (xs : List UInt8) :=
 
 private theorem readO (h : Probe w n i xs out target k rest s)
     (val : s.get .X1 = CPU.widen (rest.headD 0)) (enough : reserve + allowance xs + 35 ≤ gas) :
-    Result w n xs out target reserve (exec gas 2592 s) (afterO k rest) := by
+    Result w n xs out target reserve (exec gas pc%L.expectT_20 s) (afterO k rest) := by
   obtain ⟨a, rfl⟩ := splitGas gas 7
   obtain ⟨g, t, room, ready, step⟩ := Probe.test expectO_valid h val (toO _) a
-  change exec (a + 7) 2592 s = _ at step
+  change exec (a + 7) pc%L.expectT_20 s = _ at step
   rw [step, afterO]
   split
   · rename_i yes
@@ -34,16 +34,16 @@ private theorem readO (h : Probe w n i xs out target k rest s)
     | nil => exact False.elim ((by decide : upper 0 ≠ 79) yes)
     | cons b tail =>
       obtain ⟨c, rfl⟩ := splitGas g 1
-      rw [more (at2620 _)]
+      rw [more (step%L.expectO_8 _)]
       exact checkBoundary ready.more (by omega)
   · exact ⟨i, g, t, ready.toTape, by omega, rfl⟩
 
 private theorem readT (h : Probe w n i xs out target k rest s)
     (val : s.get .X1 = CPU.widen (rest.headD 0)) (enough : reserve + allowance xs + 45 ≤ gas) :
-    Result w n xs out target reserve (exec gas 2552 s) (afterT k rest) := by
+    Result w n xs out target reserve (exec gas pc%L.foldT s) (afterT k rest) := by
   obtain ⟨a, rfl⟩ := splitGas gas 7
   obtain ⟨g, t, room, ready, step⟩ := Probe.test expectT_valid h val (toT _) a
-  change exec (a + 7) 2552 s = _ at step
+  change exec (a + 7) pc%L.foldT s = _ at step
   rw [step, afterT]
   split
   · rename_i yes
@@ -51,7 +51,7 @@ private theorem readT (h : Probe w n i xs out target k rest s)
     | nil => exact False.elim ((by decide : upper 0 ≠ 84) yes)
     | cons b tail =>
       obtain ⟨c, rfl⟩ := splitGas g 3
-      rw [more (at2580 _), more (at2584 _), more (at2588 _), get_put, ite_eq_left rfl, read_put]
+      rw [more (step%L.expectT_8 _), more (step%L.expectT_12 _), more (step%L.expectT_16 _), get_put, ite_eq_left rfl, read_put]
       have answer := readO ready.more.read.1 ready.more.read.2 (gas := c) (reserve := reserve) (by omega)
       simpa only [read20, get_put, ite_true, read_put, List.tail_cons] using answer
   · exact ⟨i, g, t, ready.toTape, by omega, rfl⟩
@@ -129,7 +129,7 @@ theorem check (h : Candidate w n i xs out [71,79] target s)
     ∃ choice : Option (List UInt8),
       spacedGoto (chars xs) = choice.map chars ∧
       (∀ ys, choice = some ys → ys <:+ xs) ∧
-      Result w n xs out target reserve (exec gas 2508 s) choice := by
+      Result w n xs out target reserve (exec gas pc%L.scan_after_SYSTEM_52 s) choice := by
   obtain ⟨count, tail, parts, first⟩ := split_input xs
   have bound := h.bound
   unfold capacity at bound
@@ -156,7 +156,7 @@ theorem check (h : Candidate w n i xs out [71,79] target s)
       exact fun _ eq => ne (List.cons.inj eq).1
   | succ k =>
     have yes : xs.headD 0 = 32 := by rw [parts, List.replicate_succ, List.cons_append]; rfl
-    rw [ite_eq_left yes, more (at2524 _)]
+    rw [ite_eq_left yes, more (step%L.scan_after_SYSTEM_68 _)]
     subst xs
     obtain ⟨v, seen, head, go⟩ := spaces (k+1) look first g
     rw [go]

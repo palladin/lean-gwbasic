@@ -9,11 +9,11 @@ namespace GWBasic.Proofs.Interactive.Entry.Scan
 open GWBasic.Core GWBasic.AArch64
 open Kraken.AArch64 (XReg)
 
-verify_pc 296 .. 356
-verify_pc 360 .. 440
-verify_pc 444 .. 536
-verify_pc 540 .. 628
-verify_pc 632 .. 648
+verify_pc L.scan .. L.scan_60
+verify_pc L.foldCase .. L.copyByte_16
+verify_pc L.quoted .. L.literalTail_32
+verify_pc L.dataFields .. L.quotedData_40
+verify_pc L.word .. L.wordChar_12
 
 def peeking (s : CPU.State) :=
   let p := mask (s.get .X2)
@@ -21,7 +21,7 @@ def peeking (s : CPU.State) :=
 
 def Reads (pc next : Int64) : Prop :=
   ∀ gas s, exec (gas + 4) pc s =
-    exec gas (if (peeking s).equal then 4040 else next) (peeking s)
+    exec gas (if (peeking s).equal then pc%L.scanned else next) (peeking s)
 
 def copying (s : CPU.State) :=
   let p := mask (s.get .X3)
@@ -31,24 +31,24 @@ def copying (s : CPU.State) :=
 def Copies (pc next : Int64) : Prop :=
   ∀ gas s, exec (gas + 4) pc s = exec gas next (copying s)
 
-local macro "block4 " x:ident y:ident z:ident w:ident : tactic => `(tactic| (
+local macro "block4 " x:term:max y:term:max z:term:max w:term:max : tactic => `(tactic| (
   intro gas s
   rw [more ($x _), more ($y _), more ($z _), more ($w _)]
   simp [get_put, get_write, read_put, peeking, copying] <;> rfl))
 
-theorem scan : Reads 296 312 := by block4 at296 at300 at304 at308
-theorem inQuote : Reads 460 476 := by block4 at460 at464 at468 at472
-theorem literalTail : Reads 504 520 := by block4 at504 at508 at512 at516
-theorem dataFields : Reads 540 556 := by block4 at540 at544 at548 at552
-theorem quotedData : Reads 588 604 := by block4 at588 at592 at596 at600
+theorem scan : Reads pc%L.scan pc%L.scan_16 := by block4 step%L.scan step%L.scan_4 step%L.scan_8 step%L.scan_12
+theorem inQuote : Reads pc%L.inQuote pc%L.inQuote_16 := by block4 step%L.inQuote step%L.inQuote_4 step%L.inQuote_8 step%L.inQuote_12
+theorem literalTail : Reads pc%L.literalTail pc%L.literalTail_16 := by block4 step%L.literalTail step%L.literalTail_4 step%L.literalTail_8 step%L.literalTail_12
+theorem dataFields : Reads pc%L.dataFields pc%L.dataFields_16 := by block4 step%L.dataFields step%L.dataFields_4 step%L.dataFields_8 step%L.dataFields_12
+theorem quotedData : Reads pc%L.quotedData pc%L.quotedData_16 := by block4 step%L.quotedData step%L.quotedData_4 step%L.quotedData_8 step%L.quotedData_12
 
-theorem copyByte : Copies 424 440 := by block4 at424 at428 at432 at436
-theorem openQuote : Copies 444 460 := by block4 at444 at448 at452 at456
-theorem copyQuote : Copies 476 492 := by block4 at476 at480 at484 at488
-theorem copyTail : Copies 520 536 := by block4 at520 at524 at528 at532
-theorem copyData : Copies 564 580 := by block4 at564 at568 at572 at576
-theorem copyQuotedData : Copies 604 620 := by block4 at604 at608 at612 at616
-theorem wordChar : Copies 636 652 := by block4 at636 at640 at644 at648
+theorem copyByte : Copies pc%L.copyByte pc%L.copyByte_16 := by block4 step%L.copyByte step%L.copyByte_4 step%L.copyByte_8 step%L.copyByte_12
+theorem openQuote : Copies pc%L.quoted pc%L.inQuote := by block4 step%L.quoted step%L.quoted_4 step%L.quoted_8 step%L.quoted_12
+theorem copyQuote : Copies pc%L.inQuote_16 pc%L.inQuote_32 := by block4 step%L.inQuote_16 step%L.inQuote_20 step%L.inQuote_24 step%L.inQuote_28
+theorem copyTail : Copies pc%L.literalTail_16 pc%L.literalTail_32 := by block4 step%L.literalTail_16 step%L.literalTail_20 step%L.literalTail_24 step%L.literalTail_28
+theorem copyData : Copies pc%L.dataFields_24 pc%L.dataFields_40 := by block4 step%L.dataFields_24 step%L.dataFields_28 step%L.dataFields_32 step%L.dataFields_36
+theorem copyQuotedData : Copies pc%L.quotedData_16 pc%L.quotedData_32 := by block4 step%L.quotedData_16 step%L.quotedData_20 step%L.quotedData_24 step%L.quotedData_28
+theorem wordChar : Copies pc%L.wordChar pc%L.wordChar_16 := by block4 step%L.wordChar step%L.wordChar_4 step%L.wordChar_8 step%L.wordChar_12
 
 variable {w : Spec.Workspace} {n i : Nat} {xs out : List UInt8} {b : UInt8}
   {target : Bool} {s : CPU.State} {pc next : Int64}
@@ -74,7 +74,7 @@ theorem Reads.nextByte (block : Reads pc next) (h : Tape w n i (b :: xs) out tar
 
 theorem Reads.endOfText (block : Reads pc next) (h : Tape w n i [] out target s)
     (gas : Nat) :
-    exec (gas + 4) pc s = exec gas 4040 (peeking s) := by
+    exec (gas + 4) pc s = exec gas pc%L.scanned (peeking s) := by
   have on_ : (peeking s).equal = true := by
     change ((peeking s).get .X1 == 0) = true
     rw [(peek h).2]

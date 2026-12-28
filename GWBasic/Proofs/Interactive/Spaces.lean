@@ -16,7 +16,7 @@ structure Spaces (pc dst : Int64) : Prop where
   read : ∀ gas s, exec (gas + 4) pc s = exec gas (if !(inspect s).equal then dst else pc + 16) (inspect s)
   next : ∀ gas s, exec (gas + 2) (pc + 16) s = exec gas pc (s.put .X4 (s.get .X4 + 1))
 
-macro "space_loop " a:ident b:ident c:ident d:ident e:ident f:ident : tactic => `(tactic| (
+macro "space_loop " a:term:max b:term:max c:term:max d:term:max e:term:max f:term:max : tactic => `(tactic| (
   constructor
   · intro gas s
     rw [more ($a _), more ($b _), get_put, ite_eq_left rfl,

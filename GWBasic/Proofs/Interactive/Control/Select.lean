@@ -9,62 +9,62 @@ open GWBasic.Core GWBasic.AArch64
 open Spec (Keyword Token Code)
 open Store (CodeOK tag)
 
-verify_pc 4148 .. 4292
+verify_pc L.dispatchToken .. L.dispatchToken_144
 
 def keywordPC : Keyword → Int64
-  | .print => 7416
-  | .goTo => 4636
-  | .run => 4520
-  | .list => 5740
-  | .new => 7124
-  | .edit => 5556
-  | .cls => 4848
-  | .finish => 5048
-  | .rem => 4372
-  | .stop => 5104
-  | .data => 4980
-  | .letVar => 10628
-  | .cint => 10872
-  | .csng => 10872
-  | .cdbl => 10872
-  | .system => 5160
+  | .print => pc%L.print
+  | .goTo => pc%L.goto
+  | .run => pc%L.run
+  | .list => pc%L.list
+  | .new => pc%L.new
+  | .edit => pc%L.editCmd
+  | .cls => pc%L.cls
+  | .finish => pc%L.end
+  | .rem => pc%L.endLine
+  | .stop => pc%L.stop
+  | .data => pc%L.data
+  | .letVar => pc%L.let
+  | .cint => pc%L.syntax
+  | .csng => pc%L.syntax
+  | .cdbl => pc%L.syntax
+  | .system => pc%L.system
 
 def tokenPC : Token → Int64
   | .keyword k => keywordPC k
-  | .char c => if 65 ≤ c.toNat ∧ c.toNat < 91 then 10632 else 10872
-  | _ => 10872
+  | .char c => if 65 ≤ c.toNat ∧ c.toNat < 91 then pc%L.assign else pc%L.syntax
+  | _ => pc%L.syntax
 
 private def choices : List Test.Case :=
-  [⟨.eq, 145, 7416⟩,
-   ⟨.eq, 137, 4636⟩,
-   ⟨.eq, 138, 4520⟩,
-   ⟨.eq, 147, 5740⟩,
-   ⟨.eq, 148, 7124⟩,
-   ⟨.eq, 166, 5556⟩,
-   ⟨.eq, 192, 4848⟩,
-   ⟨.eq, 129, 5048⟩,
-   ⟨.eq, 143, 4372⟩,
-   ⟨.eq, 144, 5104⟩,
-   ⟨.eq, 132, 4980⟩,
-   ⟨.eq, 136, 10628⟩,
-   ⟨.eq, 216, 10872⟩,
-   ⟨.eq, 217, 10872⟩,
-   ⟨.eq, 218, 10872⟩,
-   ⟨.eq, 254, 5160⟩,
-   ⟨.lt, 65, 10872⟩, ⟨.lt, 91, 10632⟩]
+  [⟨.eq, 145, pc%L.print⟩,
+   ⟨.eq, 137, pc%L.goto⟩,
+   ⟨.eq, 138, pc%L.run⟩,
+   ⟨.eq, 147, pc%L.list⟩,
+   ⟨.eq, 148, pc%L.new⟩,
+   ⟨.eq, 166, pc%L.editCmd⟩,
+   ⟨.eq, 192, pc%L.cls⟩,
+   ⟨.eq, 129, pc%L.end⟩,
+   ⟨.eq, 143, pc%L.endLine⟩,
+   ⟨.eq, 144, pc%L.stop⟩,
+   ⟨.eq, 132, pc%L.data⟩,
+   ⟨.eq, 136, pc%L.let⟩,
+   ⟨.eq, 216, pc%L.syntax⟩,
+   ⟨.eq, 217, pc%L.syntax⟩,
+   ⟨.eq, 218, pc%L.syntax⟩,
+   ⟨.eq, 254, pc%L.system⟩,
+   ⟨.lt, 65, pc%L.syntax⟩, ⟨.lt, 91, pc%L.assign⟩]
 
-private theorem branches : Test.Chain .X1 4292 4148 choices := by
-  test_chain 4148 to 4292
+private theorem branches : Test.Chain .X1 pc%L.dispatchToken_144 pc%L.dispatchToken choices := by
+  test_chain L.dispatchToken to L.dispatchToken_144
 
-private def selectByte (b : UInt8) := Test.select 4292 (CPU.widen b) choices
+private def selectByte (b : UInt8) := Test.select pc%L.dispatchToken_144 (CPU.widen b) choices
 
 set_option maxHeartbeats 4000000 in
 private theorem ordinary : ∀ b : UInt8, b.toNat ≤ 126 →
-    selectByte b = if b.toNat < 65 then 10872 else if b.toNat < 91 then 10632 else 4292 := by
+    selectByte b = if b.toNat < 65 then pc%L.syntax else if b.toNat < 91 then pc%L.assign else pc%L.dispatchToken_144 := by
   decide +kernel
 
 theorem selectTag {x : Token} {xs : Code} (ok : CodeOK (x :: xs)) :
-    selectByte (tag x) = tokenPC x ∨ selectByte (tag x) = 4292 ∧ tokenPC x = 10872 := by
+    selectByte (tag x) = tokenPC x ∨ selectByte (tag x) = pc%L.dispatchToken_144 ∧ tokenPC x = pc%L.syntax := by
   cases x with
   | keyword k => left; cases k <;> decide +kernel
   | char c =>
@@ -78,23 +78,23 @@ theorem selectTag {x : Token} {xs : Code} (ok : CodeOK (x :: xs)) :
     · exact .inl (by rw [ite_eq_left hi, ite_eq_left (by omega)])
     · exact .inr ⟨ite_eq_right hi, ite_eq_right (by omega)⟩
   | numeric v =>
-    cases v <;> left <;> first | exact (show selectByte 28 = 10872 by decide +kernel)
-                                | exact (show selectByte 29 = 10872 by decide +kernel)
-                                | exact (show selectByte 31 = 10872 by decide +kernel)
+    cases v <;> left <;> first | exact (show selectByte 28 = pc%L.syntax by decide +kernel)
+                                | exact (show selectByte 29 = pc%L.syntax by decide +kernel)
+                                | exact (show selectByte 31 = pc%L.syntax by decide +kernel)
   | octal | hex => left; decide +kernel
 
 theorem select {x : Token} {xs : Code} {stop : Nat} {m : CPU.State}
     (h : Cursor stop (x :: xs) m) (gas : Nat) :
-    ∃ g t, gas ≤ g ∧ exec (gas+37) 4148 m = exec g (tokenPC x) t ∧
+    ∃ g t, gas ≤ g ∧ exec (gas+37) pc%L.dispatchToken m = exec g (tokenPC x) t ∧
       Frame m t [] ∧ Cursor stop (x :: xs) t := by
   obtain ⟨g, t, lo, run, fr, cur⟩ := h.tests branches (gas+1)
   rw [head_cons] at run
-  change exec (gas+37) 4148 m = exec g (selectByte (tag x)) t at run
+  change exec (gas+37) pc%L.dispatchToken m = exec g (selectByte (tag x)) t at run
   rcases selectTag h.ok with same | ⟨last, err⟩
   · rw [same] at run
     exact ⟨g, t, by omega, run, fr, cur⟩
   · obtain ⟨u, rfl⟩ := splitGas g 1
-    rw [last, more (at4292 _), ← err] at run
+    rw [last, more (step%L.dispatchToken_144 _), ← err] at run
     exact ⟨u, t, by omega, run, fr, cur⟩
 
 end GWBasic.Proofs.Interactive.Entry.Flow

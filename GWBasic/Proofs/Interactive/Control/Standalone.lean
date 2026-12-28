@@ -10,8 +10,8 @@ open Kraken.AArch64 (XReg)
 open Spec (Code Keyword Statement spaces)
 open Spec.Parser (command standalone)
 
-verify_pc 5048 .. 5216
-verify_pc 7124 .. 7192
+verify_pc L.end .. L.exitSystem
+verify_pc L.new .. L.eraseProgram_12
 
 def boundaryTests (pc : Int64) : List Test.Case :=
   [⟨.eq, 0, pc⟩, ⟨.eq, 39, pc⟩, ⟨.eq, 58, pc⟩]
@@ -40,8 +40,8 @@ theorem boundary_select {xs : Code} (ok : Store.CodeOK xs) (dest fallback : Int6
 variable {m : CPU.State} {s : Spec.State} {p : Spec.Cursor} {stop gas : Nat}
 
 theorem argument {pc dst : Int64} {xs : Code} {k : Keyword} (drop : DropOne pc dst)
-    (h : Status s p stop m) (cur : Cursor stop (.keyword k :: xs) m) (enough : 1260000 + extra p ≤ gas) :
-    ∃ g t, 1246000 + extra p ≤ g ∧ exec gas pc m = exec g dst t ∧
+    (h : Status s p stop m) (cur : Cursor stop (.keyword k :: xs) m) (enough : 2260000 + extra p ≤ gas) :
+    ∃ g t, 2246000 + extra p ≤ g ∧ exec gas pc m = exec g dst t ∧
       Status s p stop t ∧ Cursor stop (spaces xs) t := by
   have le : size xs ≤ 2295 := Nat.le_trans (size_le (List.suffix_cons _ _)) cur.bound
   have used : leading (packed xs) ≤ size xs := leading_le _
@@ -55,7 +55,7 @@ private theorem isolated {k : Keyword} {st : Statement} {pc fail dst : Int64}
     (spec : ∀ args, command k args = standalone st args)
     (drop : DropOne (keywordPC k) pc)
     (test : Test.Chain .X1 fail pc (boundaryTests dst))
-    (error : ∀ gas s, exec (gas+1) fail s = exec gas 10872 s)
+    (error : ∀ gas s, exec (gas+1) fail s = exec gas pc%L.syntax s)
     (success : ∀ {s p stop gas m} (rest : Code), Status s p stop m → 1245000 ≤ gas →
       Sim (Spec.executeStatement .terminal s {p with body := rest} st) (exec gas dst m)) :
     Handle (.keyword k) := by
@@ -75,9 +75,9 @@ private theorem isolated {k : Keyword} {st : Statement} {pc fail dst : Int64}
     exact syntaxError (h'.keep fr) (by omega)
 
 theorem eraseProgram (h : Active s loc m) (enough : 1857 ≤ gas) :
-    Sim (Spec.prompt .terminal {s with work := {}}) (exec gas 7180 m) := by
+    Sim (Spec.prompt .terminal {s with work := {}}) (exec gas pc%L.eraseProgram m) := by
   obtain ⟨k, rfl⟩ := splitGas gas 1857
-  let a := ((m.put .X11 1024).put .X9 0).put .X30 7192
+  let a := ((m.put .X11 1024).put .X9 0).put .X30 pc%L.eraseProgram_12
   have fr : Frame m a [.X11, .X9, .X30] := by unfold a; keep_registers
   obtain ⟨t, run, saved, keep⟩ := Store.erased (s := a) (n := 0) (ls := []) (by decide)
     (by simp [a, get_put]) (by simp [a, get_put, Store.start, Store.records]) bytesAt.nil (k+31)
@@ -89,55 +89,55 @@ theorem eraseProgram (h : Active s loc m) (enough : 1857 ≤ gas) :
     · intro n eq
       obtain ⟨le, val⟩ := h.location n eq
       exact ⟨le, (keep _ (by decide)).trans ((fr.reg _ (by decide)).trans val)⟩
-  rw [show CPU.returnPC a .X30 = 7192 by unfold CPU.returnPC a; rw [get_put, ite_eq_left rfl]; rfl] at run
-  have code : exec (k+1857) 7180 m = exec (k+30) 12020 t :=
-    (more (at7180 _)).trans ((more (at7184 _)).trans
-      ((more (at7188 _)).trans (run.trans (more (at7192 _)))))
+  rw [show CPU.returnPC a .X30 = pc%L.eraseProgram_12 by unfold CPU.returnPC a; rw [get_put, ite_eq_left rfl]; rfl] at run
+  have code : exec (k+1857) pc%L.eraseProgram m = exec (k+30) pc%L.ok t :=
+    (more (step%L.eraseProgram _)).trans ((more (step%L.eraseProgram_4 _)).trans
+      ((more (step%L.eraseProgram_8 _)).trans (run.trans (more (step%L.eraseProgram_12 _)))))
   rw [code]
   exact prompt active (by omega)
 
 theorem exitSystem (m : CPU.State) (gas : Nat) :
-    Sim Spec.close (exec (gas+2) 5216 m) := by
-  have step (s : CPU.State) : atInstruction 12124 s =
+    Sim Spec.close (exec (gas+2) pc%L.exitSystem m) := by
+  have step (s : CPU.State) : atInstruction pc%L.device_close s =
       .ok (.close, located (CPU.returnPC s .X30) s) := by
-    rw [fetch 12124 (by decide)]; rfl
-  have close := step (m.put .X30 5220)
-  rw [more (at5216 _), exec, segment, advance]
+    rw [fetch pc%L.device_close (by decide)]; rfl
+  have close := step (m.put .X30 pc%L.edit)
+  rw [more (step%L.exitSystem _), exec, segment, advance]
   unfold located at *
   unfold atInstruction at close
   rw [close]
   exact .close
 
 theorem finishCommand (correction : Correction) : Handle (.keyword .finish) := by
-  refine isolated (st := .finish) (pc := 5076) (fail := 5100) (dst := 12020) correction
-    (by decide) (fun _ => rfl) ?_ ?_ (fun _ s => more (at5100 s)) ?_
-  · drop_one 5048 to 5076
-  · test_chain 5076 to 5100
+  refine isolated (st := .finish) (pc := pc%L.endArgument) (fail := pc%L.endArgument_24) (dst := pc%L.ok) correction
+    (by decide) (fun _ => rfl) ?_ ?_ (fun _ s => more (step%L.endArgument_24 s)) ?_
+  · drop_one L.end to L.endArgument
+  · test_chain L.endArgument to L.endArgument_24
   · intro s p stop gas m rest h enough
     exact prompt h.active (by omega)
 
 theorem stopCommand (correction : Correction) : Handle (.keyword .stop) := by
-  refine isolated (st := .stop) (pc := 5132) (fail := 5156) (dst := 11792) correction
-    (by decide) (fun _ => rfl) ?_ ?_ (fun _ s => more (at5156 s)) ?_
-  · drop_one 5104 to 5132
-  · test_chain 5132 to 5156
+  refine isolated (st := .stop) (pc := pc%L.stopArgument) (fail := pc%L.stopArgument_24) (dst := pc%L.break) correction
+    (by decide) (fun _ => rfl) ?_ ?_ (fun _ s => more (step%L.stopArgument_24 s)) ?_
+  · drop_one L.stop to L.stopArgument
+  · test_chain L.stopArgument to L.stopArgument_24
   · intro s p stop gas m rest h enough
     exact report (d := .stopped) h.active (.inl (by decide)) (by omega)
 
 theorem systemCommand (correction : Correction) : Handle (.keyword .system) := by
-  refine isolated (st := .system) (pc := 5188) (fail := 5212) (dst := 5216) correction
-    (by decide) (fun _ => rfl) ?_ ?_ (fun _ s => more (at5212 s)) ?_
-  · drop_one 5160 to 5188
-  · test_chain 5188 to 5212
+  refine isolated (st := .system) (pc := pc%L.systemArgument) (fail := pc%L.systemArgument_24) (dst := pc%L.exitSystem) correction
+    (by decide) (fun _ => rfl) ?_ ?_ (fun _ s => more (step%L.systemArgument_24 s)) ?_
+  · drop_one L.system to L.systemArgument
+  · test_chain L.systemArgument to L.systemArgument_24
   · intro s p stop gas m rest h enough
     obtain ⟨k, rfl⟩ := splitGas gas 2
     exact exitSystem m k
 
 theorem newCommand (correction : Correction) : Handle (.keyword .new) := by
-  refine isolated (st := .new) (pc := 7152) (fail := 7176) (dst := 7180) correction
-    (by decide) (fun _ => rfl) ?_ ?_ (fun _ s => more (at7176 s)) ?_
-  · drop_one 7124 to 7152
-  · test_chain 7152 to 7176
+  refine isolated (st := .new) (pc := pc%L.newArgument) (fail := pc%L.newArgument_24) (dst := pc%L.eraseProgram) correction
+    (by decide) (fun _ => rfl) ?_ ?_ (fun _ s => more (step%L.newArgument_24 s)) ?_
+  · drop_one L.new to L.newArgument
+  · test_chain L.newArgument to L.newArgument_24
   · intro s p stop gas m rest h enough
     exact eraseProgram h.active (by omega)
 

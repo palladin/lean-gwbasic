@@ -86,8 +86,8 @@ def tagRegs : List XReg := [.X27, .X19, .X30]
 theorem tag_call {a : Nat} (pos : s.get .X3 = .ofNat 64 a) (fits : a < 65536)
     (gas : Nat) :
     ∃ t, Writes s t a [CPU.byte (s.get .X1)] tagRegs ∧ t.get .X19 = .ofNat 64 (a+1) ∧
-      CPU.returnPC t .X30 = 4032 ∧ exec (gas+4) 4016 s = exec gas 8064 t := by
-  execute_pc 4016 .. 4028
+      CPU.returnPC t .X30 = pc%L.emitLiteral_16 ∧ exec (gas+4) pc%L.emitLiteral s = exec gas pc%L.writePacked t := by
+  execute_pc L.emitLiteral .. L.emitLiteral_12
   rw [pos, small_mask fits, get_put, ite_eq_left rfl, get_put, ite_eq_right (by decide)]
   refine ⟨_, ⟨?_, ?_⟩, ?_, ?_, rfl⟩
   · rfl
@@ -103,12 +103,12 @@ def Payload (s : CPU.State) (bs : List UInt8) : Prop :=
   ∀ {a : Nat} {t}, a+bs.length ≤ 65536 → t.get .X19 = .ofNat 64 a →
     (∀ r ∉ tagRegs, t.get r = s.get r) → ∀ gas,
     ∃ g u, gas ≤ g ∧ Writes t u a bs Packed.clobbered ∧ u.get .X19 = .ofNat 64 (a+bs.length) ∧
-      exec (gas+80) 8064 t = exec g (CPU.returnPC t .X30) u
+      exec (gas+80) pc%L.writePacked t = exec g (CPU.returnPC t .X30) u
 
 theorem emit_literal (h : Tape w n i xs out false s)
     (space : out.length + (b :: bs).length + 9*xs.length ≤ 9 * capacity)
     (tag : CPU.byte (s.get .X1) = b) (store : Payload s bs) (gas : Nat) :
-    Reached w n xs (out ++ b :: bs) false 296 gas (exec (gas+86) 4016 s) := by
+    Reached w n xs (out ++ b :: bs) false pc%L.scan gas (exec (gas+86) pc%L.emitLiteral s) := by
   obtain ⟨t, start, pos, link, run⟩ := tag_call h.dest h.room (gas+82)
   have size := space
   rw [List.length_cons] at size
@@ -117,7 +117,7 @@ theorem emit_literal (h : Tape w n i xs out false s)
   rw [link] at go
   obtain ⟨l, rfl⟩ := splitGas g 2
   rw [run, go]
-  execute_pc 4032 .. 4036
+  execute_pc L.emitLiteral_16 .. L.emitLiteral_20
   refine ⟨i, l, _, fill_buffer h space ?_ ?_ ?_, by omega, rfl⟩
   · rw [tag] at start
     change u.mem = _
@@ -145,12 +145,12 @@ theorem integer_payload (code : s.get .X15 = 2) (sign : s.get .X23 = 0)
 theorem integer_builder : IntegerBuilder := by
   intro w n i xs out staged s gas reserve num h start low small room fuel
   obtain ⟨k, rfl⟩ : ∃ k, gas = k+86+6 := ⟨gas-92, by omega⟩
-  execute_pc 3444 .. 3464
+  execute_pc L.literalDefault_28 .. L.literalDefault_48
   have pos : (reset s).get .X23 = .ofNat 64 (61440 + out.length) := by
     simp [reset, get_put, start]
   have next := (((rewind h pos).put .X23 0).put .X15 2).put .X1 28
   refine ⟨_, ?_, rfl⟩
-  change Reached w n xs (out ++ 28 :: valueBytes (.integer num.toInt16)) false 296 _ _
+  change Reached w n xs (out ++ 28 :: valueBytes (.integer num.toInt16)) false pc%L.scan _ _
   have fit : out.length + (28 :: valueBytes (.integer num.toInt16)).length + 9*xs.length ≤
       9 * capacity := by
     change out.length + 3 + _ ≤ _

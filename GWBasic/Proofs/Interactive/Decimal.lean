@@ -5,7 +5,7 @@ namespace GWBasic.Proofs.Interactive.Entry.Scan.Decimal
 
 /-- All decimal literals, including exponent syntax, precision selection,
 line references, and the complete effect of an overflow warning. -/
-theorem correct : Handler 3012 :=
+theorem correct : Handler pc%L.decimal :=
   correct_of_builders ⟨integer_builder, float_builder⟩
 
 end GWBasic.Proofs.Interactive.Entry.Scan.Decimal

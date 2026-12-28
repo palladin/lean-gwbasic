@@ -13,22 +13,22 @@ open Packed
 
 variable {p : Precision} {x : Magnitude} {s t : CPU.State} {gas reserve : Nat}
 
-verify_pc 8920 .. 8928
+verify_pc L.scaleUp .. L.scaleUp_8
 
 variable {power : Int}
 
 private theorem increase (regs : Number p x s) (h : Normal p x.m)
     (val : s.get .X16 = bias power) (gas : Nat) :
-    ∃ g t, gas ≤ g ∧ segment (gas+28) 8920 s = segment g 8900 t ∧
+    ∃ g t, gas ≤ g ∧ segment (gas+28) pc%L.scaleUp s = segment g pc%L.lowerTest t ∧
       Frame s t loopRegs ∧ Number p (x.timesTen p) t ∧ t.get .X16 = bias (power-1) := by
-  have link : Frame s (s.put .X30 8924) [.X30] := Frame.refl.put (by decide)
+  have link : Frame s (s.put .X30 pc%L.scaleUp_4) [.X30] := Frame.refl.put (by decide)
   obtain ⟨g, t, enough, fr, next, run⟩ := Multiply.multiply (regs.frame link) h (gas+2)
-  have pc : CPU.returnPC (s.put .X30 8924) .X30 = 8924 := by
+  have pc : CPU.returnPC (s.put .X30 pc%L.scaleUp_4) .X30 = pc%L.scaleUp_4 := by
     rw [CPU.returnPC, get_put, ite_eq_left rfl]; rfl
   obtain ⟨k, rfl⟩ := splitGas g 2
   rw [pc] at run
-  rw [internal (at8920 _), run]
-  segment_pc 8924 .. 8928
+  rw [internal (step%L.scaleUp _), run]
+  segment_pc L.scaleUp_4 .. L.scaleUp_8
   have step : Frame t (t.put .X16 (t.get .X16 - 1)) [.X16] := Frame.refl.put (by decide)
   refine ⟨_, _, by omega, rfl, ((link.weaken (by decide)).trans
     (fr.weaken (by decide))).trans (step.weaken (by decide)), next.frame step, ?_⟩
@@ -42,7 +42,7 @@ theorem up (fuel k : Nat) (regs : Number p x s) (test : Endpoint (lower p) s)
     (small : k ≤ fuel) (enough : 716 ≤ score p x + 13*(k : Int))
     (budget : reserve + 33*k + 5 ≤ gas) :
     let (y, a) := scaleUp p (lower p) fuel x power
-    ∃ g t, reserve ≤ g ∧ segment gas 8900 s = segment g 8932 t ∧ Frame s t loopRegs ∧
+    ∃ g t, reserve ≤ g ∧ segment gas pc%L.lowerTest s = segment g pc%L.lowerDone t ∧ Frame s t loopRegs ∧
       Number p y t ∧ t.get .X16 = bias a ∧ Bounded p y ∧
       power-k ≤ a ∧ a ≤ power ∧ greater (lower p) y = false := by
   induction fuel generalizing k s x power gas with

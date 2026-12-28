@@ -68,7 +68,7 @@ structure DigitsLoop (pc scan stop : Int64) (dest : List UInt8 → List UInt8) (
       Tape w n (i+1) xs (dest (ds ++ [b])) target t ∧
       inv (i+1) (ds ++ [b]) t ∧ t.get .X4 = .ofNat 64 (i+1)
 
-theorem mantissa (out : List UInt8) (p : Part) : DigitsLoop 3268 3088 3308
+theorem mantissa (out : List UInt8) (p : Part) : DigitsLoop pc%L.literalSpaces pc%L.literalDigit pc%L.literalTailCheck
     (fun ds => out ++ stage p ds) (fun i ds s => Registers i out p ds s) := by
   refine ⟨literal_look, ?_, fun h regs d val gas => read_digit h regs d val gas⟩
   intro i j ds s t fields le fr

@@ -19,8 +19,8 @@ variable {a : Nat} {b : UInt8} {bs : List UInt8} {rs : List XReg}
 
 variable {power : Int} {listing whole : Bool}
 
-verify_pc 9096 .. 9116
-verify_pc 9132 .. 9140
+verify_pc L.fixedWhole .. L.fixedWhole_20
+verify_pc L.fixedPad_12 .. L.fixedPad_20
 
 def wholePart (cs : List Char) (k : Nat) := cs.take k ++ zeros (k-cs.length)
 def firstDigit (cs : List Char) : UInt8 := (cs.headD '0').toNat.toUInt8
@@ -33,9 +33,9 @@ abbrev wholeRegs : List XReg := [.X0,.X16,.X19,.X20,.X27]
 
 private theorem next (src : Input i cs s) (pos : s.get .X19 = .ofNat 64 a)
     (lt : a < 64700) (gas : Nat) :
-    ∃ g t j, gas ≤ g ∧ segment (gas+9) 9096 s = segment g 9132 t ∧
+    ∃ g t j, gas ≤ g ∧ segment (gas+9) pc%L.fixedWhole s = segment g pc%L.fixedPad_12 t ∧
       Wrote s t a [firstDigit cs] copyRegs ∧ Input j cs.tail t := by
-  segment_pc 9096 .. 9104
+  segment_pc L.fixedWhole .. L.fixedWhole_8
   let r := compared (s.put .X0 48) .X20 ((s.put .X0 48).get .X21 <<< 0)
   have init : Frame s r [.X0] := (Frame.refl.put (by decide)).cmp
   cases cs with
@@ -50,10 +50,10 @@ private theorem next (src : Input i cs s) (pos : s.get .X19 = .ofNat 64 a)
     let u := ((r.put .X27 (.ofNat 64 i)).put .X0 (CPU.widen c.toNat.toUInt8)).put .X20 (.ofNat 64 (i+1))
     have fr : Frame s u [.X0,.X20,.X27] := by
       unfold u r; keep_registers
-    have read : segment (gas+6) 9108 r = segment (gas+3) 9120 u := by
+    have read : segment (gas+6) pc%L.fixedWhole_12 r = segment (gas+3) pc%L.fixedPad u := by
       have fit := src.hi
       rw [List.length_cons] at fit
-      segment_pc 9108 .. 9116
+      segment_pc L.fixedWhole_12 .. L.fixedWhole_20
       have byte : r.read (.ofNat 64 i) = c.toNat.toUInt8 := by
         rw [CPU.State.read, init.mem]; exact src.byte
       simp [u, get_put, read_put, init.reg .X20 (by decide), src.start,
@@ -67,13 +67,13 @@ private theorem next (src : Input i cs s) (pos : s.get .X19 = .ofNat 64 a)
     simp [u, get_put]
 
 private theorem countDown (count : s.get .X16 = bias (k+1)) (bound : k ≤ 16) (gas : Nat) :
-    ∃ t, segment (gas+3) 9132 s = segment gas (if k = 0 then 9144 else 9096) t ∧
+    ∃ t, segment (gas+3) pc%L.fixedPad_12 s = segment gas (if k = 0 then pc%L.fixedPad_24 else pc%L.fixedWhole) t ∧
       Frame s t [.X16] ∧ t.get .X16 = bias k := by
   have pred : s.get .X16 - 1 = bias k := by rw [count, bias_sub]; simp
   have test : bias k = 128#64 ↔ k = 0 := by
     change bias k = 128 ↔ _
     rw [bias_zero (by omega) (by omega)]; simp
-  segment_pc 9132 .. 9140
+  segment_pc L.fixedPad_12 .. L.fixedPad_20
   rw [pred]
   by_cases eq : k = 0
   · rw [ite_eq_right (by simp [compared_eq, get_put, eq]; rfl), ite_eq_left eq]
@@ -84,7 +84,7 @@ private theorem countDown (count : s.get .X16 = bias (k+1)) (bound : k ≤ 16) (
 theorem wholeLoop (src : Input i cs s) (pos : s.get .X19 = .ofNat 64 a)
     (count : s.get .X16 = bias k) (lo : 0 < k) (bound : k ≤ 16) (fit : a+k ≤ 64700)
     (gas : Nat) :
-    ∃ g t j, gas ≤ g ∧ segment (gas+12*k) 9096 s = segment g 9144 t ∧
+    ∃ g t j, gas ≤ g ∧ segment (gas+12*k) pc%L.fixedWhole s = segment g pc%L.fixedPad_24 t ∧
       Wrote s t a (glyphs (wholePart cs k)) wholeRegs ∧ Input j (cs.drop k) t ∧
       t.get .X16 = bias 0 := by
   induction k generalizing s i cs a gas with

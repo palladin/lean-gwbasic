@@ -1,6 +1,6 @@
 import GWBasic.Proofs.Interactive.Expression.Atom
 
-/-! A non-line-number argument to RUN is evaluated for its effects.
+/-! A non-line-number argument to RUN is fulld for its effects.
 A successful expression then reports a type mismatch. -/
 
 namespace GWBasic.Proofs.Interactive.Entry.Flow.Expression
@@ -19,8 +19,8 @@ private def mismatch (s : Spec.State) (p : Spec.Cursor) : Finish :=
 
 private theorem runSpec (s : Spec.State) (p : Spec.Cursor) (xs : Code) :
     respond s p (splitArgs xs).2 (Run.expression (splitArgs xs).1) =
-      present s p (evaluate s.work.vars (splitArgs xs).1) (mismatch s p) := by
-  rw [Run.expression, evaluate]
+      present s p (full s.work.vars (splitArgs xs).1) (mismatch s p) := by
+  rw [Run.expression, full]
   cases expression (splitArgs xs).1 with
   | error => rfl
   | ok pair =>
@@ -37,11 +37,11 @@ theorem runCorrect : Run.Expression := by
   have limit := bound cur shape
   unfold capacity at room
   obtain ⟨j, rfl⟩ := splitGas gas 1
-  rw [runSpec, more (at4604 _)]
-  apply atom h cur shape free 4608 (budget := reserve p + 240) (by omega) (by omega)
+  rw [runSpec, more (step%L.runType _)]
+  apply atom h cur shape free pc%L.runType_4 (budget := reserve p + 240) (by omega) (by omega)
   intro col g ys v t _ status _ _ _ _ _ fuel
   obtain ⟨u, rfl⟩ := splitGas g 1
-  rw [more (at4608 _)]
+  rw [more (step%L.runType_4 _)]
   exact diagnostic .typeMismatch status (by omega)
 
 end GWBasic.Proofs.Interactive.Entry.Flow.Expression

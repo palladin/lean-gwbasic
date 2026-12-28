@@ -86,54 +86,54 @@ structure Walk (pc : Int64) (ptr tmp : XReg) : Prop where
   other : ∀ gas s, exec (gas+2) (pc+60) s =
     exec gas (if !(s.get tmp == 0) then pc else pc+68) (compared s tmp 0)
 
-verify_pc 4380 .. 4444
-verify_pc 4768 .. 4832
-verify_pc 5260 .. 5324
+verify_pc L.skipTail .. L.skipOther_4
+verify_pc L.seekNext .. L.seekOther_4
+verify_pc L.pastOldLine .. L.pastOther_4
 
-theorem skipTail : Walk 4380 .X4 .X1 := by
+theorem skipTail : Walk pc%L.skipTail .X4 .X1 := by
   constructor
   · decide
   · decide
   · intro gas s
-    execute_pc 4380 .. 4388
+    execute_pc L.skipTail .. L.skipTail_8
     simp [get_put, read_put]
-  · intro gas s; exact (more (gas := gas+1) (at4392 s)).trans (more (at4396 _))
-  · intro gas s; exact (more (gas := gas+1) (at4400 s)).trans (more (at4404 _))
-  · intro gas s; exact (more (gas := gas+1) (at4408 s)).trans (more (at4412 _))
-  · intro gas s; exact (more (gas := gas+1) (at4416 s)).trans (more (at4420 _))
-  · intro gas s; exact (more (gas := gas+1) (at4424 s)).trans (more (at4428 _))
-  · intro gas s; exact (more (gas := gas+1) (at4432 s)).trans (more (at4436 _))
-  · intro gas s; exact (more (gas := gas+1) (at4440 s)).trans (more (at4444 _))
+  · intro gas s; exact (more (gas := gas+1) (step%L.skipTail_12 s)).trans (more (step%L.skipTail_16 _))
+  · intro gas s; exact (more (gas := gas+1) (step%L.skipTail_20 s)).trans (more (step%L.skipTail_24 _))
+  · intro gas s; exact (more (gas := gas+1) (step%L.skipSingle s)).trans (more (step%L.skipSingle_4 _))
+  · intro gas s; exact (more (gas := gas+1) (step%L.skipSingle_8 s)).trans (more (step%L.skipSingle_12 _))
+  · intro gas s; exact (more (gas := gas+1) (step%L.skipDouble s)).trans (more (step%L.skipDouble_4 _))
+  · intro gas s; exact (more (gas := gas+1) (step%L.skipDouble_8 s)).trans (more (step%L.skipDouble_12 _))
+  · intro gas s; exact (more (gas := gas+1) (step%L.skipOther s)).trans (more (step%L.skipOther_4 _))
 
-theorem seekNext : Walk 4768 .X10 .X20 := by
+theorem seekNext : Walk pc%L.seekNext .X10 .X20 := by
   constructor
   · decide
   · decide
   · intro gas s
-    execute_pc 4768 .. 4776
+    execute_pc L.seekNext .. L.seekNext_8
     simp [get_put, read_put]
-  · intro gas s; exact (more (gas := gas+1) (at4780 s)).trans (more (at4784 _))
-  · intro gas s; exact (more (gas := gas+1) (at4788 s)).trans (more (at4792 _))
-  · intro gas s; exact (more (gas := gas+1) (at4796 s)).trans (more (at4800 _))
-  · intro gas s; exact (more (gas := gas+1) (at4804 s)).trans (more (at4808 _))
-  · intro gas s; exact (more (gas := gas+1) (at4812 s)).trans (more (at4816 _))
-  · intro gas s; exact (more (gas := gas+1) (at4820 s)).trans (more (at4824 _))
-  · intro gas s; exact (more (gas := gas+1) (at4828 s)).trans (more (at4832 _))
+  · intro gas s; exact (more (gas := gas+1) (step%L.seekNext_12 s)).trans (more (step%L.seekNext_16 _))
+  · intro gas s; exact (more (gas := gas+1) (step%L.seekNext_20 s)).trans (more (step%L.seekNext_24 _))
+  · intro gas s; exact (more (gas := gas+1) (step%L.seekSingle s)).trans (more (step%L.seekSingle_4 _))
+  · intro gas s; exact (more (gas := gas+1) (step%L.seekSingle_8 s)).trans (more (step%L.seekSingle_12 _))
+  · intro gas s; exact (more (gas := gas+1) (step%L.seekDouble s)).trans (more (step%L.seekDouble_4 _))
+  · intro gas s; exact (more (gas := gas+1) (step%L.seekDouble_8 s)).trans (more (step%L.seekDouble_12 _))
+  · intro gas s; exact (more (gas := gas+1) (step%L.seekOther s)).trans (more (step%L.seekOther_4 _))
 
-theorem pastOldLine : Walk 5260 .X2 .X20 := by
+theorem pastOldLine : Walk pc%L.pastOldLine .X2 .X20 := by
   constructor
   · decide
   · decide
   · intro gas s
-    execute_pc 5260 .. 5268
+    execute_pc L.pastOldLine .. L.pastOldLine_8
     simp [get_put, read_put]
-  · intro gas s; exact (more (gas := gas+1) (at5272 s)).trans (more (at5276 _))
-  · intro gas s; exact (more (gas := gas+1) (at5280 s)).trans (more (at5284 _))
-  · intro gas s; exact (more (gas := gas+1) (at5288 s)).trans (more (at5292 _))
-  · intro gas s; exact (more (gas := gas+1) (at5296 s)).trans (more (at5300 _))
-  · intro gas s; exact (more (gas := gas+1) (at5304 s)).trans (more (at5308 _))
-  · intro gas s; exact (more (gas := gas+1) (at5312 s)).trans (more (at5316 _))
-  · intro gas s; exact (more (gas := gas+1) (at5320 s)).trans (more (at5324 _))
+  · intro gas s; exact (more (gas := gas+1) (step%L.pastOldLine_12 s)).trans (more (step%L.pastOldLine_16 _))
+  · intro gas s; exact (more (gas := gas+1) (step%L.pastOldLine_20 s)).trans (more (step%L.pastOldLine_24 _))
+  · intro gas s; exact (more (gas := gas+1) (step%L.pastSingle s)).trans (more (step%L.pastSingle_4 _))
+  · intro gas s; exact (more (gas := gas+1) (step%L.pastSingle_8 s)).trans (more (step%L.pastSingle_12 _))
+  · intro gas s; exact (more (gas := gas+1) (step%L.pastDouble s)).trans (more (step%L.pastDouble_4 _))
+  · intro gas s; exact (more (gas := gas+1) (step%L.pastDouble_8 s)).trans (more (step%L.pastDouble_12 _))
+  · intro gas s; exact (more (gas := gas+1) (step%L.pastOther s)).trans (more (step%L.pastOther_4 _))
 
 namespace Walk
 

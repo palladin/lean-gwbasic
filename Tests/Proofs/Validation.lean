@@ -40,6 +40,22 @@ private def onKey (b : UInt8) : Cycle Unit :=
 #guard checkSession (keys "A%=-2.5\rA%=32768\r?A%\rSYSTEM\r") 42
 #guard checkSession (keys "10 A#=.1#:?CSNG(A#)\rLIST\rRUN\rSYSTEM\r") 52
 
+-- Exercise nested frames, type promotion and a loop with a changing scalar.
+#guard checkFile (lines ["10 A%=1-A%:?A%:GOTO 10"]) 30
+#guard checkFile (lines ["10 A%=32765", "20 A%=A%+1:?A%:GOTO 20"]) 30
+#guard checkSession (keys "A%=40\r?A%+2;-(7-(3+1));1E38+1E38\rSYSTEM\r") 64
+#guard checkSession (keys "10 ?CINT(1+2.5)-(-2)\rLIST\rRUN\rSYSTEM\r") 64
+
+-- Fill a 255-byte source line with a long chain, a stack of unary signs,
+-- or nested sums that must restore each saved left operand.
+private def fullLines := [
+  "10 ?" ++ String.join (List.replicate 125 "1+") ++ "1",
+  "20 ?" ++ String.ofList (List.replicate 248 '-') ++ "1+2",
+  "30 ?" ++ String.join (List.replicate 50 "1+(-") ++ "1" ++ String.ofList (List.replicate 50 ')')]
+
+#guard fullLines.all (·.utf8ByteSize == capacity)
+#guard checkFile (lines fullLines) 6
+
 -- These MBF payloads contain the bytes for space, colon, quote and NUL.
 -- LIST and EDIT must consume each complete payload before scanning again.
 #guard checkSession (keys "10 A=2.5!:B=1.453125!:C#=1.265625#\rLIST\rEDIT 10\r\rRUN\rSYSTEM\r") 85

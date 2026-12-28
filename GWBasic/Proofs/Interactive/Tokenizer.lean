@@ -18,10 +18,10 @@ def Scanned (w : Spec.Workspace) (n : Nat) (out : List UInt8) (reserve : Nat)
     (result : Spec.Code × Nat) (run : Cycle Model.State) : Prop :=
   ∃ (j g : Nat) (t : CPU.State) (mode : Bool),
     Tape w n j [] (out ++ result.1.flatMap tokenBytes) mode t ∧ reserve ≤ g ∧
-    run = Nat.repeat warning result.2 (exec g 4040 t)
+    run = Nat.repeat warning result.2 (exec g pc%L.scanned t)
 
 private theorem done (h : Tape w n i [] out target s) (enough : reserve + 4 ≤ gas) :
-    Scanned w n out reserve ([], 0) (exec gas 296 s) := by
+    Scanned w n out reserve ([], 0) (exec gas pc%L.scan s) := by
   obtain ⟨g, rfl⟩ := splitGas gas 4
   refine ⟨i, g, peeking s, target, ?_, by omega, scan.endOfText h g⟩
   simpa only [List.flatMap_nil, List.append_nil] using (peek h).1
@@ -39,7 +39,7 @@ theorem mode_ok {a b} (h : ModeOK a b xs) (fuel : Nat) :
 
 theorem loop (fuel : Nat) (count : xs.length ≤ fuel) (h : Tape w n i xs out target s)
     (enough : reserve + 4 + allowance xs ≤ gas) :
-    Scanned w n out reserve (scanLine.loop fuel target (chars xs)) (exec gas 296 s) := by
+    Scanned w n out reserve (scanLine.loop fuel target (chars xs)) (exec gas pc%L.scan s) := by
   induction fuel generalizing i xs out target s gas with
   | zero =>
     have := List.eq_nil_of_length_eq_zero (Nat.eq_zero_of_le_zero count)

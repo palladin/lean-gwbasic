@@ -94,7 +94,7 @@ theorem reference_mode (ok : ∀ b ∈ ds, digit b) (c : Char) :
 
 private theorem zero_byte (h : Tape w n i xs out target s)
     (room : out.length + 1 + 9 * xs.length ≤ 9 * capacity) (gas : Nat) :
-    Reached w n xs (out ++ [48]) target 296 gas (exec (gas+5) 3480 s) := by
+    Reached w n xs (out ++ [48]) target pc%L.scan gas (exec (gas+5) pc%L.lineReference_12 s) := by
   let addr := BitVec.ofNat 64 (61440 + out.length)
   let t := (((s.put .X1 48).put .X27 addr).write addr 48).put .X3 (addr + 1)
   have size := h.bound
@@ -110,25 +110,25 @@ private theorem zero_byte (h : Tape w n i xs out target s)
     all_goals simp [t, addr, get_put, get_write, h.direct, h.column, h.number, h.source, h.flag,
       BitVec.ofNat_add, BitVec.add_assoc]
   refine ⟨i, gas, t, next, Nat.le_refl _, ?_⟩
-  execute_pc 3480 .. 3496
+  execute_pc L.lineReference_12 .. L.lineReference_28
   simp [get_put, get_write, h.dest, small_mask h.room, t, addr]
   rfl
 
 theorem line_reference (h : Gap w n i xs (out ++ stage none ds) true s)
     (regs : Registers i out none ds s)
     (room : out.length + 1 + 9 * xs.length ≤ 9 * capacity) (gas : Nat) :
-    Reached w n xs (out ++ reference ds) true 296 gas (exec (gas+14) 3308 s) := by
+    Reached w n xs (out ++ reference ds) true pc%L.scan gas (exec (gas+14) pc%L.literalTailCheck s) := by
   have point : s.get .X8 = 0 := regs.point
   have flag : s.get .X12 = 1 := h.look.flag
-  execute_pc 3308 .. 3312
+  execute_pc L.literalTailCheck .. L.literalTailCheck_4
   rw [ite_eq_right (by simp [compared_eq, point])]
-  execute_pc 3316 .. 3320
+  execute_pc L.literalTailCheck_8 .. L.literalTailCheck_12
   rw [ite_eq_left (by simp [compared_eq, get_compared, flag])]
   let t := compared (compared s .X8 0) .X12 0
   have tape : Tape w n i xs (out ++ stage none ds) true (reset t) :=
     h.saved.keep rfl (fun _ _ => rfl)
   have same := same_cursor h.look (regs.keep (Nat.le_add_right _ _) (fun _ _ => rfl))
-  execute_pc 3468 .. 3476
+  execute_pc L.lineReference .. L.lineReference_8
   simp only [BitVec.shiftLeft_zero]
   have ready := tape.cmp .X3 ((reset t).get .X23)
   by_cases zero : (strip ds).length = 0

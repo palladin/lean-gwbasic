@@ -1,3 +1,4 @@
+import GWBasic.Proofs.Interactive.Encoding
 import GWBasic.Spec.Session
 import GWBasic.Proofs.AArch64.Correctness
 
@@ -107,36 +108,8 @@ private theorem submit_get (m : State) (line : List UInt8) (r : Kraken.AArch64.X
   | nil => intro; rfl
   | cons x _ ih => intro s; exact ih (s.write (.ofNat 64 x.2) x.1)
 
-/-- The private token stream contains raw text outside numeric literals.
-Use the published Kraken keyword table but define the storage layout here. -/
-def keywordByte (k : Spec.Keyword) : UInt8 :=
-  ((AArch64.Interpreter.keywords.find? (·.word == k.spelling)).map (·.token.toUInt8)).getD 0
-
 theorem keywordByte_nonzero (k : Spec.Keyword) : keywordByte k ≠ 0 := by
   cases k <;> decide +kernel
-
-def littleEndian (n width : Nat) : List UInt8 :=
-  (List.range width).map (fun i => (n >>> (8 * i)).toUInt8)
-
-def valueBytes : Spec.Value → List UInt8
-  | .integer n => littleEndian n.toUInt16.toNat 2
-  | .single n => littleEndian n.bits.toNat 4
-  | .double n => littleEndian n.bits.toNat 8
-
-def tokenBytes : Spec.Token → List UInt8
-  | .keyword k => [keywordByte k]
-  | .char c => [c.toNat.toUInt8]
-  | .numeric v =>
-    let marker : UInt8 := match v.kind with
-      | .integer => 28
-      | .single => 29
-      | .double => 31
-    marker :: valueBytes v
-  | .hex => [12]
-  | .octal => [11]
-
-def record (line : Spec.Line) :=
-  littleEndian line.number 2 ++ line.body.flatMap tokenBytes ++ [0]
 
 theorem token_size (t : Spec.Token) : (tokenBytes t).length = t.size := by
   cases t with

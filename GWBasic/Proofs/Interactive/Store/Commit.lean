@@ -9,7 +9,7 @@ open GWBasic.Core GWBasic.AArch64
 open Kraken.AArch64 (XReg)
 open Spec (Line)
 
-verify_pc 5548 .. 5552
+verify_pc L.edited .. L.edited_4
 
 variable {s : CPU.State} {i gas n : Nat} {pre post ls : List Line} {l : Line}
 
@@ -28,7 +28,7 @@ theorem update_length (pre post : List Line) (l : Line) :
 theorem erased (fits : (records ls).length ≤ 60300) (current : s.get .X9 = .ofNat 64 n)
     (limit : s.get .X11 = .ofNat 64 (start ls)) (listing : bytesAt s 1024 (records ls))
     (gas : Nat) :
-    ∃ t, exec (gas+1823) 10840 s = exec gas (CPU.returnPC s .X30) t ∧
+    ∃ t, exec (gas+1823) pc%L.clearVariables s = exec gas (CPU.returnPC s .X30) t ∧
       Stored {lines := ls, current := n} t ∧ (∀ r : XReg, r ∉ clearRegs → t.get r = s.get r) := by
   obtain ⟨t, run, wr⟩ := clearVariables gas s
   have room : 512 + zeros.length ≤ 1024 := by rw [zeros, List.length_replicate]; decide
@@ -40,13 +40,13 @@ private theorem done (enough : 1827 ≤ gas) (fits : (records ls).length ≤ 603
     (current : s.get .X9 = .ofNat 64 n) (num : s.get .X7 = .ofNat 64 n)
     (limit : s.get .X11 = .ofNat 64 (start ls)) (listing : bytesAt s 1024 (records ls))
     (mode : s.get .X24 = 0) (col : s.get .X13 = 0) :
-    ∃ t, Stored {lines := ls, current := n} t ∧ exec gas 5548 s = .pure (.next (Model.accept [] t)) := by
+    ∃ t, Stored {lines := ls, current := n} t ∧ exec gas pc%L.edited s = .pure (.next (Model.accept [] t)) := by
   obtain ⟨k, rfl⟩ := splitGas gas 1827
-  let a := s.put .X30 5552
+  let a := s.put .X30 pc%L.edited_4
   have fr : Frame s a [.X30] := Frame.refl.put (by decide)
   obtain ⟨u, clear, work, keep⟩ := erased (s := a) fits ((fr.reg _ (by decide)).trans current)
     ((fr.reg _ (by decide)).trans limit) (listing.same fr.mem) (k+3)
-  have link : CPU.returnPC a .X30 = 5552 := by
+  have link : CPU.returnPC a .X30 = pc%L.edited_4 := by
     unfold CPU.returnPC a
     rw [get_put, ite_eq_left rfl]; rfl
   rw [link] at clear
@@ -58,7 +58,7 @@ private theorem done (enough : 1827 ≤ gas) (fits : (records ls).length ≤ 603
     · exact (keep _ (by decide)).trans ((fr.reg _ (by decide)).trans col)
     · exact (keep _ (by decide)).trans ((fr.reg _ (by decide)).trans num)
   obtain ⟨t, saved, back⟩ := accept_correct ctx k
-  exact ⟨t, saved, (more (at5548 _)).trans (clear.trans ((more (at5552 u)).trans back))⟩
+  exact ⟨t, saved, (more (step%L.edited _)).trans (clear.trans ((more (step%L.edited_4 u)).trans back))⟩
 
 /-- At the shift branch X2 and X15 delimit the same suffix in
 the original and the proposed layout. -/
@@ -83,7 +83,7 @@ structure Layout (pre post : List Line) (l : Line) (i : Nat) (s : CPU.State) : P
 theorem commit (h : Layout pre post l i s) (small : l.number ≤ 65529)
     (budget : 21000 + 8*(records post).length ≤ gas) :
     ∃ t, Stored {lines := updated pre post l, current := l.number} t ∧
-      exec gas 5364 s = .pure (.next (Model.accept [] t)) := by
+      exec gas pc%L.resize_24 s = .pure (.next (Model.accept [] t)) := by
   have bound := h.fits
   rw [update_length] at bound
   have stop : start (updated pre post l) = start pre + (added l).length + (records post).length := by

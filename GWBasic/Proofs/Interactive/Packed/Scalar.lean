@@ -78,22 +78,22 @@ theorem widen_nat (b : UInt8) : CPU.widen b = .ofNat 64 b.toNat := by
 abbrev decodeRegs : List XReg := [.X0,.X14,.X17,.X20,.X21,.X22,.X23,.X27]
 abbrev loadRegs : List XReg := .X19 :: decodeRegs
 
-verify_pc 7904 .. 7928
+verify_pc L.readPacked .. L.readPacked_24
 
 theorem readStart {b : UInt8}
     (len : s.get .X15 = .ofNat 64 (k+1)) (pos : s.get .X19 = .ofNat 64 i)
     (fits : i+k < 65536) (high : s.read (.ofNat 64 (i+k)) = b) (gas : Nat) :
-    ∃ t, segment (gas+7) 7904 s = segment gas (if k = 1 then 8016 else 7932) t ∧
+    ∃ t, segment (gas+7) pc%L.readPacked s = segment gas (if k = 1 then pc%L.readInt16 else pc%L.readPacked_28) t ∧
       Frame s t loadRegs ∧ t.get .X23 = 0 ∧ t.get .X19 = .ofNat 64 (i+(k+1)) ∧
       t.get .X20 = .ofNat 64 (i+k) ∧ t.get .X14 = CPU.widen b := by
   have addr : s.get .X19 + s.get .X15 = .ofNat 64 (i+(k+1)) := by
     rw [pos, len, BitVec.ofNat_add i (k+1)]
   have last : BitVec.ofNat 64 (i+(k+1)) - 1 = .ofNat 64 (i+k) := by
     rw [← Nat.add_assoc, BitVec.ofNat_add (i+k) 1]; exact BitVec.add_sub_cancel _ _
-  have mid : ∃ a : CPU.State, segment (gas+7) 7904 s = segment (gas+4) 7916 a ∧
+  have mid : ∃ a : CPU.State, segment (gas+7) pc%L.readPacked s = segment (gas+4) pc%L.readPacked_12 a ∧
       Frame s a loadRegs ∧ a.get .X23 = 0 ∧ a.get .X19 = .ofNat 64 (i+(k+1)) ∧
       a.get .X20 = .ofNat 64 (i+k) := by
-    segment_pc 7904 .. 7912
+    segment_pc L.readPacked .. L.readPacked_8
     rw [BitVec.shiftLeft_zero]
     refine ⟨_, rfl, ?_, ?_, ?_, ?_⟩
     · keep_registers
@@ -106,7 +106,7 @@ theorem readStart {b : UInt8}
     rw [fr.reg _ (by decide), len, beq_iff_eq, show (2 : Word) = .ofNat 64 2 from rfl, Store.ofNat_eq (by omega) (by decide : 2 < 2^64)]
     omega
   rw [pre]
-  segment_pc 7916 .. 7928
+  segment_pc L.readPacked_12 .. L.readPacked_24
   simp only [get_put, read_put, compared_eq, prev, small_mask fits, byte, ite_true,
     show XReg.X14 ≠ .X15 by decide, show XReg.X27 ≠ .X15 by decide, ite_false, test]
   refine ⟨_, rfl, ?_, ?_, ?_, ?_, ?_⟩

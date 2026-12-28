@@ -22,7 +22,7 @@ private theorem plain (build : Builders)
     (src : suffix (chars xs) = ({}, chars xs))
     (room : out.length + 9 + 9*xs.length ≤ 9*capacity)
     (fuel : reserve + 4 + allowance xs + 2870 + 64*fractional p ds ≤ gas + 6*leading xs) :
-    Emitted w n out xs.length reserve (literal p ds xs) (exec gas 3416 s) := by
+    Emitted w n out xs.length reserve (literal p ds xs) (exec gas pc%L.literalDefault s) := by
   have cap := h.saved.legal.bound
   unfold capacity at cap
   have := leading_le xs
@@ -54,7 +54,7 @@ private theorem with_marker (build : Builders)
   | percent =>
     rw [kind] at src
     obtain ⟨k, rfl⟩ := splitGas gas 1
-    rw [Marker.pc, more (at3412 _)]
+    rw [Marker.pc, more (step%L.literalSuffix_64 _)]
     let t := s.put .X4 (s.get .X2 + 1)
     have fr : Frame s t [.X4] := Frame.refl.put (by decide)
     have next := (regs.frame fr).keep (t := t) (Nat.le_succ _) (fun _ _ => rfl)
@@ -69,7 +69,7 @@ private theorem with_marker (build : Builders)
         code power fit (by omega)) src bound
     | true =>
       obtain ⟨k, rfl⟩ := splitGas gas 1
-      rw [Marker.pc, more (at3500 _)]
+      rw [Marker.pc, more (step%L.forceDouble _)]
       have fr : Frame s (s.put .X15 8) [.X15] := Frame.refl.put (by decide)
       exact Written.emit (force_number (wide := true) build.float (input.put .X15 8)
         (regs.frame fr) (by rw [get_put, ite_eq_left rfl]; rfl)
@@ -79,7 +79,7 @@ private theorem with_marker (build : Builders)
     cases wide with
     | true =>
       obtain ⟨k, rfl⟩ := splitGas gas 1
-      rw [Marker.pc, more (at3560 _)]
+      rw [Marker.pc, more (step%L.exponentD _)]
       have fr : Frame s (s.put .X15 8) [.X15] := Frame.refl.put (by decide)
       exact exponent_number (wide := true) build.float (input.put .X15 8)
         (regs.frame fr) (by rw [get_put, ite_eq_left rfl]; rfl) src bound fit (by omega)
@@ -110,7 +110,7 @@ theorem suffix_correct (build : Builders) : SuffixHandler := by
   | cons b tail =>
     exact with_marker build (h.frame fr) (fields.frame fr) code power parts room (by omega)
 
-theorem correct_of_builders (build : Builders) : Handler 3012 :=
+theorem correct_of_builders (build : Builders) : Handler pc%L.decimal :=
   correct_of_suffix (suffix_correct build)
 
 end GWBasic.Proofs.Interactive.Entry.Scan.Decimal

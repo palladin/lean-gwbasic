@@ -8,13 +8,13 @@ namespace GWBasic.Proofs.Interactive.Entry.Packed
 open GWBasic.AArch64
 open Kraken.AArch64 (XReg)
 
-verify_pc 8064 .. 8120
-verify_pc 8124 .. 8180
-verify_pc 8184 .. 8248
-verify_pc 8252 .. 8312
-verify_pc 8316 .. 8348
-verify_pc 8352 .. 8432
-verify_pc 8436 .. 8488
-verify_pc 8492 .. 8544
+verify_pc L.writePacked .. L.writeMantissa_36
+verify_pc L.writeMantissa_40 .. L.writePair_24
+verify_pc L.normalise .. L.pairReady_4
+verify_pc L.lowLimb .. L.shiftMagnitude_16
+verify_pc L.fitPrecision .. L.normalDone
+verify_pc L.divideTen .. L.divDone
+verify_pc L.multiplyTen .. L.multiplyTen_52
+verify_pc L.mulSingle .. L.mulDone
 
 end GWBasic.Proofs.Interactive.Entry.Packed

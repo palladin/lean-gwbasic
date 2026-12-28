@@ -20,7 +20,7 @@ variable {reserve : Nat} {tail : List UInt8} {wide : Bool} {z : Int}
 
 def Written (w : Spec.Workspace) (n : Nat) (out tail : List UInt8) (reserve : Nat)
     (answer : Spec.Value × Bool) (run : Cycle Model.State) : Prop :=
-  ∃ rest, Reached w n tail (out ++ tokenBytes (.numeric answer.1)) false 296
+  ∃ rest, Reached w n tail (out ++ tokenBytes (.numeric answer.1)) false pc%L.scan
     (reserve + 4 + allowance tail) rest ∧ run = if answer.2 then warning rest else rest
 
 theorem Written.emit {run} {ending : Suffix}
@@ -40,7 +40,7 @@ def IntegerBuilder : Prop :=
     s.get .X23 = .ofNat 64 (61440 + out.length) → (s.get .X17).toNat = num → num < 32768 →
     out.length + 9 + 9 * tail.length ≤ 9 * capacity →
     reserve + 4 + allowance tail + 1100 ≤ gas →
-    Written w n out tail reserve (.integer num.toInt16, false) (exec gas 3444 s)
+    Written w n out tail reserve (.integer num.toInt16, false) (exec gas pc%L.literalDefault_28 s)
 
 def FloatBuilder : Prop :=
   ∀ {w n i tail out staged s gas reserve num z prec places},
@@ -52,7 +52,7 @@ def FloatBuilder : Prop :=
     out.length + 9 + 9 * tail.length ≤ 9 * capacity →
     reserve + 4 + allowance tail + conversionCost z (places-1) ≤ gas →
     Written w n out tail reserve (Spec.MBF.decimal prec num (z - (↑(places-1) : Int)))
-      (exec gas 3736 s)
+      (exec gas pc%L.buildFloat s)
 
 structure Builders : Prop where
   integer : IntegerBuilder
@@ -76,7 +76,7 @@ theorem auto_float (build : FloatBuilder) (h : Tape w n i tail (out ++ stage p d
     (power : s.get .X16 = bias z) (room : out.length + 9 + 9*tail.length ≤ 9*capacity)
     (fuel : reserve + 4 + allowance tail + conversionCost z (fractional p ds) + 4 ≤ gas) :
     Written w n out tail reserve (Spec.MBF.decimal ((expType wide).getD (auto p ds))
-      (magnitude p ds) (z - fractional p ds)) (exec gas 3720 s) := by
+      (magnitude p ds) (z - fractional p ds)) (exec gas pc%L.autoPrecision s) := by
   obtain ⟨k, rfl⟩ := splitGas gas 4
   obtain ⟨g, t, enough, run, fr, prec⟩ := auto_precision fields (saved_size h) code k
   rw [run, ← places_eq]
@@ -97,7 +97,7 @@ theorem default_number (build : Builders)
     (code : s.get .X15 = 4) (power : s.get .X16 = 1024)
     (room : out.length + 9 + 9*tail.length ≤ 9*capacity)
     (fuel : reserve + 4 + allowance tail + 1120 + 37*fractional p ds ≤ gas) :
-    Written w n out tail reserve (value p ds {}) (exec gas 3416 s) := by
+    Written w n out tail reserve (value p ds {}) (exec gas pc%L.literalDefault s) := by
   obtain ⟨k, rfl⟩ := splitGas gas 7
   obtain ⟨g, t, enough, fr, run⟩ := choose_format fields (saved_size h) k
   rw [run, default_value]
@@ -125,13 +125,13 @@ theorem force_number (build : FloatBuilder)
     (code : s.get .X15 = widthCode (wideType wide)) (power : s.get .X16 = 1024)
     (room : out.length + 9 + 9*tail.length ≤ 9*capacity)
     (fuel : reserve + 4 + allowance tail + 1120 + 37*fractional p ds ≤ gas) :
-    Written w n out tail reserve (value p ds {force := some (wideType wide)}) (exec gas 3504 s) := by
+    Written w n out tail reserve (value p ds {force := some (wideType wide)}) (exec gas pc%L.forcePrecision s) := by
   obtain ⟨k, rfl⟩ := splitGas gas 2
   let t := s.put .X4 (s.get .X2 + 1)
   have fr : Frame s t [.X4] := Frame.refl.put (by decide)
   have regs := fields.frame fr
   rw [force_value, ← places_eq]
-  execute_pc 3504 .. 3508
+  execute_pc L.forcePrecision .. L.forcePrecision_4
   exact build (z := 0) (mark_next h) regs.start regs.value regs.point
     (places_bound regs (saved_size (mark_next h) |> Nat.le_trans (Nat.le_succ i)))
     ((fr.reg _ (by decide)).trans code) ((fr.reg _ (by decide)).trans power)
@@ -152,7 +152,7 @@ theorem exponent_number (build : FloatBuilder)
     (len : tail.length ≤ xs.length)
     (room : out.length + 9 + 9*tail.length ≤ 9*capacity)
     (fuel : reserve + 4 + allowance tail + 5900 + 37*fractional p ds ≤ gas) :
-    Emitted w n out xs.length reserve (literal p ds xs) (exec gas 3564 s) := by
+    Emitted w n out xs.length reserve (literal p ds xs) (exec gas pc%L.exponentStart s) := by
   obtain ⟨after, j, g, t, z, size, source, enough, ready, regs, prec, power, run⟩ :=
     read_exponent h fields code (reserve+4+5850+37*fractional p ds) (gas := gas) (by omega)
   rw [source] at src

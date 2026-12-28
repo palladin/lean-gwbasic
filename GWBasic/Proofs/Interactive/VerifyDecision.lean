@@ -58,4 +58,7 @@ elab "verify_decision " id:ident lo:num " .. " hi:num : command => do
   elabCommand (← `(def $id : Decision := $tree))
   elabCommand (← `(theorem $valid : Decision.Valid $id := $proof))
 
+macro "verify_decision " id:ident lo:ident " .. " hi:ident : command => do
+  `(verify_decision $id:ident $(← Site.number lo):num .. $(← Site.number hi):num)
+
 end GWBasic.Proofs.Interactive.Entry.Verify

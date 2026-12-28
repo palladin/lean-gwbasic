@@ -16,27 +16,27 @@ variable {w : Spec.Workspace} {n i gas : Nat} {xs out ds : List UInt8}
 variable {reserve : Nat}
 open Spec.Tokenizer (chunk decimal digits)
 
-theorem classify : ∀ b : UInt8, tokenPC b = 3012 →
+theorem classify : ∀ b : UInt8, tokenPC b = pc%L.decimal →
     upper b = b ∧ (b = 46 ∨ digit b) := by decide +kernel
 
 theorem point_char (b : UInt8) : CPU.widen b = 46 ↔ b = 46 := byte_eq (v := 46)
 
 private theorem after_point (h : Tape w n i (46 :: xs) out false s) (gas : Nat) :
     ∃ g t, gas ≤ g ∧ Frame s t [.X20, .X27] ∧
-      exec (gas+7) 3028 s = exec g (if digit (xs.headD 0) then 3056 else 412) t := by
+      exec (gas+7) pc%L.decimal_16 s = exec g (if digit (xs.headD 0) then pc%L.decimalStart else pc%L.copyChar) t := by
   let a := BitVec.ofNat 64 (i+1)
   have read : s.read a = xs.headD 0 := h.advance.here.2
   have pos : s.get .X2 + 1 = a := by rw [h.source]; exact (BitVec.ofNat_add i 1).symm
   have small : mask a = a := h.advance.here.1
-  execute_pc 3028 .. 3036
+  execute_pc L.decimal_16 .. L.decimal_24
   let t := ((s.put .X20 a).put .X27 a).put .X20 (CPU.widen (xs.headD 0))
   have fr : Frame s t [.X20, .X27] :=
     ((Frame.refl.put (by decide)).put (by decide)).put (by decide)
   have val : t.get .X20 = CPU.widen (xs.headD 0) := by simp [t, get_put]
-  have pc : ∀ b : UInt8, Test.select 3056 (CPU.widen b) [⟨.lt, 48, 412⟩, ⟨.ge, 58, 412⟩] =
-      if digit b then 3056 else 412 := by decide +kernel
-  have tests : Test.Chain .X20 3056 3040 [⟨.lt, 48, 412⟩, ⟨.ge, 58, 412⟩] := by
-    test_chain 3040 to 3056
+  have pc : ∀ b : UInt8, Test.select pc%L.decimalStart (CPU.widen b) [⟨.lt, 48, pc%L.copyChar⟩, ⟨.ge, 58, pc%L.copyChar⟩] =
+      if digit b then pc%L.decimalStart else pc%L.copyChar := by decide +kernel
+  have tests : Test.Chain .X20 pc%L.decimalStart pc%L.decimal_28 [⟨.lt, 48, pc%L.copyChar⟩, ⟨.ge, 58, pc%L.copyChar⟩] := by
+    test_chain L.decimal_28 to L.decimalStart
   obtain ⟨g, u, enough, kept, run⟩ := tests.run t gas
   rw [val, pc] at run
   refine ⟨g, u, enough, fr.trans (kept.weaken (by decide)), ?_⟩
@@ -47,17 +47,17 @@ def starts (b : UInt8) (target : Bool) (xs : List UInt8) :=
   b ≠ 46 ∨ (target = false ∧ digit (xs.headD 0))
 instance : Decidable (starts b target xs) := by unfold starts; infer_instance
 
-theorem try_number (h : Tape w n i (b :: xs) out target s) (pc : tokenPC b = 3012)
+theorem try_number (h : Tape w n i (b :: xs) out target s) (pc : tokenPC b = pc%L.decimal)
     (val : s.get .X1 = CPU.widen (upper b)) (gas : Nat) :
     ∃ g t, gas ≤ g ∧ Tape w n i (b :: xs) out target t ∧ t.get .X1 = CPU.widen b ∧
-      exec (gas+11) 3012 s = exec g (if starts b target xs then 3056 else 412) t := by
+      exec (gas+11) pc%L.decimal s = exec g (if starts b target xs then pc%L.decimalStart else pc%L.copyChar) t := by
   rw [(classify b pc).1] at val
-  execute_pc 3012 .. 3016
+  execute_pc L.decimal .. L.decimal_4
   by_cases dot : b = 46
   · subst b
     have eq : s.get .X1 = 46 := val
     rw [ite_eq_right (by simp [compared_eq, eq])]
-    execute_pc 3020 .. 3024
+    execute_pc L.decimal_8 .. L.decimal_12
     cases target with
     | true =>
       have flag : s.get .X12 = 1 := h.flag
@@ -80,7 +80,7 @@ private theorem first_digit (xs : List UInt8) :
   | nil => rfl
   | cons b => exact Reader.is_digit b
 
-theorem chunk_start (pc : tokenPC b = 3012) (yes : starts b target xs) :
+theorem chunk_start (pc : tokenPC b = pc%L.decimal) (yes : starts b target xs) :
     chunk target (char b) (chars xs) = decimal target (chars (b :: xs)) := by
   rw [chunk]
   have ok : ((char b).isDigit || (!target && char b == '.' && (chars xs).head?.any Char.isDigit)) = true := by
@@ -94,7 +94,7 @@ theorem chunk_start (pc : tokenPC b = 3012) (yes : starts b target xs) :
 theorem point_only (h : Tape w n i (b :: xs) out target s)
     (val : s.get .X1 = CPU.widen b) (no : ¬ starts b target xs)
     (enough : reserve + 4 + allowance xs + 8 ≤ gas) :
-    Chunk w n b xs out target reserve (exec gas 412 s) := by
+    Chunk w n b xs out target reserve (exec gas pc%L.copyChar s) := by
   have eq : b = 46 := Classical.byContradiction fun ne => no (.inl ne)
   subst b
   have plain : chunk target (char 46) (chars xs) =
@@ -113,9 +113,9 @@ theorem point_only (h : Tape w n i (b :: xs) out target s)
 theorem init (h : Tape w n i xs out target s)
     (val : s.get .X1 = CPU.widen b) (gas : Nat) :
     ∃ t, Tape w n i xs out target t ∧ Registers i out none [] t ∧
-      t.get .X1 = CPU.widen b ∧ exec (gas+8) 3056 s =
-        exec gas (if b = 46 then 3332 else 3088) t := by
-  execute_pc 3056 .. 3084
+      t.get .X1 = CPU.widen b ∧ exec (gas+8) pc%L.decimalStart s =
+        exec gas (if b = 46 then pc%L.literalPoint else pc%L.literalDigit) t := by
+  execute_pc L.decimalStart .. L.decimalStart_28
   let t := (((((s.put .X23 (s.get .X3)).put .X5 0).put .X6 0).put .X8 0).put .X17 0).put .X21 0
   have ready := (((((h.put .X23 (s.get .X3)).put .X5 0).put .X6 0).put .X8 0).put .X17 0).put .X21 0
   have fields : Registers i out none [] t := by

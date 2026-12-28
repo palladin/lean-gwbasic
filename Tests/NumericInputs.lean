@@ -29,7 +29,24 @@ private def syntaxAndRange := [
   "?1D", "?1E", "?CINT(-32768)", "?-&H8000", "?CDBL(-&H8000)", "?CINT(-&H8000)",
   "?+(-(-(-1.25#)))", "?1E999", "?1D-900", "?0D1000", "?-.000000000001!"]
 
+private def additions := [
+  "?40+2;10-3-2;10-(3-2);10--3;--4+-2", "?1 + - ( 2 - 3 )", "?-(4+3)-(-1+2)",
+  "?32767+1;32767+32767;&H8000-1;0-&H8000;&H8000-&H8000",
+  "?1.5+2.25;1.25#-2!;CINT(1.5+2.25);CDBL(1+2-3)",
+  "?16777217#-16777216!;16777216!+1-16777216!;16777216!+3-16777216!",
+  "?1E38+1E38;1D38+1D38", "?-1E38-1E38;-1D38-1D38",
+  "?CINT(32767+1)", "?1+", "?1--", "?1+2-", "?(1+2", "?1+(2-3)", "?1+2:?-3-4",
+  "A%=40:A%=A%+2:?A%", "A#=1D20:A#=A#+3D20:?A#-A#",
+  "A%=32767:A%=A%+1", "?A%", "?1E-38-9E-39", "?1D-38-9D-39"]
+
+private def pairs : List String :=
+  let values := ["0", "1", "&H8000", "-2", "1.25!", "1.25#", "1E-30", "1D-30",
+    "1E30", "1D30", "16777216!", "1234567890123456#"]
+  values.flatMap fun a => values.map fun b => s!"?{a}+{b};{a}-{b}"
+
 def suites : List (String × List String) := [
+  ("addition and subtraction", additions),
+  ("pairs of numeric types", pairs),
   ("syntax and range", syntaxAndRange),
   ("decimal exponents", exponents),
   ("conversion boundaries", conversions)]

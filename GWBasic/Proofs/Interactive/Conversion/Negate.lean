@@ -91,15 +91,15 @@ private theorem flipSign (h : Holds s v) (nz : s.get .X17 ≠ 0)
     rw [show (0x80000000000000 : UInt64).toNat = 2^(Precision.double.width-1) from rfl, num, sign]
     exact ⟨sg, Number.frame h.2 fr (by decide)⟩
 
-verify_pc 10544 .. 10588
+verify_pc L.negate .. L.negate_44
 
 abbrev negRegs : List XReg := .X8 :: callRegs
 
 private theorem minimum (fmt : s.get .X15 = 2) (mag : s.get .X17 = 32768)
     (sg : s.get .X23 = 0) (gas : Nat) :
-    ∃ g t, gas ≤ g ∧ exec (gas+354) 10580 s = exec g 10336 t ∧
+    ∃ g t, gas ≤ g ∧ exec (gas+354) pc%L.negate_36 s = exec g pc%L.atomEnd t ∧
       Frame s t negRegs ∧ Holds t (pack .single false (fromNat .single 32768)) := by
-  let a := (s.put .X8 4).put .X30 10588
+  let a := (s.put .X8 4).put .X30 pc%L.negate_44
   have link : Frame s a [.X8,.X30] := (Frame.refl.put (by decide)).put (by decide)
   have code : a.get .X8 = width .single := by simp [a, get_put]; rfl
   obtain ⟨g, b, enough, run, fr⟩ := select (s := a) (v := .integer 0)
@@ -109,11 +109,11 @@ private theorem minimum (fmt : s.get .X15 = 2) (mag : s.get .X17 = 32768)
   obtain ⟨l, t, fuel, step, ft, val⟩ := promote (p := .single) (n := 32768) (neg := false)
     ((fr.reg _ (by decide)).trans code) (by rw [prior.reg _ (by decide), mag]; rfl)
     ((prior.reg _ (by decide)).trans sg) (by decide) (by decide) k
-  rw [fr.ret, show CPU.returnPC a .X30 = 10588 by simp [CPU.returnPC, a, get_put]; rfl] at step
+  rw [fr.ret, show CPU.returnPC a .X30 = pc%L.negate_44 by simp [CPU.returnPC, a, get_put]; rfl] at step
   obtain ⟨j, rfl⟩ := splitGas l 1
-  change exec (gas+352) 9648 a = exec (k+345) 9712 b at run
-  execute_pc 10580 .. 10584
-  rw [run, step, more (at10588 _)]
+  change exec (gas+352) pc%L.convert a = exec (k+345) pc%L.promoteInteger b at run
+  execute_pc L.negate_36 .. L.negate_40
+  rw [run, step, more (step%L.negate_44 _)]
   exact ⟨j, t, by omega, rfl, (prior.weaken (by decide)).trans (ft.weaken (by decide)), val⟩
 
 private theorem min_iff (h : Holds s v) :
@@ -131,31 +131,31 @@ private theorem min_iff (h : Holds s v) :
   | single | double => simp [Value.kind, width, bytes]
 
 theorem negate (h : Holds s v) (gas : Nat) :
-    ∃ g t, gas ≤ g ∧ exec (gas+363) 10544 s = exec g 10336 t ∧
+    ∃ g t, gas ≤ g ∧ exec (gas+363) pc%L.negate s = exec g pc%L.atomEnd t ∧
       Frame s t negRegs ∧ Holds t v.negate := by
-  execute_pc 10544 .. 10548
+  execute_pc L.negate .. L.negate_4
   by_cases zero : s.get .X17 = 0
   · rw [ite_eq_left (by simp [compared_eq, zero]), isZero h zero]
     exact ⟨_, _, by omega, rfl, Frame.refl.cmp, h.frame (Frame.refl (rs := [])).cmp⟩
   rw [ite_eq_right (by rw [compared_eq, beq_iff_eq]; exact zero)]
-  execute_pc 10552 .. 10564
+  execute_pc L.negate_8 .. L.negate_20
   simp only [get_put, get_compared, BitVec.shiftLeft_zero, ite_true, ite_false, reduceCtorEq]
   let a := compared (((compared s .X17 0).put .X0 1).put .X23 (1 - s.get .X23)) .X15 2
   have fa : Frame s a [.X0,.X23] := ((Frame.refl.cmp.put (by decide)).put (by decide)).cmp
   have sga : a.get .X23 = 1 - s.get .X23 := by simp [a, get_compared, get_put]
-  change ∃ g t, _ ∧ exec (gas+357) (if !a.equal then 10336 else 10568) a = _ ∧ _
+  change ∃ g t, _ ∧ exec (gas+357) (if !a.equal then pc%L.atomEnd else pc%L.negate_24) a = _ ∧ _
   by_cases int : s.get .X15 = 2#64
   case neg =>
     rw [ite_eq_left (by simp [a, compared_eq, get_put, get_compared, int])]
     exact ⟨_, _, by omega, rfl, fa.weaken (by decide),
       flipSign h zero (fun eq => int ((min_iff h).mpr eq).1) fa sga⟩
   rw [ite_eq_right (by simp [a, compared_eq, get_put, get_compared, int])]
-  execute_pc 10568 .. 10576
+  execute_pc L.negate_24 .. L.negate_32
   simp only [get_put, ite_true]
   let b := compared (a.put .X0 32768) .X17 32768
   have fb : Frame s b [.X0,.X23] := (fa.put (by decide)).cmp
   have sgb : b.get .X23 = 1 - s.get .X23 := by simp [b, get_compared, get_put, sga]
-  change ∃ g t, _ ∧ exec (gas+354) (if !b.equal then 10336 else 10580) b = _ ∧ _
+  change ∃ g t, _ ∧ exec (gas+354) (if !b.equal then pc%L.atomEnd else pc%L.negate_36) b = _ ∧ _
   by_cases min : s.get .X17 = 32768#64
   case neg =>
     rw [ite_eq_left (by simp [b, compared_eq, get_put, fa.reg .X17 (by decide), min])]

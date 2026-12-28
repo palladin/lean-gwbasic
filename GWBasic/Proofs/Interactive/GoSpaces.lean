@@ -9,14 +9,14 @@ namespace GWBasic.Proofs.Interactive.Entry.Scan.Names
 open GWBasic.Core GWBasic.AArch64
 open Kraken.AArch64 (XReg)
 
-verify_pc 2456 .. 2504
-verify_pc 2508 .. 2548
-verify_pc 2552 .. 2620
-verify_pc 2624 .. 2700
-verify_pc 2704 .. 2724
-verify_pc 292
+verify_pc L.scan_after_SYSTEM .. L.scan_after_SYSTEM_48
+verify_pc L.scan_after_SYSTEM_52 .. L.goSpaces_20
+verify_pc L.foldT .. L.expectO_8
+verify_pc L.expectO_12 .. L.checkGotoSuffix_20
+verify_pc L.wideGoto .. L.wideGoto_20
+verify_pc L.scanTarget
 
-theorem compareGO : Compare 2456 2508 296 [71, 79] := verify_compare 2456 2
+theorem compareGO : Compare pc%L.scan_after_SYSTEM pc%L.scan_after_SYSTEM_52 pc%L.scan [71, 79] := verify_compare L.scan_after_SYSTEM 2
 
 namespace Go
 
@@ -74,16 +74,16 @@ theorem Probe.peek (h : Probe w n i xs out target k rest s) :
   ⟨⟨h.read.1.toTape.cmp .X1 _, h.read.1.start, h.read.1.cursor, h.ahead, h.len, h.suffix⟩, h.read.2⟩
 
 private theorem read_space (s : CPU.State) (gas : Nat) :
-    exec (gas+4) 2528 s =
-      exec gas (if !(peek20 s 32).equal then 2552 else 2544) (peek20 s 32) := by
-  rw [more (at2528 _), more (at2532 _), get_put, ite_eq_left rfl,
-    read_put, more (at2536 _), more (at2540 _)]
+    exec (gas+4) pc%L.goSpaces s =
+      exec gas (if !(peek20 s 32).equal then pc%L.foldT else pc%L.goSpaces_16) (peek20 s 32) := by
+  rw [more (step%L.goSpaces _), more (step%L.goSpaces_4 _), get_put, ite_eq_left rfl,
+    read_put, more (step%L.goSpaces_8 _), more (step%L.goSpaces_12 _)]
   rfl
 
 theorem spaces (count : Nat) (h : Probe w n i xs out target k (List.replicate count 32 ++ rest) s)
     (first : rest.headD 0 ≠ 32) (gas : Nat) :
     ∃ t, Probe w n i xs out target (k+count) rest t ∧ t.get .X1 = CPU.widen (rest.headD 0) ∧
-      exec (gas + 4 + count * 6) 2528 s = exec gas 2552 t := by
+      exec (gas + 4 + count * 6) pc%L.goSpaces s = exec gas pc%L.foldT t := by
   induction count generalizing k s with
   | zero =>
     rw [List.replicate_zero, List.nil_append] at h
@@ -96,13 +96,13 @@ theorem spaces (count : Nat) (h : Probe w n i xs out target k (List.replicate co
     rw [List.replicate_succ, List.cons_append] at h
     have on_ : (peek20 s 32).equal = true := beq_iff_eq.mpr h.peek.2
     rw [Nat.succ_mul, ← Nat.add_assoc (gas+4), read_space, on_, ite_eq_right (by decide),
-      Entry.more (at2544 _), Entry.more (at2548 _), show k + a.succ = k+1+a by omega]
+      Entry.more (step%L.goSpaces_16 _), Entry.more (step%L.goSpaces_20 _), show k + a.succ = k+1+a by omega]
     exact ih h.peek.1.more
 
 theorem firstByte (h : Candidate w n i xs out [71, 79] target s) (gas : Nat) :
     ∃ t, Tape w n i xs (raw out) target t ∧
       Probe w n i xs out target 0 xs (t.put .X20 (t.get .X2)) ∧
-      exec (gas + 4) 2508 s = exec gas (if xs.headD 0 = 32 then 2524 else 296) t := by
+      exec (gas + 4) pc%L.scan_after_SYSTEM_52 s = exec gas (if xs.headD 0 = 32 then pc%L.scan_after_SYSTEM_68 else pc%L.scan) t := by
   let t := compared (loaded s) .X1 32
   have ready := h.toTape.load.cmp .X1 32
   refine ⟨t, ready, ⟨ready.put .X20 _, ?_, ?_, h.input, Nat.zero_add _, ⟨[], rfl⟩⟩, ?_⟩
@@ -111,10 +111,10 @@ theorem firstByte (h : Candidate w n i xs out [71, 79] target s) (gas : Nat) :
   · have test : t.equal = true ↔ xs.headD 0 = 32 := by
       change ((loaded s).get .X1 == 32) = true ↔ _
       rw [loaded_byte h.toTape, beq_iff_eq]; exact byte_eq (v := 32)
-    rw [more (at2508 _), more (at2512 _), get_put, ite_eq_left rfl, read_put]
-    change exec (gas+2) 2516 (loaded s) = _
-    rw [more (at2516 _), more (at2520 _)]
-    change exec gas (if !t.equal then 296 else 2524) t = _
+    rw [more (step%L.scan_after_SYSTEM_52 _), more (step%L.scan_after_SYSTEM_56 _), get_put, ite_eq_left rfl, read_put]
+    change exec (gas+2) pc%L.scan_after_SYSTEM_60 (loaded s) = _
+    rw [more (step%L.scan_after_SYSTEM_60 _), more (step%L.scan_after_SYSTEM_64 _)]
+    change exec gas (if !t.equal then pc%L.scan else pc%L.scan_after_SYSTEM_68) t = _
     simp only [Bool.not_eq_true', ← Bool.not_eq_true, test, ite_not]
 
 end Go

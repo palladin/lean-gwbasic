@@ -25,23 +25,23 @@ theorem store_byte (pos : s.get .X19 = .ofNat 64 a) (fits : a < 65536) (r : XReg
   · simp [store, get_put, pos, BitVec.ofNat_add]
 
 private theorem store17 (s : CPU.State) (gas : Nat) :
-    exec (gas+3) 8156 s = exec gas 8168 (store s .X17) := by
-  execute_pc 8156 .. 8164
+    exec (gas+3) pc%L.writePair s = exec gas pc%L.writePair_12 (store s .X17) := by
+  execute_pc L.writePair .. L.writePair_8
   simp [get_put, get_write, store]
 
 private theorem store14 (s : CPU.State) (gas : Nat) :
-    exec (gas+3) 8168 s = exec gas 8180 (store s .X14) := by
-  execute_pc 8168 .. 8176
+    exec (gas+3) pc%L.writePair_12 s = exec gas pc%L.writePair_24 (store s .X14) := by
+  execute_pc L.writePair_12 .. L.writePair_20
   simp [get_put, get_write, store]
 
 theorem write_pair (s : CPU.State) (gas : Nat) :
     let t := store (store s .X17) .X14
-    exec (gas+7) 8156 s = exec gas (CPU.returnPC t .X30) t := by
-  rw [store17, store14, more (at8180 _)]
+    exec (gas+7) pc%L.writePair s = exec gas (CPU.returnPC t .X30) t := by
+  rw [store17, store14, more (step%L.writePair_24 _)]
 
 theorem pair (pos : s.get .X19 = .ofNat 64 a) (fits : a+2 ≤ 65536) (gas : Nat) :
     ∃ t, Writes s t a [CPU.byte (s.get .X17), CPU.byte (s.get .X14)] [.X19, .X27] ∧
-      t.get .X19 = .ofNat 64 (a+2) ∧ exec (gas+7) 8156 s = exec gas (CPU.returnPC s .X30) t := by
+      t.get .X19 = .ofNat 64 (a+2) ∧ exec (gas+7) pc%L.writePair s = exec gas (CPU.returnPC s .X30) t := by
   obtain ⟨first, next⟩ := store_byte pos (by omega) .X17
   obtain ⟨second, last⟩ := store_byte next (by omega) .X14
   rw [first.reg .X14 (by decide)] at second
@@ -66,11 +66,11 @@ def clobbered : List XReg := [.X0, .X14, .X17, .X19, .X20, .X21, .X27]
 theorem write_integer (pos : s.get .X19 = .ofNat 64 a) (fits : a+2 ≤ 65536)
     (code : s.get .X15 = 2) (sign : s.get .X23 = 0) (gas : Nat) :
     ∃ t, Writes s t a (littleEndian (s.get .X17).toNat 2) clobbered ∧
-      t.get .X19 = .ofNat 64 (a+2) ∧ exec (gas+13) 8064 s = exec gas (CPU.returnPC s .X30) t := by
-  execute_pc 8064 .. 8072
+      t.get .X19 = .ofNat 64 (a+2) ∧ exec (gas+13) pc%L.writePacked s = exec gas (CPU.returnPC s .X30) t := by
+  execute_pc L.writePacked .. L.writePacked_8
   rw [ite_eq_left (by simp [compared_eq, get_put, code])]
-  execute_pc 8136 .. 8140
-  rw [ite_eq_left (by simp [compared_eq, get_compared, get_put, sign]), more (at8152 _)]
+  execute_pc L.writeInt16 .. L.writeInt16_4
+  rw [ite_eq_left (by simp [compared_eq, get_compared, get_put, sign]), more (step%L.int16Bytes _)]
   let v := compared (compared (s.put .X0 256) .X15 2) .X23 0
   let u := v.put .X14 (v.get .X17 / v.get .X0)
   have fr : Frame s u [.X0, .X14] :=

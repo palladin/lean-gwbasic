@@ -25,22 +25,22 @@ theorem rounded_normal (ok : Normal prec x.m) (even : Bool) :
 
 private theorem increment (code : s.get .X15 = widthCode prec)
     (bound : (s.get .X20).toNat < 2^prec.width) (gas : Nat) :
-    ∃ g t, gas ≤ g ∧ segment (gas+7) 8608 s = segment g 8640 t ∧
+    ∃ g t, gas ≤ g ∧ segment (gas+7) pc%L.roundIncrement s = segment g pc%L.roundLimit t ∧
       Frame s t [.X19, .X20, .X21] ∧ (t.get .X20).toNat = (s.get .X20).toNat + 1 ∧
       (t.get .X19).toNat = 2^prec.width := by
   have fits : (s.get .X20).toNat + 1 < 2^64 := by
     cases prec <;> simp [Precision.width] at bound <;> omega
-  segment_pc 8608 .. 8624
+  segment_pc L.roundIncrement .. L.roundIncrement_16
   cases prec with
   | single =>
-    rw [ite_eq_left (by simp [compared_eq, get_put, code, widthCode]), internal (at8636 _)]
+    rw [ite_eq_left (by simp [compared_eq, get_put, code, widthCode]), internal (step%L.roundSingle _)]
     refine ⟨_, _, by omega, rfl, ?_, ?_, ?_⟩
     · keep_registers
     · simp [get_put, get_compared, BitVec.toNat_add, Nat.mod_eq_of_lt fits]
     · simp [get_put, get_compared, Precision.width]
   | double =>
     rw [ite_eq_right (by simp [compared_eq, get_put, code, widthCode])]
-    segment_pc 8628 .. 8632
+    segment_pc L.roundIncrement_20 .. L.roundIncrement_24
     refine ⟨_, _, by omega, rfl, ?_, ?_, ?_⟩
     · keep_registers
     · simp [get_put, get_compared, BitVec.toNat_add, Nat.mod_eq_of_lt fits]
@@ -49,16 +49,16 @@ private theorem increment (code : s.get .X15 = widthCode prec)
 private theorem carry (limit : (s.get .X19).toNat = 2^prec.width)
     (bound : (s.get .X20).toNat ≤ 2^prec.width) (gas : Nat) :
     let n := (s.get .X20).toNat
-    ∃ g t, gas ≤ g ∧ segment (gas+5) 8640 s = segment g 8660 t ∧
+    ∃ g t, gas ≤ g ∧ segment (gas+5) pc%L.roundLimit s = segment g pc%L.roundReady t ∧
       Frame s t [.X14, .X20, .X21] ∧
       (t.get .X20).toNat = (if n ≥ 2^prec.width then n/2 else n) ∧
       t.get .X14 = if n ≥ 2^prec.width then s.get .X14 + 1 else s.get .X14 := by
   dsimp only
-  segment_pc 8640 .. 8644
+  segment_pc L.roundLimit .. L.roundLimit_4
   by_cases overflow : (s.get .X20).toNat ≥ 2^prec.width
   · have eq : s.get .X20 = s.get .X19 := BitVec.toNat_inj.mp (by omega)
     rw [ite_eq_right (by simp [compared_eq, eq])]
-    segment_pc 8648 .. 8656
+    segment_pc L.roundLimit_8 .. L.roundLimit_16
     refine ⟨_, _, by omega, rfl, ?_, ?_, ?_⟩
     · keep_registers
     · rw [ite_eq_left overflow]
@@ -72,7 +72,7 @@ private theorem carry (limit : (s.get .X19).toNat = 2^prec.width)
 private theorem increase (code : s.get .X15 = widthCode prec)
     (mantissa : (s.get .X20).toNat = x.m / 256) (exp : s.get .X14 = .ofInt 64 x.e)
     (ok : Normal prec x.m) {even : Bool} (inc : up even x.m = true) (gas : Nat) :
-    ∃ g t, gas ≤ g ∧ segment (gas+12) 8608 s = segment g 8660 t ∧
+    ∃ g t, gas ≤ g ∧ segment (gas+12) pc%L.roundIncrement s = segment g pc%L.roundReady t ∧
       Frame s t [.X14, .X19, .X20, .X21] ∧
       (t.get .X20).toNat * 256 = (x.rounded prec even).m ∧
       t.get .X14 = .ofInt 64 (x.rounded prec even).e := by
@@ -107,7 +107,7 @@ theorem roundAll (regs : Number prec x s) (ok : Normal prec x.m ∨ x = ⟨0, 0�
   have code := (prior.reg .X15 (by decide)).trans regs.code
   have exp := (prior.reg .X14 (by decide)).trans regs.exponent
   have ready : ∃ l t, gas+2 ≤ l ∧
-      segment g (if up even x.m then 8608 else 8660) u = segment l 8660 t ∧
+      segment g (if up even x.m then pc%L.roundIncrement else pc%L.roundReady) u = segment l pc%L.roundReady t ∧
       Frame u t [.X14, .X19, .X20, .X21] ∧
       (t.get .X20).toNat * 256 = (x.rounded prec even).m ∧
       t.get .X14 = .ofInt 64 (x.rounded prec even).e := by
@@ -134,7 +134,7 @@ theorem roundAll (regs : Number prec x s) (ok : Normal prec x.m ∨ x = ⟨0, 0�
   have radix : t.get .X0 = 256 :=
     (ft.reg _ (by decide)).trans ((fu.reg _ (by decide)).trans base)
   rw [run, go, step]
-  segment_pc 8660 .. 8664
+  segment_pc L.roundReady .. L.roundReady_4
   let r := t.put .X17 (t.get .X20 * t.get .X0)
   have fr : Frame s r mathRegs := same.put (by decide)
   refine ⟨j, r, by omega, fr, ⟨(fr.reg _ (by decide)).trans regs.code, ?_, ?_⟩, ?_⟩

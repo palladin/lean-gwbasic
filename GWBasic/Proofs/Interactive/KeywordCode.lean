@@ -14,9 +14,9 @@ def spelling (k : Spec.Keyword) := k.spelling.toList.map (·.toNat.toUInt8)
 
 def afterKeyword (k : Spec.Keyword) : Int64 :=
   match k with
-  | .rem => 504
-  | .data => 540
-  | _ => if k.expectsLine then 292 else 284
+  | .rem => pc%L.literalTail
+  | .data => pc%L.dataFields
+  | _ => if k.expectsLine then pc%L.scanTarget else pc%L.scanPlain
 
 def peek20 (s : CPU.State) (b : UInt8) :=
   let p := mask (s.get .X20)
@@ -46,7 +46,7 @@ def Substitute (pc dst : Int64) (b : UInt8) : Prop :=
   ∀ gas s, exec (gas + 5) pc s = exec gas dst (substituted s b)
 
 inductive Table : Int64 → List Spec.Keyword → Prop where
-  | done : Table 2456 []
+  | done : Table pc%L.scan_after_SYSTEM []
   | cons {pc hit miss k ks}
       (test : Compare pc hit miss (spelling k))
       (replace : Substitute hit (afterKeyword k) (keywordByte k))

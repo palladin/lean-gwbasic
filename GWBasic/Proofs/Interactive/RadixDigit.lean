@@ -59,14 +59,14 @@ def digit (hex : Bool) (b : UInt8) := Spec.Tokenizer.radixDigit (base hex) (char
 
 set_option maxHeartbeats 5000000 in
 theorem digit_spec : ∀ hex : Bool, ∀ b : UInt8,
-    (digitCase.eval (CPU.widen b) (tag hex)).1 = (if digit hex b then 2992 else 296) ∧
+    (digitCase.eval (CPU.widen b) (tag hex)).1 = (if digit hex b then pc%L.radixCopy else pc%L.scan) ∧
     (digit hex b → (digitCase.eval (CPU.widen b) (tag hex)).2 = CPU.widen (upper b)) := by
   decide +kernel
 
 set_option maxHeartbeats 5000000 in
 theorem look_spec : ∀ hex : Bool, ∀ b : UInt8,
     (lookDigit.eval (CPU.widen (upper b)) (tag hex)).1 =
-      (if digit hex b then 2908 else 2916) := by
+      (if digit hex b then pc%L.skipZero else pc%L.lastZero) := by
   decide +kernel
 
 theorem empty_digit (hex : Bool) : digit hex 0 = false := by cases hex <;> decide
@@ -75,7 +75,7 @@ theorem step (h : Tape w n i xs out target s) (hex : Bool)
     (reg : s.get .X8 = tag hex) (val : s.get .X1 = CPU.widen (xs.headD 0)) (gas : Nat) :
     ∃ g t, gas ≤ g ∧ Tape w n i xs out target t ∧ t.get .X8 = tag hex ∧
       (digit hex (xs.headD 0) → t.get .X1 = CPU.widen (upper (xs.headD 0))) ∧
-      exec (gas + 15) 2932 s = exec g (if digit hex (xs.headD 0) then 2992 else 296) t := by
+      exec (gas + 15) pc%L.radixDigit s = exec g (if digit hex (xs.headD 0) then pc%L.radixCopy else pc%L.scan) t := by
   obtain ⟨g, t, enough, ready, keep, byte, run⟩ := branch digitCase_valid h gas
     (gas := gas + 15) (Nat.le_refl _)
   rw [reg, val] at byte run
@@ -86,8 +86,8 @@ theorem step (h : Tape w n i xs out target s) (hex : Bool)
 theorem nextDigit (h : Tape w n i (b :: xs) out target s) (hex : Bool)
     (reg : s.get .X8 = tag hex) (val : s.get .X1 = CPU.widen (upper b)) (gas : Nat) :
     ∃ t, Tape w n (i+1) xs (out ++ [upper b]) target t ∧ t.get .X8 = tag hex ∧
-      t.get .X1 = CPU.widen (xs.headD 0) ∧ exec (gas + 7) 2992 s = exec gas 2932 t := by
-  rw [copy.push h val, more (at3008 _), more (at2924 _), more (at2928 _), get_put,
+      t.get .X1 = CPU.widen (xs.headD 0) ∧ exec (gas + 7) pc%L.radixCopy s = exec gas pc%L.radixDigit t := by
+  rw [copy.push h val, more (step%L.radixCopy_16 _), more (step%L.radixNext _), more (step%L.radixNext_4 _), get_put,
     ite_eq_left rfl, read_put]
   exact ⟨_, (h.push (upper b)).load, (loaded_reg _ .X8).trans ((push_reg _ _ _ _ .X8).trans reg),
     loaded_byte (h.push _), rfl⟩
@@ -95,13 +95,13 @@ theorem nextDigit (h : Tape w n i (b :: xs) out target s) (hex : Bool)
 theorem digits (h : Tape w n i xs out target s) (hex : Bool)
     (reg : s.get .X8 = tag hex) (val : s.get .X1 = CPU.widen (xs.headD 0)) (gas : Nat) :
     let ds := xs.takeWhile (digit hex)
-    Reached w n (xs.drop ds.length) (out ++ ds.map upper) target 296 gas
-      (exec (gas + 15 + ds.length * 22) 2932 s) := by
+    Reached w n (xs.drop ds.length) (out ++ ds.map upper) target pc%L.scan gas
+      (exec (gas + 15 + ds.length * 22) pc%L.radixDigit s) := by
   induction xs generalizing s i out gas with
   | nil =>
     obtain ⟨g, t, enough, ready, _, _, run⟩ := step h hex reg val gas
     rw [List.headD_nil, empty_digit, ite_eq_right (by decide)] at run
-    simpa using (show Reached w n [] out target 296 gas (exec (gas + 15) 2932 s) from
+    simpa using (show Reached w n [] out target pc%L.scan gas (exec (gas + 15) pc%L.radixDigit s) from
       ⟨_, _, _, ready, enough, run⟩)
   | cons b xs ih =>
     dsimp only

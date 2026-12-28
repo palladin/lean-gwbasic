@@ -36,11 +36,11 @@ theorem pair_half (s : CPU.State) : half ≤ s.get .X21 ↔ 2^127 ≤ limbs s :=
 
 private theorem high_carry (limit : s.get .X22 = half)
     (small : limbs s < 2^127) (gas : Nat) :
-    ∃ g t, gas ≤ g ∧ exec (gas+4) 8216 s = exec g 8232 t ∧ Frame s t [.X21] ∧
+    ∃ g t, gas ≤ g ∧ exec (gas+4) pc%L.shiftPair_8 s = exec g pc%L.noCarry t ∧ Frame s t [.X21] ∧
       (t.get .X21).toNat = (s.get .X21).toNat * 2 + (s.get .X17).toNat / 2^63 := by
   have low := (s.get .X17).isLt
   unfold limbs at small
-  execute_pc 8216 .. 8224
+  execute_pc L.shiftPair_8 .. L.shiftPair_16
   simp only [compared_ge, get_put, reduceCtorEq, ite_false, limit, BitVec.shiftLeft_zero,
     Bool.not_eq_true', decide_eq_false_iff_not, word_half]
   split
@@ -48,22 +48,22 @@ private theorem high_carry (limit : s.get .X22 = half)
     · keep_registers
     · simp [get_put, get_compared, BitVec.toNat_add]
       omega
-  · rw [more (at8228 _)]
+  · rw [more (step%L.shiftPair_20 _)]
     refine ⟨_, _, by omega, rfl, ?_, ?_⟩
     · keep_registers
     · simp [get_put, get_compared, BitVec.toNat_add]
       omega
 
 private theorem pair_step (limit : s.get .X22 = half) (small : limbs s < 2^127) (gas : Nat) :
-    ∃ g t, gas ≤ g ∧ exec (gas+9) 8208 s = exec g 8208 t ∧ Frame s t shiftRegs ∧
+    ∃ g t, gas ≤ g ∧ exec (gas+9) pc%L.shiftPair s = exec g pc%L.shiftPair t ∧ Frame s t shiftRegs ∧
       limbs t = limbs s + limbs s ∧ t.get .X14 = s.get .X14 - 1 := by
-  execute_pc 8208 .. 8212
+  execute_pc L.shiftPair .. L.shiftPair_4
   rw [ite_eq_right (by simp [compared_ge, limit, pair_half, Nat.not_le.mpr small])]
   let a := compared s .X21 (s.get .X22 <<< (0 : Nat))
   obtain ⟨g, t, enough, run, fr, hi⟩ := high_carry (s := a) limit small (gas+3)
   obtain ⟨k, rfl⟩ := splitGas g 3
   rw [run]
-  execute_pc 8232 .. 8240
+  execute_pc L.noCarry .. L.noCarry_8
   have prior : Frame s t [.X21] := Frame.refl.cmp.trans fr
   refine ⟨_, _, by omega, rfl, ?_, ?_, ?_⟩
   · exact ((prior.weaken (by decide)).put (by decide)).put (by decide)
@@ -76,15 +76,15 @@ private theorem pair_step (limit : s.get .X22 = half) (small : limbs s < 2^127) 
 theorem pair_loop {k e : Nat} (limit : s.get .X22 = half)
     (exp : s.get .X14 = .ofNat 64 (e+k))
     (top : Top (limbs s * 2^k) 128) (gas : Nat) :
-    ∃ g t, gas ≤ g ∧ exec (gas+4+9*k) 8208 s = exec g 8316 t ∧ Frame s t shiftRegs ∧
+    ∃ g t, gas ≤ g ∧ exec (gas+4+9*k) pc%L.shiftPair s = exec g pc%L.fitPrecision t ∧ Frame s t shiftRegs ∧
       (t.get .X17).toNat = limbs s * 2^k / 2^64 ∧ t.get .X14 = .ofNat 64 e := by
   induction k generalizing s gas with
   | zero =>
     have large : 2^127 ≤ limbs s := by simpa [Top] using top.1
     rw [Nat.mul_zero, Nat.add_zero]
-    execute_pc 8208 .. 8212
+    execute_pc L.shiftPair .. L.shiftPair_4
     rw [ite_eq_left (by simp [compared_ge, limit, pair_half, large])]
-    execute_pc 8244 .. 8248
+    execute_pc L.pairReady .. L.pairReady_4
     refine ⟨_, _, Nat.le_refl _, rfl, Frame.refl.cmp.put (by decide), ?_, ?_⟩
     · simp [get_put, get_compared]
       exact (limbs_high s).symm
@@ -103,7 +103,7 @@ theorem pair_loop {k e : Nat} (limit : s.get .X22 = half)
 
 theorem pair_path (limit : s.get .X22 = half) (hi : s.get .X21 ≠ 0) (gas : Nat) :
     let n := limbs s
-    ∃ g t, gas ≤ g ∧ exec (gas+572) 8204 s = exec g 8316 t ∧ Frame s t shiftRegs ∧
+    ∃ g t, gas ≤ g ∧ exec (gas+572) pc%L.normalise_20 s = exec g pc%L.fitPrecision t ∧ Frame s t shiftRegs ∧
       (t.get .X17).toNat = aligned n 128 / 2^64 ∧ t.get .X14 = .ofNat 64 (exponent n) := by
   have large : 2^64 ≤ limbs s := by
     rw [Ne, ← BitVec.toNat_inj] at hi
@@ -124,7 +124,7 @@ theorem pair_path (limit : s.get .X22 = half) (hi : s.get .X21 ≠ 0) (gas : Nat
   obtain ⟨g, u, enough, run, fu, mag, last⟩ := pair_loop ((fr.reg _ (by decide)).trans limit)
     exp len (gas+567-9*count (limbs s) 128)
   rw [same] at mag
-  rw [more (at8204 _), show gas+571 = gas+567-9*count (limbs s) 128+4+9*count (limbs s) 128 by omega]
+  rw [more (step%L.normalise_20 _), show gas+571 = gas+567-9*count (limbs s) 128+4+9*count (limbs s) 128 by omega]
   exact ⟨g, u, by omega, run, fr.trans fu, mag, last⟩
 
 end Normalize

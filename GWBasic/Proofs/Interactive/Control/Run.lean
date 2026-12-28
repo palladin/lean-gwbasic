@@ -13,7 +13,7 @@ open Store (start records first before after)
 open Spec.Parser (command runCommand)
 open Reader (digit)
 
-verify_pc 4520 .. 4632
+verify_pc L.run .. L.runAll_8
 
 variable {s : Spec.State} {p : Spec.Cursor} {loc : Option Nat} {m : CPU.State}
   {gas stop n last : Nat} {xs : Code}
@@ -43,7 +43,7 @@ theorem perform {k : Spec.Keyword}
 namespace Run
 
 theorem clear (h : Active s loc m) (pc : Int64) (gas : Nat) :
-    ∃ t, exec (gas+1823) 10840 (m.put .X30 pc.toUInt64.toBitVec) = exec gas pc t ∧
+    ∃ t, exec (gas+1823) pc%L.clearVariables (m.put .X30 pc.toUInt64.toBitVec) = exec gas pc t ∧
       Active {s with work.vars := []} loc t ∧ t.get .X10 = m.get .X10 ∧ t.get .X17 = m.get .X17 := by
   let a := m.put .X30 pc.toUInt64.toBitVec
   have act := h.link pc.toUInt64.toBitVec
@@ -59,34 +59,34 @@ theorem clear (h : Active s loc m) (pc : Int64) (gas : Nat) :
   exact fun n eq => ⟨(act.location n eq).1, (saved _ (by decide)).trans (act.location n eq).2⟩
 
 theorem all (h : Active s loc m) (enough : 15613 ≤ gas) :
-    Sim (Spec.beginLine .terminal {s with work.vars := []} s.work.lines) (exec gas 4624 m) := by
+    Sim (Spec.beginLine .terminal {s with work.vars := []} s.work.lines) (exec gas pc%L.runAll m) := by
   obtain ⟨k, rfl⟩ := splitGas gas 1826
-  obtain ⟨t, run, act, _, _⟩ := clear h 4628 (k+2)
-  change exec (k+1825) 10840 (m.put .X30 4628) = _ at run
-  rw [more (at4624 _), run, more (at4628 _), more (at4632 _)]
+  obtain ⟨t, run, act, _, _⟩ := clear h pc%L.runAll_4 (k+2)
+  change exec (k+1825) pc%L.clearVariables (m.put .X30 pc%L.runAll_4) = _ at run
+  rw [more (step%L.runAll _), run, more (step%L.runAll_4 _), more (step%L.runAll_8 _)]
   have fr : Frame t (t.put .X10 1024) [.X10] := Frame.refl.put (by decide)
   exact beginLine (act.keep fr) (pre := []) rfl (by rw [get_put, ite_eq_left rfl]; rfl) (by omega)
 
 theorem fromLine (rest : Code) (h : Status s p stop m) (small : n ≤ 65529)
     (value : m.get .X17 = .ofNat 64 n) (enough : 678925 ≤ gas) :
-    Sim (Spec.jump .terminal {s with work.vars := []} {p with body := rest} n) (exec gas 4616 m) := by
+    Sim (Spec.jump .terminal {s with work.vars := []} {p with body := rest} n) (exec gas pc%L.runFrom_4 m) := by
   obtain ⟨k, rfl⟩ := splitGas gas 1825
-  obtain ⟨t, run, act, pos, num⟩ := clear h.active 4620 (k+1)
-  change exec (k+1824) 10840 (m.put .X30 4620) = _ at run
-  rw [more (at4616 _), run, more (at4620 _)]
+  obtain ⟨t, run, act, pos, num⟩ := clear h.active pc%L.runFrom_8 (k+1)
+  change exec (k+1824) pc%L.clearVariables (m.put .X30 pc%L.runFrom_8) = _ at run
+  rw [more (step%L.runFrom_4 _), run, more (step%L.runFrom_8 _)]
   exact jump (p := {p with body := rest}) act (h.place.keep pos rfl) small (num.trans value) (by omega)
 
-theorem empty : Test.Chain .X1 4572 4548 (boundaryTests 4624) := by
-  test_chain 4548 to 4572
+theorem empty : Test.Chain .X1 pc%L.runArgument_24 pc%L.runArgument (boundaryTests pc%L.runAll) := by
+  test_chain L.runArgument to L.runArgument_24
 
 private def tests : List Test.Case :=
-  [⟨.eq, 34, 11844⟩, ⟨.eq, 46, 10872⟩, ⟨.lt, 48, 4604⟩, ⟨.lt, 58, 4612⟩]
+  [⟨.eq, 34, pc%L.fileError⟩, ⟨.eq, 46, pc%L.syntax⟩, ⟨.lt, 48, pc%L.runType⟩, ⟨.lt, 58, pc%L.runFrom⟩]
 
-private theorem branches : Test.Chain .X1 4604 4572 tests := by
-  test_chain 4572 to 4604
+private theorem branches : Test.Chain .X1 pc%L.runType pc%L.runArgument_24 tests := by
+  test_chain L.runArgument_24 to L.runType
 
-private theorem target : ∀ b : UInt8, Test.select 4604 (CPU.widen b) tests =
-    if b = 34 then 11844 else if b = 46 then 10872 else if digit b then 4612 else 4604 := by
+private theorem target : ∀ b : UInt8, Test.select pc%L.runType (CPU.widen b) tests =
+    if b = 34 then pc%L.fileError else if b = 46 then pc%L.syntax else if digit b then pc%L.runFrom else pc%L.runType := by
   decide +kernel
 
 def expression (args : Code) : Except Spec.Diagnostic Spec.Statement := do
@@ -105,13 +105,13 @@ theorem other (ne : xs ≠ []) (file : ¬begins (.char '"') xs) (dot : ¬begins 
 
 def Expression : Prop :=
   ∀ {s p stop gas m xs}, Status s p stop m → Cursor stop xs m → Reach xs →
-    spaces xs = xs → 1245900 + extra p ≤ gas →
-    Sim (respond s p (splitArgs xs).2 (expression (splitArgs xs).1)) (exec gas 4604 m)
+    spaces xs = xs → 2245900 + extra p ≤ gas →
+    Sim (respond s p (splitArgs xs).2 (expression (splitArgs xs).1)) (exec gas pc%L.runType m)
 
 theorem args (eval : Expression) (correction : Correction) (h : Status s p stop m)
-    (cur : Cursor stop xs m) (shape : Reach xs) (free : spaces xs = xs) (enough : 1246000 + extra p ≤ gas) :
-    Sim (respond s p (splitArgs xs).2 (runCommand (splitArgs xs).1)) (exec gas 4548 m) := by
-  obtain ⟨g, t, left, run, fr, next⟩ := cur.testEnd empty (by omega : 1245994+extra p+6 ≤ gas)
+    (cur : Cursor stop xs m) (shape : Reach xs) (free : spaces xs = xs) (enough : 2246000 + extra p ≤ gas) :
+    Sim (respond s p (splitArgs xs).2 (runCommand (splitArgs xs).1)) (exec gas pc%L.runArgument m) := by
+  obtain ⟨g, t, left, run, fr, next⟩ := cur.testEnd empty (by omega : 2245994+extra p+6 ≤ gas)
   have active := h.keep fr
   rw [run]
   by_cases none : (splitArgs xs).1 = []
@@ -120,7 +120,7 @@ theorem args (eval : Expression) (correction : Correction) (h : Status s p stop 
   obtain ⟨k, rfl⟩ := splitGas g 8
   obtain ⟨u, b, spare, branch, kept, after⟩ := next.tests branches k
   rw [target] at branch
-  have step : exec (k+8) 4572 t = _ := branch
+  have step : exec (k+8) pc%L.runArgument_24 t = _ := branch
   have act := active.keep kept
   rw [ite_eq_right none, step]
   have quote : head xs = 34 ↔ begins (.char '"') (splitArgs xs).1 :=
@@ -140,14 +140,14 @@ theorem args (eval : Expression) (correction : Correction) (h : Status s p stop 
   by_cases d : digit (head xs)
   · obtain ⟨v, rfl⟩ := splitGas u 1
     obtain ⟨g, a, y, n, lo, call, status, _, small, val, ⟨tail, num, _⟩, _, _⟩ :=
-      readCall act after d 4616 (by omega : 678925+29839 ≤ v)
-    change exec v 8 (b.put .X30 4616) = _ at call
-    rw [ite_eq_left d, num, more (at4612 _), call]
+      readCall act after d pc%L.runFrom_4 (by omega : 678925+29839 ≤ v)
+    change exec v pc%L.readLineNumber (b.put .X30 pc%L.runFrom_4) = _ at call
+    rw [ite_eq_left d, num, more (step%L.runFrom _), call]
     exact fromLine (splitArgs xs).2 status small val lo
   · rw [ite_eq_right d, reference_none cur.ok d]
     exact eval act after shape free (by omega)
 
-theorem space : DropOne 4520 4548 := by drop_one 4520 to 4548
+theorem space : DropOne pc%L.run pc%L.runArgument := by drop_one L.run to L.runArgument
 
 end Run
 
@@ -155,7 +155,7 @@ theorem runCommand (eval : Run.Expression) (correction : Correction) : Handle (.
   intro s p stop gas m xs h start _ cur enough
   obtain ⟨g, t, lo, run, active, next⟩ := argument Run.space h cur enough
   have shape := h.tokens start
-  change Sim _ (exec _ 4520 m)
+  change Sim _ (exec _ pc%L.run m)
   rw [perform start (by decide), run]
   exact Run.args eval correction active next shape.tail.spaces (spaces_twice xs) lo
 

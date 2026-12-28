@@ -10,13 +10,13 @@ example : parseInput "10 ?42".toUTF8.data.toList =
 example : parseInput "?42".toUTF8.data.toList = .direct (tokenize "?42") := by rfl
 
 example : parseStatement (tokenize "?42") =
-    .ok (.print [.number (.literal (Value.integer 42))], []) := by rfl
+    .ok (.print [.number (.literal (Value.integer 42))], []) := by cbv
 
 example : place 0 (Value.integer 42).text = (" 42 ", 4) := by rfl
 
 example (w : Workspace) :
     step .terminal { work := w, pending := .submit "?42".toUTF8.data.toList } =
-      emit " 42 \r\nOk\r\n" (accept w) := by rfl
+      emit " 42 \r\nOk\r\n" (accept w) := by cbv
 
 private def jump : Line := ⟨10, [.keyword .goTo, .char ' ', .char '1', .char '0']⟩
 
@@ -52,6 +52,11 @@ example : (Batch.run batch ["10 PRINT 42".toUTF8.data.toList]).run 1 =
         else .impure (.notice .integer) fun _ => printed " 42 \r\n" := by
   apply congrArg (Freer.impure Effect.checkBreak)
   funext stop
-  cases stop <;> rfl
+  cases stop
+  · apply congrArg (Freer.impure Effect.step)
+    funext reply
+    cases reply
+    cbv
+  · rfl
 
 end GWBasic.Spec.Tests

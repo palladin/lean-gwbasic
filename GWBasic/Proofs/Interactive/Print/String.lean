@@ -12,8 +12,8 @@ variable {s : Spec.State} {p : Spec.Cursor} {m : CPU.State} {gas stop n : Nat}
 theorem string (q : '"' ∉ cs) (close : Closing ys tail) (small : cs.length ≤ 255)
     (h : Status s p stop m) (cur : Cursor stop (.char '"' :: (chars cs ++ ys)) m) (gas : Nat) :
     let part := Spec.place s.column (Spec.expand (chars cs))
-    ∃ g t, gas ≤ g ∧ exec (gas+59+15*cs.length+leading (packed tail)*6) 7632 m =
-      output (encoded part.1) (exec g 7444 t) ∧
+    ∃ g t, gas ≤ g ∧ exec (gas+59+15*cs.length+leading (packed tail)*6) pc%L.printString m =
+      output (encoded part.1) (exec g pc%L.printFirst t) ∧
       Status {s with column := part.2} p stop t ∧ Cursor stop (spaces tail) t := by
   let str := Spec.expand (chars cs)
   obtain ⟨text,len,count⟩ := literal_bytes (cur.ok.tail.sub (List.subset_append_left _ _))
@@ -22,8 +22,8 @@ theorem string (q : '"' ∉ cs) (close : Closing ys tail) (small : cs.length ≤
   obtain ⟨g,a,lo,scan,fa,last,width,span⟩ := measureString q close cur (limit+2+7*cs.length+1+38+1)
   obtain ⟨j,rfl⟩ : ∃ j, g = j+38+1 := ⟨g-39,by omega⟩
   have ctx := h.keep fa
-  obtain ⟨k,b,low,pre,fb,col⟩ := beginItem ctx.active.width small ctx.active.column width 7684 j
-  change exec (j+38) 7328 (a.put .X30 7684) = _ at pre
+  obtain ⟨k,b,low,pre,fb,col⟩ := beginItem ctx.active.width small ctx.active.column width pc%L.stringEnd_12 j
+  change exec (j+38) pc%L.beginItem (a.put .X30 pc%L.stringEnd_12) = _ at pre
   obtain ⟨u,rfl⟩ : ∃ u, k = u+2+7*cs.length+1 := ⟨k-3-7*cs.length, by omega⟩
   obtain ⟨c,out,fc⟩ := write (span.keep fb) u
   rw [bytes] at out
@@ -33,7 +33,7 @@ theorem string (q : '"' ∉ cs) (close : Closing ys tail) (small : cs.length ≤
   dsimp only
   rw [show gas+59+15*cs.length+leading (packed tail)*6 =
         limit+2+7*cs.length+1+38+1+10+8*cs.length by unfold limit; omega,
-    scan, more (at7680 _), pre, more (at7684 _), out, endAt, (place _ _).1, (place _ _).2, len]
+    scan, more (step%L.stringEnd_8 _), pre, more (step%L.stringEnd_12 _), out, endAt, (place _ _).1, (place _ _).2, len]
   exact ⟨l,t,by unfold limit at lo; omega,(output_append _ _ _).symm,
     ((ctx.col fb (after_bound ctx.active.width _) col).keep fc).keep ft,next⟩
 
@@ -47,7 +47,7 @@ theorem stringItem (ih : Loop n) (suppress : Bool) (h : Status s p stop m)
     (cur : Cursor stop (.char '"' :: xs) m) (shape : Reach (.char '"' :: xs))
     (length : (splitArgs (.char '"' :: xs)).1.length ≤ n+1)
     (lo : budget p (.char '"' :: xs) ≤ gas+13) :
-    Sim (render s p (.char '"' :: xs) (n+1) suppress) (exec gas 7632 m) := by
+    Sim (render s p (.char '"' :: xs) (n+1) suppress) (exec gas pc%L.printString m) := by
   obtain ⟨cs,ys,tail,rfl,q,close,rest⟩ := literal shape.shape.step
   obtain ⟨progress,small⟩ := literal_bound shape
   have used := consumed q close

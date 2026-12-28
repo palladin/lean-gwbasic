@@ -30,7 +30,16 @@ private def packed : Option Bool := do
   guard ((← Mem.loadBytes e.data.dmem 564 4) == [0, 0, 0xc0, 0x81])
   let f ← submit e "Z#=-.1#"
   guard ((← Mem.loadBytes f.data.dmem 868 8) == [0xcd, 0xcc, 0xcc, 0xcc, 0xcc, 0xcc, 0xcc, 0x7d])
-  let cleared ← submit f "RUN"
+  -- Read the previous values from their banks and store the results
+  -- of addition, promotion and double-precision cancellation.
+  let g ← submit f "A%=A%+45"
+  let h ← submit g "A!=A%+.5"
+  let i ← submit h "A#=A#-16777216!"
+  let j ← submit i "A%=32767+1"
+  guard ((← Mem.loadBytes j.data.dmem 512 2) == [42, 0])
+  guard ((← Mem.loadBytes j.data.dmem 564 4) == [0, 0, 0x2a, 0x86])
+  guard ((← Mem.loadBytes j.data.dmem 668 8) == [0, 0, 0, 0, 0, 0, 0, 0x81])
+  let cleared ← submit j "RUN"
   return (← Mem.loadBytes cleared.data.dmem 512 364).all (· == 0)
 
 #guard packed == some true
@@ -47,7 +56,8 @@ private def storedLine (text : String) : Option Bool := do
   return (← Mem.loadBytes machine.data.dmem 1024 expected.length) == expected
 
 #guard ["10 RUN A 1%23456", "20 LIST ? 99999%", "30 RUN PRINT 1.50",
-        "40 ?0;28;29;31;34;58;256", "50 ?32767%0", "60 ?2.5!;1.265625#"].all
+        "40 ?0;28;29;31;34;58;256", "50 ?32767%0", "60 ?2.5!;1.265625#",
+        "70 A%=A%+2:?10-(3-2);A#-16777216!"].all
   fun text => storedLine text == some true
 
 end GWBasic.Tests.Numeric

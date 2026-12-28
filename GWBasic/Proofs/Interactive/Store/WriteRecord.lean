@@ -9,7 +9,7 @@ open GWBasic.Core GWBasic.AArch64
 open Kraken.AArch64 (XReg)
 open Spec (Line)
 
-verify_pc 5456 .. 5512
+verify_pc L.writeRecord .. L.writeRecord_56
 
 abbrev body (l : Line) := l.body.flatMap tokenBytes
 def emptyLine (l : Line) := (Spec.spaces l.body).isEmpty
@@ -48,19 +48,19 @@ abbrev headerRegs : List XReg := [.X0, .X10, .X20, .X27]
 
 private theorem writeNumber (gas : Nat) (small : n ≤ 65529) (fits : i+1 < 65536)
     (num : s.get .X7 = .ofNat 64 n) (dst : s.get .X10 = .ofNat 64 i) :
-    ∃ t, exec (gas+8) 5472 s = exec gas 5504 t ∧
+    ∃ t, exec (gas+8) pc%L.writeRecord_16 s = exec gas pc%L.writeRecord_48 t ∧
       Writes s t i (littleEndian n 2) headerRegs ∧ t.get .X10 = .ofNat 64 (i+2) := by
   let a := (s.put .X27 (.ofNat 64 i)).write (.ofNat 64 i) n.toUInt8
   have wr : Writes s a i [n.toUInt8] headerRegs :=
     (Writes.byte _).before (Frame.refl.put (by decide))
-  have setup : exec (gas+8) 5472 s = exec (gas+6) 5480 a := by
-    execute_pc 5472 .. 5476
+  have setup : exec (gas+8) pc%L.writeRecord_16 s = exec (gas+6) pc%L.writeRecord_24 a := by
+    execute_pc L.writeRecord_16 .. L.writeRecord_20
     simp [a, get_put, num, dst, small_mask (show i < 65536 by omega), lowByte (by omega : n < 2^64)]
   have pos : a.get .X10 = .ofNat 64 i := by simp [a, get_write, get_put, dst]
   have next : BitVec.ofNat 64 i + 1#64 = .ofNat 64 (i+1) := by rw [BitVec.ofNat_add]
   have val := (wr.reg _ (by decide : XReg.X7 ∉ headerRegs)).trans num
   rw [setup]
-  execute_pc 5480 .. 5500
+  execute_pc L.writeRecord_24 .. L.writeRecord_44
   simp [get_put, get_write, val, pos, next, small_mask fits, highByte (by omega : n < 2^64)]
   refine ⟨_, rfl, ?_, ?_⟩
   · let mid := ((((a.put .X10 (.ofNat 64 (i+1))).put .X0 256).put .X20
@@ -76,16 +76,16 @@ private theorem copy (gas : Nat) (small : l.number ≤ 65529) (size : (body l).l
     (fits : i + (record l).length ≤ 61324) (num : s.get .X7 = .ofNat 64 l.number)
     (dst : s.get .X10 = .ofNat 64 i) (finish : s.get .X3 = .ofNat 64 (61440 + (body l).length))
     (buf : bytesAt s 61440 (body l ++ [0])) :
-    ∃ t, exec (gas+21+8*(body l).length) 5472 s = exec gas 5548 t ∧
+    ∃ t, exec (gas+21+8*(body l).length) pc%L.writeRecord_16 s = exec gas pc%L.edited t ∧
       Writes s t i (record l) writeRegs := by
   let bs := body l ++ [0]
   have len : bs.length = (body l).length + 1 := by simp [bs]
   rw [record_length] at fits
   obtain ⟨a, header, wr, idx⟩ := writeNumber (gas+2+8*bs.length+3) small (by omega) num dst
   let t := (a.put .X2 61440).put .X3 (a.get .X3 + 1)
-  have setup : exec (gas+21+8*(body l).length) 5472 s = exec (gas+2+8*bs.length) 5540 t := by
+  have setup : exec (gas+21+8*(body l).length) pc%L.writeRecord_16 s = exec (gas+2+8*bs.length) pc%L.moreRecord t := by
     rw [show gas+21+8*(body l).length = gas+2+8*bs.length+3+8 by omega, header]
-    execute_pc 5504 .. 5512
+    execute_pc L.writeRecord_48 .. L.writeRecord_56
     simp [get_put, t]
   have fr : Frame a t writeRegs := by unfold t; keep_registers
   have two : (littleEndian l.number 2).length = 2 := rfl
@@ -108,7 +108,7 @@ theorem writeRecord (gas reserve : Nat) (budget : reserve + 18385 ≤ gas)
     (dst : s.get .X10 = .ofNat 64 i) (finish : s.get .X3 = .ofNat 64 (61440 + (body l).length))
     (len : s.get .X6 = .ofNat 64 (added l).length)
     (buf : bytesAt s 61440 (body l ++ [0])) :
-    ∃ g t, reserve ≤ g ∧ exec gas 5456 s = exec g 5548 t ∧
+    ∃ g t, reserve ≤ g ∧ exec gas pc%L.writeRecord s = exec g pc%L.edited t ∧
       Writes s t i (added l) editedRegs ∧ t.get .X9 = s.get .X7 ∧ t.get .X11 = s.get .X8 := by
   obtain ⟨k, rfl⟩ := splitGas gas 4
   let a := compared ((s.put .X11 (s.get .X8)).put .X9 (s.get .X7)) .X6 0
@@ -119,8 +119,8 @@ theorem writeRecord (gas reserve : Nat) (budget : reserve + 18385 ≤ gas)
     change (a.get .X6 == 0) = true ↔ _
     rw [beq_iff_eq, fr.reg _ (by decide), len, ← added_zero]
     exact ofNat_eq (by omega) (by decide : 0 < 2^64)
-  have step : exec (k+4) 5456 s = exec k (if a.equal then 5548 else 5472) a := by
-    execute_pc 5456 .. 5468
+  have step : exec (k+4) pc%L.writeRecord s = exec k (if a.equal then pc%L.edited else pc%L.writeRecord_16) a := by
+    execute_pc L.writeRecord .. L.writeRecord_12
     simp [get_put, a]
   rw [step]
   by_cases erase : emptyLine l

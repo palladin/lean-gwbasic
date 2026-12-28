@@ -10,7 +10,7 @@ open Kraken.AArch64 (XReg)
 open Spec (NumericType Value)
 open Spec.MBF (Precision Magnitude unpack sign)
 
-verify_pc 7976 .. 8012
+verify_pc L.readMantissa .. L.nextMantissaByte_32
 
 variable {s t : CPU.State} {i k gas reserve n : Nat} {v : Value} {p : Precision}
 theorem shiftByte (n : Nat) :
@@ -31,10 +31,10 @@ abbrev readLowRegs : List XReg := [.X17,.X20,.X22,.X27]
 private theorem readLow (fits : i+k < 65536) (pos : s.get .X20 = .ofNat 64 (i+(k+1)))
     (val : s.get .X17 = .ofNat 64 (n/256^(k+1)))
     (byte : s.read (.ofNat 64 (i+k)) = (n/256^k).toUInt8) (gas : Nat) :
-    ∃ t, segment (gas+4) 7980 s = segment gas 7996 t ∧ Frame s t readLowRegs ∧
+    ∃ t, segment (gas+4) pc%L.nextMantissaByte s = segment gas pc%L.nextMantissaByte_16 t ∧ Frame s t readLowRegs ∧
       t.get .X20 = .ofNat 64 (i+k) ∧ t.get .X17 = .ofNat 64 (n/256^k) := by
   have move : s.get .X20 - 1 = .ofNat 64 (i+k) := by rw [pos, ← Nat.add_assoc, previous]
-  segment_pc 7980 .. 7992
+  segment_pc L.nextMantissaByte .. L.nextMantissaByte_12
   refine ⟨_, rfl, ?_, ?_, ?_⟩
   · keep_registers
   · simp only [get_put, ite_true, show XReg.X17 ≠ .X20 by decide, show XReg.X22 ≠ .X20 by decide,
@@ -46,7 +46,7 @@ private theorem readLow (fits : i+k < 65536) (pos : s.get .X20 = .ofNat 64 (i+(k
 theorem mantissa (fits : i+k < 65536) (pos : s.get .X20 = .ofNat 64 (i+(k+1)))
     (first : s.get .X21 = .ofNat 64 i) (val : s.get .X17 = .ofNat 64 (n/256^(k+1)))
     (buf : bytesAt s i (littleEndian n (k+1))) (gas : Nat) :
-    ∃ t, segment (gas+6*(k+1)) 7980 s = segment gas 8004 t ∧
+    ∃ t, segment (gas+6*(k+1)) pc%L.nextMantissaByte s = segment gas pc%L.nextMantissaByte_24 t ∧
       Frame s t readLowRegs ∧ t.get .X17 = .ofNat 64 n := by
   induction k using Nat.strongRecOn generalizing s with
   | ind k ih =>
@@ -59,8 +59,8 @@ theorem mantissa (fits : i+k < 65536) (pos : s.get .X20 = .ofNat 64 (i+(k+1)))
     let b := compared a .X20 (a.get .X21)
     have keep : Frame s b readLowRegs := fr.cmp
     have low := (fr.reg .X21 (by decide)).trans first
-    have go : segment (gas+6*k+6) 7980 s = _ := pre
-    rw [go, internal (at7996 _), BitVec.shiftLeft_zero, internal (at8000 _), compared_eq, idx]
+    have go : segment (gas+6*k+6) pc%L.nextMantissaByte s = _ := pre
+    rw [go, internal (step%L.nextMantissaByte_16 _), BitVec.shiftLeft_zero, internal (step%L.nextMantissaByte_20 _), compared_eq, idx]
     have check : (BitVec.ofNat 64 (i+k) == a.get .X21) = true ↔ k = 0 := by
       rw [low, beq_iff_eq, Store.ofNat_eq (by omega) (by omega)]; omega
     cases k with

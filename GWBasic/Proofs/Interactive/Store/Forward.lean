@@ -9,8 +9,8 @@ namespace GWBasic.Proofs.Interactive.Entry.Store
 open GWBasic.AArch64
 open Kraken.AArch64 (XReg)
 
-verify_pc 5380 .. 5412
-verify_pc 5516 .. 5544
+verify_pc L.shiftLeft .. L.moreLeft_8
+verify_pc L.copyRecord .. L.moreRecord_4
 
 abbrev forwardRegs (dest : XReg) : List XReg := [.X2, dest, .X20, .X27]
 
@@ -25,11 +25,11 @@ structure Forward (pc : Int64) (dest stop : XReg) : Prop where
     ∃ t, exec (gas+6) pc s = exec gas (pc+24) t ∧ Writes s t a [b] (forwardRegs dest) ∧
       t.get .X2 = .ofNat 64 (i+1) ∧ t.get dest = .ofNat 64 (a+1)
 
-theorem shiftLeft : Forward 5380 .X15 .X11 := by
+theorem shiftLeft : Forward pc%L.shiftLeft .X15 .X11 := by
   refine ⟨by decide, ?_, ?_⟩
-  · intro gas s; change exec (gas+2) 5404 s = _; execute_pc 5404 .. 5408; rw [BitVec.shiftLeft_zero]; rfl
+  · intro gas s; change exec (gas+2) pc%L.moreLeft s = _; execute_pc L.moreLeft .. L.moreLeft_4; rw [BitVec.shiftLeft_zero]; rfl
   · intro i a s b gas hi ha src dest byte
-    execute_pc 5380 .. 5400
+    execute_pc L.shiftLeft .. L.shiftLeft_20
     simp [get_put, read_put, src, dest, byte, small_mask hi, small_mask ha, byte_widen, get_write]
     refine ⟨_, rfl, ?_, ?_, ?_⟩
     · refine Writes.after (Writes.before (Writes.byte (s :=
@@ -37,11 +37,11 @@ theorem shiftLeft : Forward 5380 .X15 .X11 := by
       all_goals keep_registers
     all_goals simp [get_put, BitVec.ofNat_add]
 
-theorem copyRecord : Forward 5516 .X10 .X3 := by
+theorem copyRecord : Forward pc%L.copyRecord .X10 .X3 := by
   refine ⟨by decide, ?_, ?_⟩
-  · intro gas s; change exec (gas+2) 5540 s = _; execute_pc 5540 .. 5544; rw [BitVec.shiftLeft_zero]; rfl
+  · intro gas s; change exec (gas+2) pc%L.moreRecord s = _; execute_pc L.moreRecord .. L.moreRecord_4; rw [BitVec.shiftLeft_zero]; rfl
   · intro i a s b gas hi ha src dest byte
-    execute_pc 5516 .. 5536
+    execute_pc L.copyRecord .. L.copyRecord_20
     simp [get_put, read_put, src, dest, byte, small_mask hi, small_mask ha, byte_widen, get_write]
     refine ⟨_, rfl, ?_, ?_, ?_⟩
     · refine Writes.after (Writes.before (Writes.byte (s :=

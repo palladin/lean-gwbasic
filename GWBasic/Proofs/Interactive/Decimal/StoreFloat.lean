@@ -37,8 +37,8 @@ def tag (prec : Precision) : UInt8 := match prec with
 
 theorem float_tag (code : s.get .X15 = widthCode prec) (gas : Nat) :
     ∃ g t, gas ≤ g ∧ Frame s t [.X1] ∧ CPU.byte (t.get .X1) = tag prec ∧
-      exec (gas+4) 4000 s = exec g 4016 t := by
-  execute_pc 4000 .. 4008
+      exec (gas+4) pc%L.storeLiteral s = exec g pc%L.emitLiteral t := by
+  execute_pc L.storeLiteral .. L.storeLiteral_8
   cases prec with
   | single =>
     rw [ite_eq_left (by simp [compared_eq, get_put, code, widthCode])]
@@ -46,7 +46,7 @@ theorem float_tag (code : s.get .X15 = widthCode prec) (gas : Nat) :
     · keep_registers
     · rw [get_compared, get_put, ite_eq_left rfl]; rfl
   | double =>
-    rw [ite_eq_right (by simp [compared_eq, get_put, code, widthCode]), more (at4012 _)]
+    rw [ite_eq_right (by simp [compared_eq, get_put, code, widthCode]), more (step%L.storeLiteral_12 _)]
     refine ⟨gas, _, Nat.le_refl _, ?_, ?_, rfl⟩
     · keep_registers
     · rw [get_put, ite_eq_left rfl]; rfl
@@ -55,7 +55,7 @@ theorem store_float (h : Tape w n i xs out false s) (regs : Number prec x s)
     (ok : Storable prec x) (sign : s.get .X23 = 0)
     (room : out.length + 9 + 9*xs.length ≤ 9*capacity)
     (fuel : reserve + 4 + allowance xs + 90 ≤ gas) :
-    Written w n out xs reserve (Spec.MBF.pack prec false x, false) (exec gas 4000 s) := by
+    Written w n out xs reserve (Spec.MBF.pack prec false x, false) (exec gas pc%L.storeLiteral s) := by
   obtain ⟨k, rfl⟩ := splitGas gas 4
   obtain ⟨g, t, enough, fr, byte, run⟩ := float_tag regs.code k
   obtain ⟨l, rfl⟩ := splitGas g 86

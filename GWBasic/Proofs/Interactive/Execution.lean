@@ -38,7 +38,7 @@ private theorem staged (dispatch : Dispatch) {number : Option Nat}
   | none => exact Flow.direct dispatch valid source enough ready
   | some n =>
     have small := bound n rfl
-    have entry : Scan.entry n = 5220 := ite_eq_right (by omega)
+    have entry : Scan.entry n = pc%L.edit := ite_eq_right (by omega)
     rw [Option.getD_some, entry]
     exact Store.edit_matches (l := ⟨n, body⟩) valid small source enough ready
 

@@ -31,8 +31,8 @@ private def usage := String.intercalate "\n" [
   "  --kraken   Execute the AArch64 interpreter through Kraken.",
   s!"  --steps N  Limit session cycles or file statements (file default {defaultSteps}).",
   "  --trace    Show interpreter events.",
-  "  --dump     Inspect the reference model’s 24-byte records (integer subset).",
-  "  --tokens   Inspect the reference tokenizer and source columns.",
+  "  --dump     Show the packed bytes of each stored line.",
+  "  --tokens   Show the stored tokens of each line.",
   "  --help     Show this help."
 ]
 
@@ -117,10 +117,10 @@ private def runFile (file : String) (command : Command) : IO UInt32 := do
   let atFile := fun msg : String => s!"{file}: {msg}"
   match command with
   | .tokens =>
-    Reference.tokens file source
+    Inspect.tokens file source
     return 0
   | .dump =>
-    Reference.dump file source
+    Inspect.dump file source
     return 0
   | .run ⟨backend, steps, trace⟩ =>
     let rows ← IO.ofExcept ((Core.Batch.read source).mapError atFile)

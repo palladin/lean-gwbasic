@@ -37,4 +37,12 @@ run_cmd
     unless [``propext, ``Classical.choice, ``Quot.sound].contains dep do
       throwError "interpreter_correct depends on the unexpected axiom {dep}"
 
+-- Proof sites follow the linked labels, with byte offsets for local steps.
+open GWBasic.Proofs.Interactive.Entry
+
+#guard pc%L.sumInt_4 == pc%L.sumInt + 4
+#guard !(Site.resolve `L.missingLabel).isOk
+#guard !(Site.resolve `L.sumInt_2).isOk
+#guard !(Site.resolve `L.sumInt_1000000).isOk
+
 end GWBasic.Tests.Architecture

@@ -33,7 +33,7 @@ def Chunk (w : Spec.Workspace) (n : Nat) (b : UInt8) (xs out : List UInt8)
     ∃ (actual : Bool) (rest : Cycle Model.State),
       ModeOK (nextMode target (char b) ts) actual tail ∧
       Reached w n tail (out ++ ts.flatMap tokenBytes) actual
-        296 (reserve + 4 + allowance tail) rest ∧
+        pc%L.scan (reserve + 4 + allowance tail) rest ∧
       run = if overflow then warning rest else rest
 
 /-- Local obligation at a token handler, after the common dispatch.
@@ -45,9 +45,9 @@ def Handler (pc : Int64) : Prop :=
     reserve + 4 + allowance (b :: xs) ≤ gas + 27 →
     Chunk w n b xs out target reserve (exec gas pc s)
 
-private theorem plain {target : Bool} {xs : List UInt8} (whereTo : tokenPC b = 412) :
+private theorem plain {target : Bool} {xs : List UInt8} (whereTo : tokenPC b = pc%L.copyChar) :
     chunk target (char b) (chars xs) = ([.char (char b)], chars xs, false) ∧ upper b = b := by
-  have simple : ∀ a : UInt8, tokenPC a = 412 →
+  have simple : ∀ a : UInt8, tokenPC a = pc%L.copyChar →
       (char a).isDigit = false ∧ (char a).isAlpha = false ∧
       char a ≠ '.' ∧ char a ≠ '\'' ∧ char a ≠ '"' ∧ char a ≠ '&' ∧ char a ≠ '?' ∧ upper a = a := by
     decide +kernel
@@ -59,27 +59,27 @@ private theorem plain {target : Bool} {xs : List UInt8} (whereTo : tokenPC b = 4
 
 theorem ordinary_copy (h : Tape w n i (b :: xs) out target s)
     (val : s.get .X1 = CPU.widen b) (gas : Nat) :
-    Reached w n xs (out ++ [b]) (if b = 58 then false else target) 296 gas
-      (exec (gas + 8) 412 s) := by
+    Reached w n xs (out ++ [b]) (if b = 58 then false else target) pc%L.scan gas
+      (exec (gas + 8) pc%L.copyChar s) := by
   let t := compared s .X1 58
   have ready := h.cmp .X1 58
   have test : t.equal = true ↔ b = 58 := by
     change (s.get .X1 == 58) = true ↔ _
     rw [beq_iff_eq, val]
     exact byte_eq (b := b) (v := 58)
-  rw [more (at412 _), more (at416 _)]
+  rw [more (step%L.copyChar _), more (step%L.copyChar_4 _)]
   by_cases colon : b = 58
-  · rw [ite_eq_left colon, test.mpr colon, ite_eq_right (by decide), more (at420 _)]
+  · rw [ite_eq_left colon, test.mpr colon, ite_eq_right (by decide), more (step%L.copyChar_8 _)]
     have updated := ready.setMode false
     have byte : (t.put .X12 0).get .X1 = CPU.widen b := by
       simp only [t, get_put, get_compared, ite_eq_right (show Kraken.AArch64.XReg.X12 ≠ .X1 by decide), val]
-    rw [copyByte.push (s := t.put .X12 0) updated byte, more (at440 _)]
+    rw [copyByte.push (s := t.put .X12 0) updated byte, more (step%L.copyByte_16 _)]
     exact ⟨_, _, _, updated.push b, Nat.le_refl _, rfl⟩
   · have off : (!t.equal) = true := by simp [← Bool.not_eq_true, test, colon]
-    rw [ite_eq_right colon, ite_eq_left off, copyByte.push ready (v := b) val, more (at440 _)]
+    rw [ite_eq_right colon, ite_eq_left off, copyByte.push ready (v := b) val, more (step%L.copyByte_16 _)]
     exact ⟨_, gas+1, _, ready.push b, Nat.le_succ _, rfl⟩
 
-theorem punctuation_copy : Handler 412 := by
+theorem punctuation_copy : Handler pc%L.copyChar := by
   intro w n i b xs out target s gas reserve h pc val enough
   obtain ⟨spec, fold⟩ := plain (xs := xs) (target := target) pc
   obtain ⟨k, rfl⟩ := splitGas gas 8 (by
@@ -100,16 +100,16 @@ theorem punctuation_copy : Handler 412 := by
   rw [List.length_cons] at enough
   omega
 
-theorem question : Handler 352 := by
+theorem question : Handler pc%L.scan_56 := by
   intro w n i b xs out target s gas reserve h pc _ enough
-  have which : ∀ b : UInt8, tokenPC b = 352 → b = 63 := by decide +kernel
+  have which : ∀ b : UInt8, tokenPC b = pc%L.scan_56 → b = 63 := by decide +kernel
   obtain rfl := which b pc
   obtain ⟨k, rfl⟩ := splitGas gas 7 (by
     unfold allowance at enough
     simp only [List.length_cons] at enough
     omega)
-  rw [more (at352 _), more (at356 _), copyByte.push (h.put .X1 145) (v := 145)
-      (by rw [get_put, ite_eq_left rfl]; rfl), more (at440 _)]
+  rw [more (step%L.scan_56 _), more (step%L.scan_60 _), copyByte.push (h.put .X1 145) (v := 145)
+      (by rw [get_put, ite_eq_left rfl]; rfl), more (step%L.copyByte_16 _)]
   refine ⟨[.keyword .print], xs, false, Nat.le_refl _, ?_, _, _, Or.inl rfl, ?_, rfl⟩
   · cases target <;> rfl
   · have code : [Spec.Token.keyword .print].flatMap tokenBytes = [145] := by decide +kernel
@@ -119,9 +119,9 @@ theorem question : Handler 352 := by
     rw [List.length_cons] at enough
     omega
 
-theorem comment : Handler 504 := by
+theorem comment : Handler pc%L.literalTail := by
   intro w n i b xs out target s gas reserve h pc _ enough
-  have which : ∀ b : UInt8, tokenPC b = 504 → b = 39 := by decide +kernel
+  have which : ∀ b : UInt8, tokenPC b = pc%L.literalTail → b = 39 := by decide +kernel
   obtain rfl := which b pc
   obtain ⟨k, rfl⟩ : ∃ k, gas = k + 4 + (39 :: xs).length * 9 := by
     refine ⟨gas - (4 + (39 :: xs).length * 9), ?_⟩
@@ -137,9 +137,9 @@ theorem comment : Handler 504 := by
     simp only [List.length_cons, List.length_nil] at *
     omega
 
-theorem quoted : Handler 444 := by
+theorem quoted : Handler pc%L.quoted := by
   intro w n i b xs out target s gas reserve h pc val enough
-  have which : ∀ b : UInt8, tokenPC b = 444 → b = 34 := by decide +kernel
+  have which : ∀ b : UInt8, tokenPC b = pc%L.quoted → b = 34 := by decide +kernel
   obtain rfl := which b pc
   have length := congrArg List.length (quoted_parts xs)
   rw [List.length_append] at length
@@ -160,11 +160,11 @@ theorem quoted : Handler 444 := by
     rw [List.length_cons] at enough
     omega
 
-theorem one (words : Handler 632) (radix : Handler 2728) (number : Handler 3012)
+theorem one (words : Handler pc%L.word) (radix : Handler pc%L.basedPrefix) (number : Handler pc%L.decimal)
     (h : Tape w n i (b :: xs) out target s)
     (enough : reserve + 4 + allowance (b :: xs) ≤ gas) :
-    Chunk w n b xs out target reserve (exec gas 296 s) := by
-  have branches : ∀ c : UInt8, tokenPC c ∈ [504, 444, 352, 412, 632, 2728, 3012] := by
+    Chunk w n b xs out target reserve (exec gas pc%L.scan s) := by
+  have branches : ∀ c : UInt8, tokenPC c ∈ [pc%L.literalTail, pc%L.quoted, pc%L.scan_56, pc%L.copyChar, pc%L.word, pc%L.basedPrefix, pc%L.decimal] := by
     decide +kernel
   have any : Handler (tokenPC b) := by
     have := branches b

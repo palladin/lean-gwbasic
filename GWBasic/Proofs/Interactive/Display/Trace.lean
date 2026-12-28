@@ -16,6 +16,9 @@ macro "segment_pc " lo:num " .. " hi:num : tactic => do
     rules := rules.push (← `(rwRule| internal ($lemma _)))
   `(tactic| rw [$rules,*])
 
+macro "segment_pc " lo:ident " .. " hi:ident : tactic => do
+  `(tactic| segment_pc $(← Site.number lo):num .. $(← Site.number hi):num)
+
 namespace Trace
 
 def put (b : UInt8) (rest : Trace) : Trace := fun cap =>
@@ -60,11 +63,11 @@ theorem start (bs : List UInt8) (rest : Trace) :
 end Trace
 
 theorem segment_put (s : CPU.State) (gas : Nat) :
-    segment (gas + 1) 12088 s =
+    segment (gas + 1) pc%L.device_put s =
       Trace.put (CPU.byte (s.get .X0)) (segment gas (CPU.returnPC s .X30) s) := by
-  have act : atInstruction 12088 s =
+  have act : atInstruction pc%L.device_put s =
       .ok (.write (CPU.byte (s.get .X0)), located (CPU.returnPC s .X30) s) := by
-    rw [fetch 12088 (by decide)]
+    rw [fetch pc%L.device_put (by decide)]
     rfl
   unfold atInstruction at act
   funext cap

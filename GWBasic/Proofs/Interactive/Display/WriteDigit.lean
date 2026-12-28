@@ -7,7 +7,7 @@ open GWBasic.AArch64
 open Kraken.AArch64 (XReg)
 open Store (ofNat_ge)
 
-verify_pc 7292 .. 7324
+verify_pc L.writeDigit .. L.writeDigit_32
 
 theorem modNat {x y : Nat} (hx : x < 2^64) (_hy : y < 2^64) :
     BitVec.ofNat 64 x - (BitVec.ofNat 64 (x/y) * .ofNat 64 y) = .ofNat 64 (x % y) := by
@@ -23,7 +23,7 @@ variable {s : CPU.State} {n k : Nat}
 
 private theorem writeOne (gas : Nat) (small : n ≤ 65535) (bound : k ≤ 4)
     (value : s.get .X16 = .ofNat 64 n) (p : s.get .X21 = .ofNat 64 (10^k)) :
-    ∃ t, segment (gas+5) 7292 s = Trace.put (digit (n/10^k)) (segment gas 7308 t) ∧
+    ∃ t, segment (gas+5) pc%L.writeDigit s = Trace.put (digit (n/10^k)) (segment gas pc%L.writeDigit_16 t) ∧
       Frame s t digitRegs ∧ t.get .X16 = .ofNat 64 (n%10^k) ∧ t.get .X21 = .ofNat 64 (10^k) := by
   have div := divNat (by omega : n < 2^64) (power_bound bound)
   have rem := modNat (by omega : n < 2^64) (power_bound bound)
@@ -31,7 +31,7 @@ private theorem writeOne (gas : Nat) (small : n ≤ 65535) (bound : k ≤ 4)
     have := Nat.div_le_self n (10^k)
     rw [show (48#64) = .ofNat 64 48 from rfl, ← BitVec.ofNat_add]
     exact Store.lowByte (by omega)
-  segment_pc 7292 .. 7304
+  segment_pc L.writeDigit .. L.writeDigit_12
   rw [segment_put]
   simp [get_put, value, p, div, rem, byte, CPU.returnPC]
   refine ⟨_, rfl, ?_, ?_, ?_⟩
@@ -40,7 +40,7 @@ private theorem writeOne (gas : Nat) (small : n ≤ 65535) (bound : k ≤ 4)
 
 private theorem reducePower (gas : Nat) (bound : k ≤ 4)
     (p : s.get .X21 = .ofNat 64 (10^k)) :
-    ∃ t, segment (gas+4) 7308 s = segment gas (if k = 0 then 7324 else 7292) t ∧
+    ∃ t, segment (gas+4) pc%L.writeDigit_16 s = segment gas (if k = 0 then pc%L.writeDigit_32 else pc%L.writeDigit) t ∧
       Frame s t [.X0, .X21] ∧ t.get .X21 = .ofNat 64 (10^k / 10) := by
   let a := (s.put .X0 10).put .X21 (.ofNat 64 (10^k / 10))
   let t := compared a .X21 0
@@ -56,18 +56,18 @@ private theorem reducePower (gas : Nat) (bound : k ≤ 4)
       rw [Nat.pow_succ, Nat.mul_div_cancel _ (by decide)]
       simp
   refine ⟨t, ?_, fr, next⟩
-  segment_pc 7308 .. 7320
+  segment_pc L.writeDigit_16 .. L.writeDigit_28
   have dv : BitVec.ofNat 64 (10^k) / 10 = .ofNat 64 (10^k / 10) :=
     divNat (power_bound bound) (by decide : 10 < 2^64)
   simp only [get_put, show XReg.X0 ≠ .X21 by decide, ite_false, ite_true, p, dv]
-  change segment _ (if !t.equal then 7292 else 7324) t = _
+  change segment _ (if !t.equal then pc%L.writeDigit else pc%L.writeDigit_32) t = _
   by_cases h : k = 0
   · rw [ite_eq_right (by simp [zero.mpr h]), ite_eq_left h]
   · rw [ite_eq_left (by simp [← Bool.not_eq_true, zero, h]), ite_eq_right h]
 
 theorem writeDigit (gas : Nat) (small : n ≤ 65535) (bound : k ≤ 4)
     (value : s.get .X16 = .ofNat 64 n) (p : s.get .X21 = .ofNat 64 (10^k)) :
-    ∃ t, segment (gas+1+9*(k+1)) 7292 s =
+    ∃ t, segment (gas+1+9*(k+1)) pc%L.writeDigit s =
         Trace.emit (padded (k+1) n) (segment gas (CPU.returnPC s .X28) t) ∧ Frame s t digitRegs := by
   induction k generalizing n s with
   | succ k ih =>
@@ -87,7 +87,7 @@ theorem writeDigit (gas : Nat) (small : n ≤ 65535) (bound : k ≤ 4)
       obtain ⟨b, div, fr', next⟩ := reducePower (gas+1) bound high
       have keep := fr.trans (fr'.weaken (by decide))
       refine ⟨b, ?_, keep⟩
-      rw [run, div, ite_eq_left rfl, internal (at7324 _), CPU.returnPC, keep.reg _ (by decide)]
+      rw [run, div, ite_eq_left rfl, internal (step%L.writeDigit_32 _), CPU.returnPC, keep.reg _ (by decide)]
       rfl
 
 end GWBasic.Proofs.Interactive.Entry.Display

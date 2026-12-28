@@ -9,8 +9,8 @@ open GWBasic.AArch64
 open Kraken.AArch64 (XReg)
 open Spec (Line)
 
-verify_pc 4720 .. 4764
-verify_pc 4836 .. 4844
+verify_pc L.findLine .. L.seekRecord_40
+verify_pc L.seekOther_8 .. L.foundRecord
 
 structure Listing (ls : List Line) : Prop where
   number : ∀ l ∈ ls, l.number ≤ 65529
@@ -54,13 +54,13 @@ theorem ofNat_eq {x y : Nat} (hx : x < 2^64) (hy : y < 2^64) :
 
 private theorem readNumber (gas : Nat) (small : i + 1 < 65536) (bound : n ≤ 65535)
     (pos : s.get .X10 = .ofNat 64 i) (buf : bytesAt s i (littleEndian n 2)) :
-    ∃ a : CPU.State, exec (gas+6) 4732 s = exec gas 4756 a ∧
+    ∃ a : CPU.State, exec (gas+6) pc%L.seekRecord_8 s = exec gas pc%L.seekRecord_32 a ∧
       Frame s a [.X27, .X20, .X5] ∧ a.get .X5 = .ofNat 64 n := by
   change bytesAt s i [n.toUInt8, (n >>> 8).toUInt8] at buf
   obtain ⟨lo, hi⟩ := bytesAt.cons.mp buf
   have high := (bytesAt.cons.mp hi).1
   have next : BitVec.ofNat 64 i + 1 = .ofNat 64 (i+1) := by rw [BitVec.ofNat_add]; rfl
-  execute_pc 4732 .. 4752
+  execute_pc L.seekRecord_8 .. L.seekRecord_28
   refine ⟨_, rfl, ?_, ?_⟩
   · keep_registers
   · simp only [get_put, read_put, pos, ite_true, show XReg.X20 ≠ .X5 by decide,
@@ -75,14 +75,14 @@ private theorem seekRecord (gas reserve : Nat) (ok : Listing ls) (bound : n ≤ 
     (fits : i + (records ls).length ≤ 61324)
     (pos : s.get .X10 = .ofNat 64 i) (limit : s.get .X11 = .ofNat 64 (i + (records ls).length))
     (number : s.get .X7 = .ofNat 64 n) (buf : bytesAt s i (records ls)) :
-    ∃ g a, reserve ≤ g ∧ exec gas 4724 s = exec g (CPU.returnPC s .X30) a ∧
+    ∃ g a, reserve ≤ g ∧ exec gas pc%L.seekRecord s = exec g (CPU.returnPC s .X30) a ∧
       Frame s a findRegs ∧ a.get .X10 = .ofNat 64 (i + (records (before ls n)).length) ∧
       a.get .X5 = .ofNat 64 (first (after ls n)) := by
   induction ls generalizing i s gas with
   | nil =>
     obtain ⟨k, rfl⟩ := splitGas gas 4
-    rw [more (at4724 _), more (at4728 _), BitVec.shiftLeft_zero, compared_ge, limit, pos, ite_eq_left (by simp [records]),
-      more (at4840 _), more (at4844 _)]
+    rw [more (step%L.seekRecord _), more (step%L.seekRecord_4 _), BitVec.shiftLeft_zero, compared_ge, limit, pos, ite_eq_left (by simp [records]),
+      more (step%L.noRecord _), more (step%L.foundRecord _)]
     let t := (compared s .X10 (.ofNat 64 (i+(records []).length))).put .X5 65535
     have fr : Frame s t findRegs := Frame.refl.cmp.put (by decide)
     refine ⟨k, t, by omega, by change exec k (CPU.returnPC t .X30) t = _; rw [fr.ret], fr, ?_, ?_⟩
@@ -111,13 +111,13 @@ private theorem seekRecord (gas reserve : Nat) (ok : Listing ls) (bound : n ≤ 
     have test : c.ge = true ↔ n ≤ l.number := by
       rw [show c = compared _ _ _ from rfl, compared_ge, decide_eq_true_eq, value,
         keep.reg _ (by decide), show a.get .X7 = _ from number, ofNat_ge (by omega) (by omega)]
-    have step : exec (k+11) 4724 s = exec (k+1) (if c.ge then 4844 else 4764) c := by
-      rw [more (at4724 _), more (at4728 _), BitVec.shiftLeft_zero, compared_ge, ite_eq_right (by simpa using ne)]
+    have step : exec (k+11) pc%L.seekRecord s = exec (k+1) (if c.ge then pc%L.foundRecord else pc%L.seekRecord_40) c := by
+      rw [more (step%L.seekRecord _), more (step%L.seekRecord_4 _), BitVec.shiftLeft_zero, compared_ge, ite_eq_right (by simpa using ne)]
       refine read.trans ?_
-      rw [more (at4756 _), BitVec.shiftLeft_zero, more (at4760 _)]
+      rw [more (step%L.seekRecord_32 _), BitVec.shiftLeft_zero, more (step%L.seekRecord_36 _)]
     rw [step]
     by_cases hit : n ≤ l.number
-    · rw [ite_eq_left (test.mpr hit), more (at4844 _), fr.ret]
+    · rw [ite_eq_left (test.mpr hit), more (step%L.foundRecord _), fr.ret]
       have h : ¬l.number < n := by omega
       refine ⟨_, _, by omega, rfl, fr, ?_, ?_⟩
       · simp [before, records, h, c, get_compared, keep.reg .X10 (by decide), a, pos]
@@ -127,7 +127,7 @@ private theorem seekRecord (gas reserve : Nat) (ok : Listing ls) (bound : n ≤ 
     have q : after (l :: ls) n = after ls n := by simp [after, lt]
     rw [p, show (records (l :: before ls n)).length = (record l).length +
       (records (before ls n)).length from List.length_append] at budget ⊢
-    rw [ite_eq_right (mt test.mp hit), more (at4764 _), q]
+    rw [ite_eq_right (mt test.mp hit), more (step%L.seekRecord_40 _), q]
     let d := c.put .X10 (c.get .X10 + 2)
     have saved : Frame s d findRegs := fr.put (by decide)
     have cursor : d.get .X10 = .ofNat 64 (i+2) := by
@@ -140,7 +140,7 @@ private theorem seekRecord (gas reserve : Nat) (ok : Listing ls) (bound : n ≤ 
     have frame : Frame s u findRegs := saved.trans (passed.weaken (by decide))
     rw [show i + 2 + (l.body.flatMap tokenBytes).length + 1 = i + (record l).length by omega] at last
     obtain ⟨m, rfl⟩ := splitGas g 1
-    have next : exec (m+1) (4768+68) u = exec m 4724 u := more (at4836 u)
+    have next : exec (m+1) pc%L.seekOther_8 u = exec m pc%L.seekRecord u := more (step%L.seekOther_8 u)
     obtain ⟨g', v, left, run, frame', idx, found⟩ := ih m ok.tail (by omega) (by omega) last
       (by rw [frame.reg _ (by decide), limit, size, Nat.add_assoc])
       ((frame.reg _ (by decide)).trans number) (tail.same frame.mem)
@@ -153,7 +153,7 @@ theorem findLine (gas reserve : Nat) (ok : Listing ls) (bound : n ≤ 65535)
     (fits : (records ls).length ≤ 60300)
     (limit : s.get .X11 = .ofNat 64 (1024 + (records ls).length))
     (number : s.get .X7 = .ofNat 64 n) (buf : bytesAt s 1024 (records ls)) :
-    ∃ g a, reserve ≤ g ∧ exec gas 4720 s = exec g (CPU.returnPC s .X30) a ∧
+    ∃ g a, reserve ≤ g ∧ exec gas pc%L.findLine s = exec g (CPU.returnPC s .X30) a ∧
       Frame s a findRegs ∧ a.get .X10 = .ofNat 64 (1024 + (records (before ls n)).length) ∧
       a.get .X5 = .ofNat 64 (first (after ls n)) := by
   obtain ⟨k, rfl⟩ := splitGas gas 1
@@ -164,6 +164,6 @@ theorem findLine (gas reserve : Nat) (ok : Listing ls) (bound : n ≤ 65535)
     (by omega) pos ((fr.reg _ (by decide)).trans limit)
     ((fr.reg _ (by decide)).trans number) (buf.same fr.mem)
   rw [fr.ret] at run
-  exact ⟨g, a, lo, (more (at4720 s)).trans run, fr.trans frame, idx, val⟩
+  exact ⟨g, a, lo, (more (step%L.findLine s)).trans run, fr.trans frame, idx, val⟩
 
 end GWBasic.Proofs.Interactive.Entry.Store

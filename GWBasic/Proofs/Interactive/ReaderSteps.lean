@@ -4,7 +4,7 @@ import GWBasic.Proofs.Interactive.Entry
 
 namespace GWBasic.Proofs.Interactive.Entry.Reader
 
-verify_pc 8 .. 80
-verify_pc 144 .. 204
+verify_pc L.readLineNumber .. L.lineNumberEnd
+verify_pc L.firstChar_8 .. L.lineNumberReady_24
 
 end GWBasic.Proofs.Interactive.Entry.Reader

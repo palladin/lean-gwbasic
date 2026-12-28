@@ -11,7 +11,7 @@ open GWBasic.AArch64
 open Kraken.AArch64 (XReg)
 open Store (ofNat_ge)
 
-verify_pc 7236 .. 7272
+verify_pc L.measure .. L.measured
 
 theorem digits16 {n : Nat} (small : n ≤ 65535) : ∃ k, k ≤ 4 ∧ Width n k := by
   suffices ∀ m : Nat, n < 10^(m+1) → ∃ k, k ≤ m ∧ Width n k from this 4 (by omega)
@@ -42,7 +42,7 @@ private theorem power (small : n ≤ 65535) (w : Width n k) (bound : k ≤ 4)
     (gas r : Nat) (left : i+r = k)
     (div : s.get .X20 = .ofNat 64 (n/10)) (ten : s.get .X0 = 10)
     (size : s.get .X6 = .ofNat 64 (i+1)) (p : s.get .X21 = .ofNat 64 (10^i)) :
-    ∃ t, segment (gas+3+5*r) 7252 s = segment gas (CPU.returnPC s .X30) t ∧
+    ∃ t, segment (gas+3+5*r) pc%L.power s = segment gas (CPU.returnPC s .X30) t ∧
       Frame s t measureRegs ∧ t.get .X6 = .ofNat 64 (k+1) ∧ t.get .X21 = .ofNat 64 (10^k) := by
   induction r generalizing i s with
   | zero =>
@@ -53,8 +53,8 @@ private theorem power (small : n ≤ 65535) (w : Width n k) (bound : k ≤ 4)
         ofNat_ge (power_bound bound) (by omega), Nat.not_le,
         Nat.div_lt_iff_lt_mul (by decide), ← Nat.pow_succ]
       exact w.upper
-    rw [Nat.mul_zero, Nat.add_zero, internal (at7252 _), BitVec.shiftLeft_zero,
-      internal (at7256 _), compared_ge, ite_eq_left test, internal (at7272 _)]
+    rw [Nat.mul_zero, Nat.add_zero, internal (step%L.power _), BitVec.shiftLeft_zero,
+      internal (step%L.power_4 _), compared_ge, ite_eq_left test, internal (step%L.measured _)]
     exact ⟨_, rfl, Frame.refl.cmp, size, p⟩
   | succ r ih =>
     have next : 10^(i+1) ≤ n := Nat.le_trans
@@ -74,14 +74,14 @@ private theorem power (small : n ≤ 65535) (w : Width n k) (bound : k ≤ 4)
       (by simp [t, get_put, size, BitVec.ofNat_add]) idx
     rw [fr.ret] at run
     refine ⟨u, ?_, fr.trans fr', count, high⟩
-    rw [Nat.mul_succ, ← Nat.add_assoc, internal (at7252 _), BitVec.shiftLeft_zero,
-      internal (at7256 _), compared_ge, ite_eq_right test]
-    segment_pc 7260 .. 7268
+    rw [Nat.mul_succ, ← Nat.add_assoc, internal (step%L.power _), BitVec.shiftLeft_zero,
+      internal (step%L.power_4 _), compared_ge, ite_eq_right test]
+    segment_pc L.power_8 .. L.power_16
     simpa [t, a, get_put, get_compared] using run
 
 theorem measure (small : n ≤ 65535) (w : Width n k) (bound : k ≤ 4)
     (value : s.get .X16 = .ofNat 64 n) (gas : Nat) :
-    ∃ t, segment (gas+7+5*k) 7236 s = segment gas (CPU.returnPC s .X30) t ∧
+    ∃ t, segment (gas+7+5*k) pc%L.measure s = segment gas (CPU.returnPC s .X30) t ∧
       Frame s t measureRegs ∧ t.get .X6 = .ofNat 64 (k+1) ∧ t.get .X21 = .ofNat 64 (10^k) := by
   let a := (((s.put .X6 1).put .X21 1).put .X0 10).put .X20 (.ofNat 64 (n/10))
   have fr : Frame s a measureRegs := by unfold a; keep_registers
@@ -90,7 +90,7 @@ theorem measure (small : n ≤ 65535) (w : Width n k) (bound : k ≤ 4)
   rw [fr.ret] at run
   refine ⟨t, ?_, fr.trans fr', size, p⟩
   rw [show gas+7+5*k = gas+3+5*k+4 by omega]
-  segment_pc 7236 .. 7248
+  segment_pc L.measure .. L.measure_12
   have div : BitVec.ofNat 64 n / 10#64 = .ofNat 64 (n/10) :=
     divNat (by omega) (by decide : 10 < 2^64)
   simpa [a, get_put, value, div] using run

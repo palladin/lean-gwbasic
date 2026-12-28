@@ -4,7 +4,6 @@ namespace GWBasic.Proofs.Interactive.Entry.Display
 
 open GWBasic.Core GWBasic.AArch64
 open Kraken.AArch64 (XReg)
-open Diagnostic (at7196 at7200 at7204 at7208 at7228 at7232)
 
 abbrev newlineRegs : List XReg := [.X0, .X13, .X28, .X30]
 
@@ -17,7 +16,7 @@ theorem start_spec (col : Nat) (next : Cycle α) :
   · rw [Spec.startLine, margin, ite_eq_right z, ite_eq_right (by simpa using z)]; rfl
 
 theorem newline (s : CPU.State) (gas : Nat) :
-    ∃ t, exec (gas+9) 7208 s = output [13, 10] (exec gas (CPU.returnPC s .X30) t) ∧
+    ∃ t, exec (gas+9) pc%L.newline s = output [13, 10] (exec gas (CPU.returnPC s .X30) t) ∧
       Frame s t newlineRegs ∧ t.get .X13 = 0 := by
   let a := s.put .X28 (s.get .X30)
   have init : Frame s a newlineRegs := Frame.refl.put (by decide)
@@ -26,20 +25,20 @@ theorem newline (s : CPU.State) (gas : Nat) :
     rw [CPU.returnPC, get_put, ite_eq_right (by decide), fr.reg _ (by decide)]
     simp [a, CPU.returnPC, get_put]
   refine ⟨b.put .X13 0, ?_, (init.trans (fr.weaken (by decide))).put (by decide), by simp [get_put]⟩
-  refine (more (at7208 _)).trans (out.trans ?_)
-  rw [more (at7228 _), more (at7232 _), back]
+  refine (more (step%Diagnostic.L.newline _)).trans (out.trans ?_)
+  rw [more (step%Diagnostic.L.newline_20 _), more (step%Diagnostic.L.newline_24 _), back]
 
 theorem startLine {s : CPU.State} {col : Nat} (gas : Nat) (bound : col ≤ 80)
     (column : s.get .X13 = .ofNat 64 col) :
-    ∃ g t, gas ≤ g ∧ exec (gas+11) 7196 s = output (margin col) (exec g (CPU.returnPC s .X30) t) ∧
+    ∃ g t, gas ≤ g ∧ exec (gas+11) pc%L.startLine s = output (margin col) (exec g (CPU.returnPC s .X30) t) ∧
       Frame s t newlineRegs ∧ t.get .X13 = 0 := by
   have zero : (compared s .X13 0#64).equal = true ↔ col = 0 := by
     rw [compared_eq, beq_iff_eq, column]
     exact Store.ofNat_eq (by omega) (by decide : 0 < 2^64)
-  rw [more (at7196 _), more (at7200 _), margin]
+  rw [more (step%Diagnostic.L.startLine _), more (step%Diagnostic.L.startLine_4 _), margin]
   by_cases h : col = 0
   · subst col
-    rw [ite_eq_right (by simp [zero.mpr rfl]), more (at7204 _), ite_eq_left rfl]
+    rw [ite_eq_right (by simp [zero.mpr rfl]), more (step%Diagnostic.L.startLine_8 _), ite_eq_left rfl]
     exact ⟨gas+8, _, by omega, rfl, Frame.refl.cmp, column⟩
   · rw [ite_eq_left (by simp [← Bool.not_eq_true, zero, h]), ite_eq_right h]
     obtain ⟨t, out, keep, reset⟩ := newline (compared s .X13 0) gas
@@ -47,7 +46,7 @@ theorem startLine {s : CPU.State} {col : Nat} (gas : Nat) (bound : col ≤ 80)
 
 theorem startCall {s : CPU.State} {col : Nat} (pc : Int64) (gas : Nat) (bound : col ≤ 80)
     (column : s.get .X13 = .ofNat 64 col) :
-    ∃ g t, gas ≤ g ∧ exec (gas+11) 7196 (s.put .X30 pc.toUInt64.toBitVec) =
+    ∃ g t, gas ≤ g ∧ exec (gas+11) pc%L.startLine (s.put .X30 pc.toUInt64.toBitVec) =
       output (margin col) (exec g pc t) ∧ Frame s t newlineRegs ∧ t.get .X13 = 0 := by
   let a := s.put .X30 pc.toUInt64.toBitVec
   have init : Frame s a [.X30] := Frame.refl.put (by decide)
@@ -57,7 +56,7 @@ theorem startCall {s : CPU.State} {col : Nat} (pc : Int64) (gas : Nat) (bound : 
 
 theorem unsignedCall {s : CPU.State} {n : Nat} (pc : Int64) (gas : Nat) (small : n ≤ 65535)
     (value : s.get .X16 = .ofNat 64 n) :
-    ∃ g t, gas ≤ g ∧ exec (gas+76) 7276 (s.put .X30 pc.toUInt64.toBitVec) =
+    ∃ g t, gas ≤ g ∧ exec (gas+76) pc%L.unsigned (s.put .X30 pc.toUInt64.toBitVec) =
       output (encoded (toString n)) (exec g pc t) ∧ Frame s t unsignedRegs := by
   let a := s.put .X30 pc.toUInt64.toBitVec
   have init : Frame s a [.X30] := Frame.refl.put (by decide)

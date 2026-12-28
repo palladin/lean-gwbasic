@@ -174,6 +174,14 @@ def cases : List Case := [
     edit "10 RUN A 1%23456", edit "20 LIST ? 99999%", edit "30 GOTO 1.50", edit "40 LIST .005",
     cmd "LIST" ["10 RUN A 1%23456", "20 LIST PRINT 99999%", "30 GOTO 1.50", "40 LIST .5"],
     cmd "NEW"]⟩,
+  ⟨"arithmetic in stored and direct statements", [
+    edit "10 A%=40", edit "20 A%=A%+2", edit "30 PRINT A%;10-3-2;32767+1",
+    cmd "LIST" ["10 A%=40","20 A%=A%+2","30 PRINT A%;10-3-2;32767+1"],
+    cmd "RUN" [" 42  5  32768 "],
+    cmd "?10-(3-2);1.5+2.25;16777217#-16777216!" [" 9  3.75  1 "],
+    cmd "?-(-4+1)-2;CINT(1.5+2.25)" [" 1  4 "],
+    cmd "?1E38+1E38" ["Overflow"," 1.701412E+38 "],
+    cmd "?1+2-" ["Missing operand"], cmd "?&H8000-&H8000" [" 0 "]]⟩,
   margins]
 
 end GWBasic.Tests.Transcripts

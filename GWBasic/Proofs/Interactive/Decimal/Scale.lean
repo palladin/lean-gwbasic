@@ -72,8 +72,8 @@ theorem distance_step (ok : Normal prec x.m) (lo : 0 ≤ x.e) (hi : x.e ≤ 255)
 
 private theorem scale_tests (regs : Number prec x s) (lo : 0 ≤ x.e) (hi : x.e ≤ 255)
     (count : s.get .X16 = counterWord up k) (bound : k ≤ 768) (gas : Nat) :
-    ∃ g t, gas ≤ g ∧ Frame s t [] ∧ exec (gas+5) 3808 s =
-      exec g (if k = 0 then 3868 else if up then 3828 else 3840) t := by
+    ∃ g t, gas ≤ g ∧ Frame s t [] ∧ exec (gas+5) pc%L.applyPower s =
+      exec g (if k = 0 then pc%L.literalRounding else if up then pc%L.applyPower_20 else pc%L.negativePower) t := by
   have small : ¬256 ≤ s.get .X14 := by
     rw [BitVec.le_def, exponent_nat regs lo (by omega)]
     change ¬256 ≤ x.e.toNat
@@ -84,16 +84,16 @@ private theorem scale_tests (regs : Number prec x s) (lo : 0 ≤ x.e) (hi : x.e 
     rw [← BitVec.toNat_inj, number]
     change _ = 1024 ↔ _
     split <;> omega
-  execute_pc 3808 .. 3812
+  execute_pc L.applyPower .. L.applyPower_4
   rw [ite_eq_right (by simp only [compared_ge, decide_eq_false small]; decide)]
-  execute_pc 3816 .. 3820
+  execute_pc L.applyPower_8 .. L.applyPower_12
   let t := compared (compared s .X14 256) .X16 1024
   by_cases zero : k = 0
   · rw [ite_eq_left (by simp only [compared_eq, get_compared, beq_iff_eq, eq]; exact zero),
       ite_eq_left zero]
     exact ⟨gas+1, t, by omega, Frame.refl.cmp.cmp, rfl⟩
   · rw [ite_eq_right (by simp only [compared_eq, get_compared, beq_iff_eq, eq]; exact zero),
-      more (at3824 _), ite_eq_right zero]
+      more (step%L.applyPower_16 _), ite_eq_right zero]
     refine ⟨gas, t, Nat.le_refl _, Frame.refl.cmp.cmp, ?_⟩
     have test : 1024 ≤ s.get .X16 ↔ up = true := by
       rw [BitVec.le_def, number]
@@ -106,17 +106,17 @@ private theorem increase (sink : Sink w n i xs out prec s)
     (regs : Number prec x s) (ok : Normal prec x.m)
     (count : s.get .X16 = counterWord true (k+1)) (gas : Nat) :
     ∃ g t, gas ≤ g ∧ Sink w n i xs out prec t ∧ Number prec (x.timesTen prec) t ∧
-      t.get .X16 = counterWord true k ∧ exec (gas+32) 3828 s = exec g 3808 t := by
-  have link : Frame s (s.put .X30 3832) [.X30] := Frame.refl.put (by decide)
+      t.get .X16 = counterWord true k ∧ exec (gas+32) pc%L.applyPower_20 s = exec g pc%L.applyPower t := by
+  have link : Frame s (s.put .X30 pc%L.applyPower_24) [.X30] := Frame.refl.put (by decide)
   obtain ⟨g, t, enough, fr, next, run⟩ :=
     Packed.Multiply.multiply (regs.frame link) ok (gas+6)
   have run := segment_exec run
-  have pc : CPU.returnPC (s.put .X30 3832) .X30 = 3832 := by
+  have pc : CPU.returnPC (s.put .X30 pc%L.applyPower_24) .X30 = pc%L.applyPower_24 := by
     rw [CPU.returnPC, get_put, ite_eq_left rfl]; rfl
   obtain ⟨l, rfl⟩ := splitGas g 2
   rw [pc] at run
-  rw [more (at3828 _), run]
-  execute_pc 3832 .. 3836
+  rw [more (step%L.applyPower_20 _), run]
+  execute_pc L.applyPower_24 .. L.applyPower_28
   have step : Frame t (t.put .X16 (t.get .X16 - 1)) [.X16] := Frame.refl.put (by decide)
   refine ⟨l, _, by omega, ((sink.frame link).frame fr).frame step, next.frame step, ?_, rfl⟩
   rw [get_put, ite_eq_left rfl, fr.reg _ (by decide), link.reg _ (by decide), count]
@@ -130,27 +130,27 @@ private theorem decrease (sink : Sink w n i xs out prec s)
     let y := x.divTen prec
     ∃ g t, gas ≤ g ∧ Sink w n i xs out prec t ∧ Number prec y t ∧
       (0 < y.e → t.get .X16 = counterWord false k) ∧
-      exec (gas+32) 3840 s = exec g (if y.e ≤ 0 then 3992 else 3808) t := by
+      exec (gas+32) pc%L.negativePower s = exec g (if y.e ≤ 0 then pc%L.literalUnderflow else pc%L.applyPower) t := by
   dsimp only
-  have link : Frame s (s.put .X30 3844) [.X30] := Frame.refl.put (by decide)
+  have link : Frame s (s.put .X30 pc%L.negativePower_4) [.X30] := Frame.refl.put (by decide)
   obtain ⟨g, t, enough, fr, next, run⟩ :=
     Packed.Division.divide (regs.frame link) ok (gas+11)
   have run := segment_exec run
-  have pc : CPU.returnPC (s.put .X30 3844) .X30 = 3844 := by
+  have pc : CPU.returnPC (s.put .X30 pc%L.negativePower_4) .X30 = pc%L.negativePower_4 := by
     rw [CPU.returnPC, get_put, ite_eq_left rfl]; rfl
   obtain ⟨l, rfl⟩ := splitGas g 6
   rw [pc] at run
-  rw [more (at3840 _), run]
+  rw [more (step%L.negativePower _), run]
   have saved := (sink.frame link).frame fr
   obtain ⟨_, lo, hi⟩ := Packed.div_normal (x := x) ok
   have test : 1 ≤ t.get .X14 ∧ ¬256 ≤ t.get .X14 ↔ 0 < (x.divTen prec).e := by
     rw [BitVec.le_def, BitVec.le_def, next.exponent, BitVec.toNat_ofInt]
     change 1 ≤ _ ∧ ¬256 ≤ _ ↔ _
     omega
-  execute_pc 3844 .. 3848
+  execute_pc L.negativePower_4 .. L.negativePower_8
   by_cases low : 1 ≤ t.get .X14
   · rw [ite_eq_right (by simp only [compared_ge, low, decide_true]; decide)]
-    execute_pc 3852 .. 3856
+    execute_pc L.negativePower_12 .. L.negativePower_16
     have mid : Frame t (compared (compared t .X14 1) .X14 256) [] := Frame.refl.cmp.cmp
     by_cases wrapped : 256 ≤ t.get .X14
     · have off : (x.divTen prec).e ≤ 0 := Int.le_of_not_gt fun h => (test.mpr h).2 wrapped
@@ -160,7 +160,7 @@ private theorem decrease (sink : Sink w n i xs out prec s)
     · have on' : 0 < (x.divTen prec).e := test.mp ⟨low, wrapped⟩
       rw [ite_eq_right (by rw [compared_ge, get_compared]; exact mt of_decide_eq_true wrapped),
         ite_eq_right (by omega)]
-      execute_pc 3860 .. 3864
+      execute_pc L.negativePower_20 .. L.negativePower_24
       let v := compared (compared t .X14 1) .X14 256
       have step : Frame t (v.put .X16 (v.get .X16 + 1)) [.X16] :=
         (mid.weaken (by decide)).put (by decide)
@@ -182,8 +182,8 @@ private theorem scale_once (sink : Sink w n i xs out prec s)
     let y := scaleStep prec up x
     ∃ g t, gas ≤ g ∧ Sink w n i xs out prec t ∧ Number prec y t ∧
       (0 < y.e → t.get .X16 = counterWord up k) ∧
-      exec (gas+32) (if up then 3828 else 3840) s =
-        exec g (if y.e ≤ 0 then 3992 else 3808) t := by
+      exec (gas+32) (if up then pc%L.applyPower_20 else pc%L.negativePower) s =
+        exec g (if y.e ≤ 0 then pc%L.literalUnderflow else pc%L.applyPower) t := by
   cases up with
   | false =>
     have nz : 0 < x.e := by simp at valid; omega
@@ -200,12 +200,12 @@ private theorem scale_once (sink : Sink w n i xs out prec s)
 theorem range_high (sink : Sink w n i xs out prec s) (regs : Number prec x s)
     (tooBig : 255 < x.e) (bound : x.e ≤ 512)
     (fuel : reserve + 4 + allowance xs + 130 ≤ gas) :
-    Written w n out xs reserve (Spec.MBF.largest prec false, true) (exec gas 3808 s) := by
+    Written w n out xs reserve (Spec.MBF.largest prec false, true) (exec gas pc%L.applyPower s) := by
   obtain ⟨k, rfl⟩ := splitGas gas 2
   have high : 256 ≤ s.get .X14 := by
     rw [BitVec.le_def, exponent_nat regs (by omega) bound]
     change 256 ≤ x.e.toNat; omega
-  execute_pc 3808 .. 3812
+  execute_pc L.applyPower .. L.applyPower_4
   rw [ite_eq_left (by rw [compared_ge]; exact decide_eq_true high)]
   exact overflow (sink.cmp .X14 256) (by omega)
 
@@ -216,7 +216,7 @@ theorem scale_loop (sink : Sink w n i xs out prec s)
     (valid : x.e = 0 → up = true ∧ k > 0) (count : s.get .X16 = counterWord up k)
     (small : k ≤ 768) (agree : min k (distance up x) = min j (distance up x))
     (fuel : reserve + 4 + allowance xs + 170 + 37 * min k (distance up x) ≤ gas) :
-    Written w n out xs reserve (finishValue prec (firstScale prec up x j)) (exec gas 3808 s) := by
+    Written w n out xs reserve (finishValue prec (firstScale prec up x j)) (exec gas pc%L.applyPower s) := by
   induction k generalizing s x j gas with
   | zero =>
     have pos := (distance_bounds lo hi (fun h => (valid h).1)).1

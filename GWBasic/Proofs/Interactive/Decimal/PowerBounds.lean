@@ -49,7 +49,7 @@ theorem counted_scale {k : Nat} (sink : Sink w n i xs out prec s)
     (valid : x.e = 0 → 0 < z) (count : PowerCount z (s.get .X16) k)
     (fuel : reserve + 4 + allowance xs + 170 + 37 * min z.natAbs 86 ≤ gas) :
     Written w n out xs reserve
-      (finishValue prec (firstScale prec (decide (z ≥ 0)) x z.natAbs)) (exec gas 3808 s) := by
+      (finishValue prec (firstScale prec (decide (z ≥ 0)) x z.natAbs)) (exec gas pc%L.applyPower s) := by
   have check : x.e = 0 → decide (z ≥ 0) = true ∧ k > 0 := by
     intro hz
     have := valid hz

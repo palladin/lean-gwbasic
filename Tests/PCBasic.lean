@@ -81,7 +81,13 @@ private def values : List (String × Int) := [
 ]
 
 def cases : List Case :=
-  numeric ++ listings ++
+  numeric ++ listings ++ [
+    ⟨include_str "../examples/addition.bas", " 42  5  32768 \n 9  3.75  1 \n", none⟩,
+    program "10 A%=32767+1-1:PRINT A%" [32767],
+    program "10 A=16777216:PRINT A+1-A\n20 A#=16777216:PRINT A#+1-A#" [0, 1],
+    program "10 ?1+2-" [] (some "Missing operand in 10"),
+    program "10 ?CINT(32767+1)" [] (some "Overflow in 10")
+  ] ++
   errors "Syntax error" [
     "LET 1=2", "LET A B", "LET A==B", "GOTO", "GOTO -1", "END 20",
     "UNKNOWN", "GOTO20", "PRINT (1", "PRINT *", "A=)"] ++
@@ -93,6 +99,6 @@ def cases : List Case :=
     program s!"10 PRINT {expr}" [value]
   ]
 
-#guard cases.length == 124
+#guard cases.length == 129
 
 end GWBasic.Tests.PCBasic

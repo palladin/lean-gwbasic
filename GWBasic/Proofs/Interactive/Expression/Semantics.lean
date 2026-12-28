@@ -1,6 +1,5 @@
 import GWBasic.Spec.Parser
 import GWBasic.Spec.Print
-import GWBasic.AArch64.Checked
 
 /-! Composition laws for the expression parser and evaluator. They
 allow induction on the input while preserving warnings that happen
@@ -8,10 +7,9 @@ before a later parse error. -/
 
 namespace GWBasic.Proofs.Interactive.Entry.Flow.Expression
 
-open GWBasic.Core GWBasic.AArch64
-open Kraken.AArch64 (XReg)
+open GWBasic.Core
 open Spec (Code Token Keyword Expr Value Values NumericType Evaluation Diagnostic spaces)
-open Spec.Parser (operand expression primary rejectAfter trailingError)
+open Spec.Parser (operand factor expression primary rejectAfter trailingError)
 
 abbrev Result := Evaluation (Value × Code)
 
@@ -19,10 +17,11 @@ def read (vars : Values) : Except Diagnostic (Expr × Code) → Result
   | .error d => .error d
   | .ok (e, rest) => (e.eval vars).bind fun v => .ok (v, rest)
 
-def evaluate (vars : Values) (xs : Code) := read vars (expression xs)
+def evaluate (vars : Values) (xs : Code) := read vars (factor xs)
+def full (vars : Values) (xs : Code) := read vars (expression xs)
 
 def operator : Code → Bool
-  | .char op :: _ => ['+', '-', '*', '/'].contains op
+  | .char op :: _ => ['*', '/'].contains op
   | _ => false
 
 def check (rest : Code) (v : Value) : Result :=
@@ -50,17 +49,17 @@ theorem deliver_bind (r : Evaluation α) (f : α → Evaluation β) (column : Na
 variable {xs rest : Code} {e : Expr} {d : Diagnostic}
 
 theorem failed (vars : Values) (h : operand xs = .error d) : evaluate vars xs = .error d := by
-  rw [evaluate, expression, h]; rfl
+  rw [evaluate, factor, h]; rfl
 
 theorem parsed (vars : Values) (h : operand xs = .ok (e, rest)) :
     evaluate vars xs = (e.eval vars).bind (check rest) := by
-  rw [evaluate, expression, h]
+  rw [evaluate, factor, h]
   cases rest with
   | nil => rfl
   | cons x tail =>
     cases x with
     | char op =>
-      by_cases test : op = '+' ∨ op = '-' ∨ op = '*' ∨ op = '/'
+      by_cases test : op = '*' ∨ op = '/'
       · have checked : check (.char op :: tail) = fun _ => .error (trailingError (.char op :: tail)) := by
           funext v
           simp [check, operator, test]
@@ -79,16 +78,17 @@ theorem operand_spaces (xs : Code) : operand (spaces xs) = operand xs := by
     by_cases h : x = .char ' '
     · subst x
       simp only [spaces, List.dropWhile_cons, beq_self_eq_true, ite_true]
+      conv => rhs; rw [operand]
       exact ih
     simp [spaces, h]
 
 theorem evaluate_spaces (vars : Values) (xs : Code) : evaluate vars (spaces xs) = evaluate vars xs := by
   unfold evaluate
-  rw [expression, operand_spaces, ← expression]
+  rw [factor, operand_spaces, ← factor]
 
 theorem plus (vars : Values) (xs : Code) : evaluate vars (.char '+' :: xs) = evaluate vars xs := by
   unfold evaluate
-  rw [expression, operand, ← expression]
+  rw [factor, operand, ← factor]
 
 theorem minus (vars : Values) (xs : Code) :
     evaluate vars (.char '-' :: xs) =
@@ -101,6 +101,17 @@ theorem minus (vars : Values) (xs : Code) :
     rw [parsed vars neg, parsed vars h, Expr.eval, bind_assoc, bind_assoc]
     simp only [check, Evaluation.bind]
     split <;> rfl
+
+theorem full_spaces (vars : Values) (xs : Code) : full vars (spaces xs) = full vars xs := by
+  have id : spaces (spaces xs) = spaces xs := by
+    induction xs with
+    | nil => rfl
+    | cons t xs ih =>
+      by_cases h : t = .char ' '
+      · subst t; exact ih
+      · simp [spaces, h]
+  have same : factor (spaces xs) = factor xs := by rw [factor, operand_spaces, ← factor]
+  rw [full, expression, same, id, ← expression, ← full]
 
 def wrap (kind : Option NumericType) (e : Expr) :=
   match kind with
@@ -125,41 +136,35 @@ private theorem unclosed {kind : Option NumericType} (vars : Values) (e : Expr) 
 
 private theorem inside {kind : Option NumericType} {ys : Code}
     (vars : Values) (h : operand xs = wrapped kind (.char '(' :: ys)) :
-    evaluate vars xs = (evaluate vars ys).bind (close kind) := by
+    evaluate vars xs = (full vars ys).bind (close kind) := by
   rw [wrapped, operand] at h
-  cases arg : operand ys with
+  cases arg : expression ys with
   | error d =>
     rw [arg] at h
-    rw [failed vars (xs := xs) (d := d) h, failed vars arg]
+    rw [failed vars (xs := xs) (d := d) h, full, arg]
     rfl
   | ok pair =>
     obtain ⟨e, rest⟩ := pair
     rw [arg] at h
-    rw [parsed vars arg, bind_assoc]
+    rw [full, arg, read, bind_assoc]
     by_cases closed : ∃ tail, rest = .char ')' :: tail
     · obtain ⟨tail, rfl⟩ := closed
       rw [parsed vars (e := wrap kind e) (rest := spaces tail) h]
       cases kind with
       | none => rfl
       | some k => rw [wrap, Expr.eval, bind_assoc]; rfl
-    have err (v : Value) :
-        (check rest v).bind (close kind) = .error (trailingError rest) := by
+    have err (v : Value) : close kind (v,rest) = .error .syntaxError := by
       cases rest with
       | nil => rfl
       | cons x tail =>
         cases x with
         | char c =>
-          unfold check
-          by_cases op : operator (.char c :: tail) = true
-          · rw [ite_eq_left op]; rfl
-          · rw [ite_eq_right op, Evaluation.bind, close]
-            · change ¬ ['+', '-', '*', '/'].contains c = true at op
-              rw [trailingError, ite_eq_right (by simp only [Bool.and_eq_true]; exact fun h => op h.1)]
-            · exact fun _ ys eq => closed ⟨ys, congrArg Prod.snd eq⟩
+          have ne : c ≠ ')' := fun eq => closed ⟨_, by rw [eq]⟩
+          simp [close, ne]
         | _ => rfl
-    simp only [err]
+    simp only [Evaluation.bind, err]
     apply unclosed (kind := kind)
-    cases errEq : rejectAfter e (trailingError rest) <;> cases rest with
+    cases errEq : rejectAfter e .syntaxError <;> cases rest with
     | nil => simp only [bind, Except.bind, pure, Except.pure, errEq] at h ⊢; exact h
     | cons x tail =>
       cases x with
@@ -170,7 +175,7 @@ private theorem inside {kind : Option NumericType} {ys : Code}
       | _ => simp only [bind, Except.bind, pure, Except.pure, errEq] at h ⊢; exact h
 
 theorem paren (vars : Values) (xs : Code) :
-    evaluate vars (.char '(' :: xs) = (evaluate vars xs).bind (close none) := by
+    evaluate vars (.char '(' :: xs) = (full vars xs).bind (close none) := by
   apply inside
   unfold wrapped
   cases operand (.char '(' :: xs) <;> rfl
@@ -183,7 +188,7 @@ def function : NumericType → Keyword
 theorem call (vars : Values) (k : NumericType) {ys : Code}
     (arg : spaces xs = .char '(' :: ys) :
     evaluate vars (.keyword (function k) :: xs) =
-      (evaluate vars ys).bind (close (some k)) := by
+      (full vars ys).bind (close (some k)) := by
   apply inside
   rw [← arg, wrapped, operand_spaces]
   cases k <;> simp only [function, operand, arg] <;> rfl
@@ -205,9 +210,9 @@ theorem single (vars : Values) (xs : Code) :
     (match Spec.Parser.singleExpression xs with
       | .error d => Evaluation.error d
       | .ok e => e.eval vars) =
-    (evaluate vars xs).bind fun (v, rest) =>
+    (full vars xs).bind fun (v, rest) =>
       if rest.isEmpty then .ok v else .error .syntaxError := by
-  rw [Spec.Parser.singleExpression, evaluate]
+  rw [Spec.Parser.singleExpression, full]
   cases expression xs with
   | error => rfl
   | ok pair =>

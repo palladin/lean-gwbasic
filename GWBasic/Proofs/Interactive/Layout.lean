@@ -1,3 +1,4 @@
+import GWBasic.Proofs.Interactive.Site
 import GWBasic.Proofs.Interactive.EntryCode
 
 /-! Link the proof-time index to the actual Kraken quotation. Checking
@@ -9,7 +10,7 @@ namespace GWBasic.Proofs.Interactive.Entry
 open GWBasic.AArch64
 
 def installed (image : Machine.Image) : Bool :=
-  image.code.size == 3032 && image.code.toList == Image.pages.flatten &&
+  image.code.size == codeSize && image.code.toList == Image.pages.flatten &&
     image.ports.toList == Image.ports.toList &&
     Image.labels.all (fun (name, destination) => image.labels.label? name == some destination)
 
@@ -25,14 +26,14 @@ theorem layout : installed program = true := by
   exact ok
 
 private theorem facts :
-    ((program.code.size = 3032 ∧ program.code.toList = Image.pages.flatten) ∧
+    ((program.code.size = codeSize ∧ program.code.toList = Image.pages.flatten) ∧
     program.ports.toList = Image.ports.toList) ∧
     ∀ p ∈ Image.labels, program.labels.label? p.1 = some p.2 := by
   simpa only [installed, Bool.and_eq_true, beq_iff_eq, List.all_eq_true] using layout
 
-theorem size : program.code.size = 3032 := facts.1.1.1
+theorem size : program.code.size = codeSize := facts.1.1.1
 
-theorem atPC (pc : Int64) (h : index pc < 3032) :
+theorem atPC (pc : Int64) (h : index pc < codeSize) :
     program.code[index pc]? = some (opcode pc) ∧ program.ports[pc]? = portAt pc := by
   have bound : index pc < program.code.size := by rw [size]; exact h
   have fetch := Array.getElem?_eq_getElem bound

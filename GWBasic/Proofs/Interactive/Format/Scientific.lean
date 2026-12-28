@@ -19,23 +19,23 @@ variable {a : Nat} {b : UInt8} {bs : List UInt8} {rs : List XReg}
 
 variable {power : Int} {listing whole : Bool}
 
-verify_pc 9288 .. 9300
-verify_pc 9316 .. 9324
-verify_pc 9340
+verify_pc L.scientific .. L.scientific_12
+verify_pc L.scientific_28 .. L.scientific_36
+verify_pc L.scientific_52
 
 abbrev bodyRegs : List XReg := [.X0,.X3,.X19,.X20,.X27,.X30]
 
 private theorem initial {c : Char} (src : Input i (c :: cs) s)
     (pos : s.get .X19 = 64512) (gas : Nat) :
-    ∃ t, segment (gas+7) 9288 s = segment gas 9316 t ∧
+    ∃ t, segment (gas+7) pc%L.scientific s = segment gas pc%L.scientific_28 t ∧
       Wrote s t 64512 [c.toNat.toUInt8] bodyRegs ∧ Input (i+1) cs t ∧ t.get .X3 = 0 := by
   let r := (((s.put .X3 0).put .X27 (.ofNat 64 i)).put .X0
     (CPU.widen c.toNat.toUInt8)).put .X20 (.ofNat 64 (i+1))
   have fr : Frame s r [.X0,.X3,.X20,.X27] := by unfold r; keep_registers
   have fit := src.hi
   rw [List.length_cons] at fit
-  have load : segment (gas+7) 9288 s = segment (gas+3) 9304 r := by
-    segment_pc 9288 .. 9300
+  have load : segment (gas+7) pc%L.scientific s = segment (gas+3) pc%L.scientific_16 r := by
+    segment_pc L.scientific .. L.scientific_12
     simp [r, get_put, read_put, src.start, src.byte, small_mask (by omega : i < 65536), BitVec.ofNat_add]
   obtain ⟨t, put, wr⟩ := emit9304 (a := 64512) (b := c.toNat.toUInt8)
     ((fr.reg _ (by decide)).trans pos) (by decide) (by simp [r, get_put, byte_widen]) gas
@@ -46,7 +46,7 @@ private theorem initial {c : Char} (src : Input i (c :: cs) s)
 
 theorem scientificBody (src : Input i cs s) (ne : cs ≠ []) (len : cs.length ≤ 16)
     (pos : s.get .X19 = 64512) (gas : Nat) :
-    ∃ g t, gas ≤ g ∧ segment (gas+135) 9288 s = segment g 9344 t ∧
+    ∃ g t, gas ≤ g ∧ segment (gas+135) pc%L.scientific s = segment g pc%L.expMarker t ∧
       Wrote s t 64512 (encoded (fixed cs 1)) bodyRegs ∧ t.get .X3 = 0 := by
   cases cs with
   | nil => contradiction
@@ -54,7 +54,7 @@ theorem scientificBody (src : Input i cs s) (ne : cs ≠ []) (len : cs.length �
     rw [List.length_cons] at len
     obtain ⟨a, pre, wr, input, flag⟩ := initial src pos (gas+128)
     rw [pre, fixed, ite_eq_right (by decide)]
-    segment_pc 9316 .. 9320
+    segment_pc L.scientific_28 .. L.scientific_32
     rw [BitVec.shiftLeft_zero]
     have cmp : Frame a (compared a .X20 (a.get .X21)) [] := Frame.refl.cmp
     have part := wr.after (cmp.weaken (by decide)) (cmp.reg _ (by decide))
@@ -73,15 +73,15 @@ theorem scientificBody (src : Input i cs s) (ne : cs ≠ []) (len : cs.length �
         (by simp) (by unfold r; rw [get_put, ite_eq_left rfl]; rfl) (gas+122)
       have next := (input.frame fr).written dot (by simp)
       obtain ⟨m, off⟩ : ∃ m, gas+122 = m+1+8*cs.length+1 := ⟨gas+120-8*cs.length, by omega⟩
-      obtain ⟨t, run, w⟩ := copyCall next empty dot.endAt (by simp; omega) 9344 m
+      obtain ⟨t, run, w⟩ := copyCall next empty dot.endAt (by simp; omega) pc%L.expMarker m
       have one := src.digits.sub (show [c] ⊆ c :: cs by simp)
       change ∃ g t, _ ∧ _ ∧ Wrote _ _ _ (encoded (String.ofList ([c] ++ '.' :: cs))) _ ∧ _
       rw [String.ofList_append, encoded_append, one.encoded, point_bytes input.digits]
       refine ⟨m, t, by omega, ?_, wr.join (((dot.weaken (by decide)).join (w.weaken (by decide))).before
         (fr.weaken (by decide))), ?_⟩
-      · rw [internal (at9324 _)]
-        have last : segment (gas+122) 9340 b = segment m 9344 t := by
-          rw [off, internal (at9340 _)]; exact run
+      · rw [internal (step%L.scientific_36 _)]
+        have last : segment (gas+122) pc%L.scientific_52 b = segment m pc%L.expMarker t := by
+          rw [off, internal (step%L.scientific_52 _)]; exact run
         exact point.trans last
       · rw [w.reg _ (by decide), dot.reg _ (by decide), fr.reg _ (by decide), flag]
 
