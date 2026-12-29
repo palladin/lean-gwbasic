@@ -42,15 +42,15 @@ theorem split_spaces (xs : Code) : splitArgs (spaces xs) =
 variable {code xs : Code} {k : Keyword}
 
 theorem parse_command (start : skipSeparators code = .keyword k :: xs)
-    (plain : k ≠ .rem ∧ k ≠ .data) :
+    (plain : k ≠ .rem ∧ k ≠ .data ∧ k ≠ .branch ∧ k ≠ .nextLoop ∧ k ≠ .goSub) :
     Spec.parseStatement code = parsed (splitArgs (spaces xs)).2
       (command k (splitArgs (spaces xs)).1) := by
   have split : splitStatement (.keyword k :: xs) =
       (.keyword k :: (splitArgs xs).1, (splitArgs xs).2) := by
     have eq := split_cons (x := .keyword k) xs (by simp) (by simp) (by simp)
     rw [splitStatement]
-    · simpa [splitArgs, beq_eq_false_iff_ne.mpr (show Token.keyword k ≠ .keyword .data by simp [plain.2])] using eq
-    all_goals simp [plain.1]
+    · simpa [splitArgs, beq_eq_false_iff_ne.mpr (show Token.keyword k ≠ .keyword .data by simp [plain.2.1])] using eq
+    all_goals simp [plain.1, plain.2.2.1, plain.2.2.2.1, plain.2.2.2.2]
   rw [Spec.parseStatement, start, split, split_spaces]
   dsimp only
   cases command k (spaces (splitArgs xs).1) <;> rfl

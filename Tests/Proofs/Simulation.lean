@@ -14,7 +14,14 @@ example : Agree (AArch64.Model.session AArch64.Model.boot).run (runKraken initia
 
 open GWBasic.Proofs GWBasic.Proofs.Interactive
 
--- No input script, search limit or simulation hypothesis is needed.
+-- The dispatcher checks the handlers against the linked instructions.
+open GWBasic.Proofs.Interactive.Entry.Flow
+example : Expression.Operators := Expression.operators
+example : Handle (.keyword .branch) := Conditional.correct (correction Listing.renderLine)
+example : Input.Pass := Input.pass (correction Listing.renderLine)
+example : Handle (.keyword .forLoop) := Loop.forCorrect Expression.operators
+example : Handle (.keyword .nextLoop) := Loop.nextCorrect
+
 example :
     Agree (Spec.Session.run Spec.Session.boot).run (runKraken initial).run :=
   interpreter_correct
@@ -36,13 +43,13 @@ example (keys : List Key) :
           (fun g => Validation.replay keys ((runKraken initial).run g)) :=
   replay_correct keys
 
+example (keys : List Key) (stops : List Bool) (n : Nat) : differs keys stops n = false :=
+  no_counterexample keys stops n
+
 example :
     Agree (Spec.Session.run Spec.Session.boot).run (runKraken initial).run ↔
       ¬ ∃ keys stops n, differs keys stops n = true :=
   interpreter_correct_iff_no_counterexample
-
-example (keys : List Key) (stops : List Bool) (n : Nat) : differs keys stops n = false :=
-  no_counterexample keys stops n
 
 example (s : AArch64.CPU.State) (w : Spec.Workspace) (h : Stored w s) (n : Nat)
     (bound : n ≤ capacity) :

@@ -61,9 +61,10 @@ theorem bytesAt.push (h : bytesAt s i xs) (room : i + xs.length < 65536) (b : UI
 theorem Stored.scratch (h : Stored w s) (fits : a < 65536)
     (safe : a < 512 ∨ 61324 ≤ a) (b : UInt8) :
     Stored w (s.write (.ofNat 64 a) b) := by
-  refine ⟨h.capacity, h.current, h.limit, ?_, h.typed, ?_⟩
+  refine ⟨h.capacity, h.current, h.limit, ?_, ?_, h.typed, ?_⟩
   · have := h.capacity
     apply h.listing.write _ fits <;> rw [program_size] <;> omega
+  · apply h.idle.write _ fits <;> simp only [List.length_singleton] <;> omega
   · intro l k
     have bound (v : Spec.Value) : (valueBytes v).length ≤ 8 := by
       cases v <;> simp [valueBytes, littleEndian]
@@ -89,7 +90,8 @@ theorem Prepared.shrink {n : Nat} (h : Prepared w (xs ++ [b]) s n) (bound : xs.l
   have mem := before.push (by omega) 0
   rw [Nat.zero_add] at mem
   exact ⟨⟨h.stored.scratch (by omega) (.inl (by omega)) _,
-    h.limit, h.direct, h.column, h.number⟩, mem⟩
+    h.limit, h.direct, h.column, h.number,
+    h.empty.write (by decide) (by omega) (.inl (by omega))⟩, mem⟩
 
 end Entry
 end GWBasic.Proofs.Interactive

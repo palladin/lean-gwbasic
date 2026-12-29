@@ -11,6 +11,10 @@ public import GWBasic.AArch64.Interpreter.Multiplication
 public import GWBasic.AArch64.Interpreter.MBF
 public import GWBasic.AArch64.Interpreter.Literal
 public import GWBasic.AArch64.Interpreter.Format
+public import GWBasic.AArch64.Interpreter.Operators
+public import GWBasic.AArch64.Interpreter.Branches
+public import GWBasic.AArch64.Interpreter.Loops
+public import GWBasic.AArch64.Interpreter.Input
 
 @[expose] public section
 
@@ -83,26 +87,7 @@ def diagnostics : Kraken.AArch64.Program :=
     bl device_accept
     b submit⸩
 
-/-- Two entry vectors, one shared interpreter and the device labels.
-Both builds execute the same BL instructions at every call site. -/
-def mkInterpreter (devices : Devices) : Kraken.AArch64.Program :=
-  ⸨prog|
-  Lsubmit:
-    b submit
-  Linterrupt:
-    b break⸩ ++
-  readLineNumber ++ lineReader ++ scanner ++ fields ++ goTo ++ radix ++
-  decimal ++ exponentPart ++ floatToken ++ finishScan ++
-  dispatch ++ nextStatement ++ runCommand ++ seekLine ++ screenAndData ++ exits ++
-  editProgram ++ editCommand ++ listCommand ++ listRange ++ listProgram ++
-  listTail ++ newCommand ++
-  printDigits ++ beginItem ++ printCommand ++ printNumber ++ printString ++ separators ++
-  scalarIO ++ normalise ++ scaleDecimal ++ rounding ++
-  formatScale ++ formatDigits ++ formatScientific ++
-  scalar ++ conversion ++ atom ++ based ++ atomEnd ++
-  addStack ++ addInteger ++ addFloat ++ addMantissas ++ addFinish ++ multiplyFloat ++
-  assignment ++ clearVariables ++
-  diagnostics ++
+def deviceHandlers (devices : Devices) : Kraken.AArch64.Program :=
   ⸨prog|
   device_put:
     ❰devices.put❱
@@ -125,7 +110,33 @@ def mkInterpreter (devices : Devices) : Kraken.AArch64.Program :=
   device_close:
     ❰devices.close❱⸩
 
-def code := mkInterpreter {
+/-- Two entry vectors, one shared interpreter and the device labels.
+Both builds execute the same BL instructions at every call site. -/
+def mkInterpreter (devices : Devices) : Kraken.AArch64.Program :=
+  submitLine ++ resetStack ++ lineReader ++ scanner ++
+  fields ++ goTo ++ radix ++
+  decimal ++ exponentPart ++ floatToken ++ finishScan ++
+  readLineNumber ++ destinations ++
+  dispatch ++ nextStatement ++
+  runCommand ++ seekLine ++ screenAndData ++ exits ++
+  editProgram ++ editCommand ++ listCommand ++ listRange ++ listProgram ++
+  listTail ++ newCommand ++
+  printDigits ++ beginItem ++ printCommand ++ printNumber ++ printString ++ separators ++
+  scalarIO ++ normalise ++ scaleDecimal ++ rounding ++
+  formatScale ++ formatDigits ++ formatScientific ++
+  scalar ++ conversion ++ atom ++ based ++ operators ++ popOperator ++
+  sumReduce ++ reduceOperator ++ addInteger ++ addFloat ++ divideFloat ++
+  sumFloatOp ++ addMantissas ++ addFinish ++ multiplyFloat ++ compareValues ++
+  assignment ++ clearRun ++ resetStack ++ clearVariables ++
+  skipToken ++ branches ++ frames ++ subroutines ++
+  forHeader ++ matchNext ++ nextLoop ++
+  inputPrompt ++ answerLine ++ answerRadix ++ answerFields ++
+  report "noSub" "RETURN without GOSUB" ++
+  report "noNext" "FOR without NEXT" ++
+  report "noFor" "NEXT without FOR" ++
+  diagnostics ++ deviceHandlers devices
+
+def markers : Devices := {
   put := ⸨dir| ret ⸩
   clear := ⸨dir| ret ⸩
   tick := ⸨dir| ret ⸩
@@ -138,7 +149,7 @@ def code := mkInterpreter {
   close := ⸨dir| ret ⸩
 }
 
-def nativeCode := mkInterpreter {
+def nativeDevices : Devices := {
   put := ⸨dir| b host_put ⸩
   clear := ⸨dir| b host_clear ⸩
   tick := ⸨dir| b host_tick ⸩
@@ -150,5 +161,8 @@ def nativeCode := mkInterpreter {
   accept := ⸨dir| b Laccept ⸩
   close := ⸨dir| b Lclose ⸩
 }
+
+def code := mkInterpreter markers
+def nativeCode := mkInterpreter nativeDevices
 
 end GWBasic.AArch64.Interpreter

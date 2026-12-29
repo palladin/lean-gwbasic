@@ -8,18 +8,20 @@ namespace GWBasic.Proofs.Interactive.Entry.Flow.Expression
 open GWBasic.Core GWBasic.AArch64
 open Kraken.AArch64 (XReg)
 open Spec (Code Token Keyword Expr Value Values NumericType Evaluation Diagnostic spaces)
-open Spec.Parser (operand expression primary rejectAfter trailingError)
+open Spec.Parser (operand expression primary rejectAfter)
 open Packed
 
 variable {s : Spec.State} {p : Spec.Cursor} {m t : CPU.State} {gas stop n : Nat}
   {xs ys tail : Code} {v : Value} {x : Token} {rs : List XReg}
 
+variable {cap : Nat}
+
 verify_pc L.nextChar .. L.skipSpace_16
 
-private theorem inspectByte (h : Buffer stop xs m)
+private theorem inspectByte (h : Buffer stop xs m cap)
     (ptr : m.get .X4 = .ofNat 64 (address stop xs)) (gas : Nat) :
     ∃ t, exec (gas+4) pc%L.skipSpace m = exec gas (if head xs = 32 then pc%L.nextChar else pc%L.skipSpace_16) t ∧
-      Frame m t [.X27,.X1] ∧ Cursor stop xs t := by
+      Frame m t [.X27,.X1] ∧ Cursor stop xs t cap := by
   let a := inspect m
   have val : a.get .X1 = CPU.widen (head xs) := by
     simp [a, inspect, get_compared, get_put, ptr, small_mask h.fits, h.read]
@@ -34,14 +36,14 @@ private theorem inspectByte (h : Buffer stop xs m)
     exact Scan.byte_eq (v := 32)
   simp only [eq]
 
-theorem advanceByte (h : Buffer stop (x :: xs) m)
+theorem advanceByte (h : Buffer stop (x :: xs) m cap)
     (ptr : m.get .X4 = .ofNat 64 (address stop (x :: xs))) (one : (tokenBytes x).length = 1) :
     (m.put .X4 (m.get .X4+1)).get .X4 = .ofNat 64 (address stop xs) := by
   rw [get_put, ite_eq_left rfl, h.nextPtr ptr one]
 
-theorem skip {xs : Code} {m : CPU.State} (h : Buffer stop xs m) (ptr : m.get .X4 = .ofNat 64 (address stop xs)) (gas : Nat) :
+theorem skip {xs : Code} {m : CPU.State} (h : Buffer stop xs m cap) (ptr : m.get .X4 = .ofNat 64 (address stop xs)) (gas : Nat) :
     ∃ t, exec (gas+5+leading (packed xs)*5) pc%L.skipSpace m = exec gas (CPU.returnPC m .X30) t ∧
-      Frame m t scanRegs ∧ Cursor stop (spaces xs) t := by
+      Frame m t scanRegs ∧ Cursor stop (spaces xs) t cap := by
   by_cases space : head xs = 32
   · obtain ⟨ys, rfl⟩ := (head_space h.ok).mp space
     have le : leading (packed (.char ' ' :: ys)) = leading (packed ys)+1 := by
@@ -66,11 +68,11 @@ theorem skip {xs : Code} {m : CPU.State} (h : Buffer stop xs m) (ptr : m.get .X4
 termination_by xs.length
 decreasing_by subst_vars; simp_all only [List.length_cons]; omega
 
-theorem next (h : Buffer stop (x :: xs) m)
+theorem next (h : Buffer stop (x :: xs) m cap)
     (ptr : m.get .X4 = .ofNat 64 (address stop (x :: xs))) (one : (tokenBytes x).length = 1)
     (gas : Nat) :
     ∃ t, exec (gas+5+leading (packed xs)*5+1) pc%L.nextChar m = exec gas (CPU.returnPC m .X30) t ∧
-      Frame m t scanRegs ∧ Cursor stop (spaces xs) t := by
+      Frame m t scanRegs ∧ Cursor stop (spaces xs) t cap := by
   have fr : Frame m (m.put .X4 (m.get .X4+1)) scanRegs := Frame.refl.put (by decide)
   obtain ⟨t, step, ft, cur⟩ := skip ((h.suffix (List.suffix_cons _ _)).keep fr.mem)
     (advanceByte h ptr one) gas
@@ -79,11 +81,11 @@ theorem next (h : Buffer stop (x :: xs) m)
 
 abbrev nextRegs : List XReg := .X30 :: scanRegs
 
-theorem nextCall (h : Buffer stop (x :: xs) m)
+theorem nextCall (h : Buffer stop (x :: xs) m cap)
     (ptr : m.get .X4 = .ofNat 64 (address stop (x :: xs))) (one : (tokenBytes x).length = 1)
     (pc : Int64) (gas : Nat) :
     ∃ t, exec (gas+5+leading (packed xs)*5+1) pc%L.nextChar (m.put .X30 pc.toUInt64.toBitVec) =
-      exec gas pc t ∧ Frame m t nextRegs ∧ Cursor stop (spaces xs) t := by
+      exec gas pc t ∧ Frame m t nextRegs ∧ Cursor stop (spaces xs) t cap := by
   have fr : Frame m (m.put .X30 pc.toUInt64.toBitVec) [.X30] := Frame.refl.put (by decide)
   obtain ⟨t, step, ft, cur⟩ := next (h.keep fr.mem) ((fr.reg _ (by decide)).trans ptr) one gas
   rw [show CPU.returnPC (m.put .X30 pc.toUInt64.toBitVec) .X30 = pc by

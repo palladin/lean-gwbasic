@@ -1,3 +1,4 @@
+import GWBasic.Proofs.Interactive.Writes
 import GWBasic.Proofs.Interactive.Store.Walk
 
 /-! findLine returns the first record at or above the requested number.

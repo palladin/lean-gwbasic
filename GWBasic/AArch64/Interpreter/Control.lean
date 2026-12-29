@@ -140,10 +140,10 @@ runType:
   b typeMismatch
 runFrom:
   bl readLineNumber
-  bl clearVariables
+  bl clearRun
   b seekLine
 runAll:
-  bl clearVariables
+  bl clearRun
   movz x10, #1024
   b beginLine
 goto:

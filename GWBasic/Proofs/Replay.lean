@@ -118,8 +118,7 @@ theorem replay_congr (keys : List Key) {x y : Tree} {n}
     takeEvents n (replay keys x) = takeEvents n (replay keys y) := by
   rw [replay_prefix, replay_prefix, h]
 
-deriving instance DecidableEq for State
-deriving instance DecidableEq for AArch64.Model.State
+
 
 def checkSession (keys : List Key) (limit : Nat) :=
   checkRun (scripted cycle) (scripted AArch64.Model.cycle) [] limit (keys, boot) (keys, AArch64.Model.boot)

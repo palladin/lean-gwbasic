@@ -16,7 +16,7 @@ def notice (device : Device) (tag : Notice) (next : Cycle α) : Cycle α :=
 def startLine (column : Nat) (next : Cycle α) : Cycle α :=
   if column == 0 then next else emit "\r\n" next
 
-/-- Report recoverable overflow at the current column. The next output
+/-- Report recoverable warnings at the current column. The next output
 starts at the left margin, even in the middle of a PRINT statement. -/
 def Evaluation.deliver (result : Evaluation α) (column : Nat)
     (finish : Nat → Except Diagnostic α → Cycle β) : Cycle β :=
@@ -24,6 +24,7 @@ def Evaluation.deliver (result : Evaluation α) (column : Nat)
   | .ok value => finish column (.ok value)
   | .error d => finish column (.error d)
   | .overflow rest => emit "Overflow\r\n" (rest.deliver 0 finish)
+  | .divisionByZero rest => emit "Division by zero\r\n" (rest.deliver 0 finish)
 
 /-- An item that does not fit starts on a new line. Exactly column 80
 remains distinguishable from the start of the following row. -/

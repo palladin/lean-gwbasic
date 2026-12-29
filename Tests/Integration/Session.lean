@@ -34,10 +34,13 @@ private def prompt : List UInt8 := [79, 107, 13, 10]
 private def startup : List UInt8 := [12] ++ banner ++ prompt
 
 #guard String.fromUTF8? (ByteArray.mk banner.toArray) ==
-  some "GW-BASIC for Lean  0.1.0\r\n60300 Bytes free\r\n"
+  some "GW-BASIC for Lean  0.2.0\r\n60300 Bytes free\r\n"
+
+private def sessions : List Execution := [
+  Spec.Session.run boot, runKraken initial]
 
 private def check (keys : List Key) (fuel : Nat) (expected : List UInt8) (closed : Bool) : Bool :=
-  [Spec.Session.run boot, runKraken initial].all fun p =>
+  sessions.all fun p =>
     match replay (p.run fuel) keys with
     | some (bytes, .done (.ok ())) => closed && bytes == expected
     | some (bytes, .outOfFuel) => !closed && bytes == expected
@@ -89,7 +92,7 @@ private def direct (line response : String) : Bool :=
 /-- Exact bytes, including echo, CRLF, and the absence of an Ok after edits. -/
 private def transcript (typed shown : String) (stop := false) : Bool :=
   let keys := (bytes typed).filterMap Terminal.key? ++ [.eof]
-  [Spec.Session.run boot, runKraken initial].all fun p =>
+  sessions.all fun p =>
     match replayWithBreak stop (p.run (keys.length + 64)) keys with
     | some (actual, .done (.ok ())) => actual == startup ++ bytes shown
     | _ => false

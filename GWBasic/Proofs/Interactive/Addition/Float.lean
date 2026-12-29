@@ -14,8 +14,8 @@ variable {s t : CPU.State} {p : Precision} {gas n : Nat} {neg : Bool} {x : Magni
 
 variable {l r : Value} {op : BinaryOp}
 
-verify_pc L.sumFloat .. L.sumFloat_24
-verify_pc L.sumPromote_60 .. L.sumSign_12
+verify_pc L.sumPromote_60 .. L.sumPromote_64
+verify_pc L.sumFloatOp .. L.sumSign_12
 
 private theorem flip (opCode : s.get .X5 = opWord op) (sgr : s.get .X23 = signWord neg)
     (gas : Nat) :
@@ -33,96 +33,37 @@ private theorem flip (opCode : s.get .X5 = opWord op) (sgr : s.get .X23 = signWo
     · keep_registers
     · simp [get_put,get_compared,sgr]; exact notSign neg
 
-private theorem both (left : Holds s l) (right : Waiting s r op)
-    (target : s.get .X8 = width (dest p)) (a : Fits p l) (b : Fits p r)
-    (lo : n+1744 ≤ gas) :
-    Done s (exec gas pc%L.sumPromote s) n (floating op p l r) := by
-  obtain ⟨j,rfl⟩ := splitGas gas 352
-  obtain ⟨g,u,fuel,run,fr,out,kind⟩ := promoteCall left target a pc%L.sumPromote_4 j
-  obtain ⟨num,ok⟩ := number out kind
-  obtain ⟨k,rfl⟩ := splitGas g 13
-  obtain ⟨t,load,ft,val,oper,save⟩ := loadRight num out.1 (right.frame fr) k
-  obtain ⟨i,rfl⟩ := splitGas k 352
-  obtain ⟨g,w,fuel',run',fw,out',kind'⟩ := promoteCall val
-    ((ft.reg _ (by decide)).trans ((fr.reg _ (by decide)).trans target)) b pc%L.sumPromote_60 i
-  obtain ⟨num',ok'⟩ := number out' kind'
-  rw [more (step%L.sumPromote _)]
-  change Done s (exec (j+351) pc%L.convert (s.put .X30 (Int64.toUInt64 pc%L.sumPromote_4).toBitVec)) _ _
-  rw [run,load,more (step%L.sumPromote_56 _)]
-  change Done s (exec (i+351) pc%L.convert (t.put .X30 (Int64.toUInt64 pc%L.sumPromote_60).toBitVec)) _ _
-  rw [run']
-  obtain ⟨k,rfl⟩ := splitGas g 2
-  have tag := (fw.reg _ (by decide)).trans oper
-  let c := compared w .X5 42
-  have preserved : Frame t c convRegs := fw.cmp
-  have lhs : Second c (magnitude (promote p l)) (promote p l).negative :=
-    ⟨(preserved.reg _ (by decide)).trans save.sign,(preserved.reg _ (by decide)).trans save.expo,
-      by rw [preserved.reg _ (by decide),save.man]⟩
-  have frame : Frame s c regs := (fr.weaken (by decide)).trans
-    ((ft.weaken (by decide)).trans (preserved.weaken (by decide)))
-  have cmp : Frame w c [] := Frame.refl.cmp
+theorem floatRun (left : Holds s l) (right : Other s r) (oper : s.get .X8 = opWord op)
+    (lo : n+1753 ≤ gas) :
+    Done s (exec gas pc%L.sumFloat s) n (floating op (precision l.kind r.kind) l r) := by
+  obtain ⟨j,rfl⟩ := splitGas gas 724
+  obtain ⟨g,w,le,go,fw,tag,lhs,num',sg',ok,ok'⟩ := operands left right (op := byte op) oper j
+  let p := precision l.kind r.kind
+  change w.get .X5 = opWord op at tag
+  rw [go]
+  obtain ⟨k,rfl⟩ := splitGas g 4
+  let c := compared (compared w .X5 47) .X5 42
+  have frame : Frame s c regs := fw.cmp.cmp
+  have cmp : Frame w c [] := Frame.refl.cmp.cmp
   execute_pc L.sumPromote_60 .. L.sumPromote_64
+  have small : (!decide (47 ≤ w.get .X5)) = true := by rw [tag]; cases op <;> decide
+  rw [compared_ge, ite_eq_left small]
+  execute_pc L.sumFloatOp .. L.sumFloatOp_4
   unfold floating
   dsimp only
   by_cases mul : op = .times
-  · rw [ite_eq_left (by simp [compared_eq,tag,isTimes,mul]),ite_eq_left mul]
-    exact (Multiply.run (n := n) (gas := k) lhs (num'.frame cmp) out'.1 ok ok' (by omega)).before frame
-  rw [ite_eq_right (by simp [compared_eq,tag,isTimes,mul]),ite_eq_right mul]
+  · rw [ite_eq_left (by simp [compared_eq,get_compared,tag,isTimes,mul]),ite_eq_left mul]
+    exact (Multiply.run (n := n) (gas := k) (s := c) ⟨lhs.sign,lhs.expo,lhs.man⟩ (num'.frame cmp) sg' ok ok' (by omega)).before frame
+  rw [ite_eq_right (by simp [compared_eq,get_compared,tag,isTimes,mul]),ite_eq_right mul]
   obtain ⟨z,rfl⟩ := splitGas k 4
-  obtain ⟨g,y,enough,final,fy,sg⟩ := flip (s := c) tag out'.1 z
+  obtain ⟨g,y,enough,final,fy,sg⟩ := flip (s := c) tag sg' z
   have saved : Second y (magnitude (promote p l)) (promote p l).negative :=
     ⟨(fy.reg _ (by decide)).trans lhs.sign,(fy.reg _ (by decide)).trans lhs.expo,
-      by rw [fy.reg _ (by decide),lhs.man]⟩
+      by rw [fy.reg _ (by decide),cmp.reg _ (by decide),lhs.man]⟩
   change Done s (exec (z+4) pc%L.sumSign c) n _
   rw [final]
   exact ((orderRun (gas := g) (n := n) saved ((num'.frame cmp).frame fy) sg ok ok'
     (by omega)).before fy).before frame
 
-private theorem double (kind : NumericType) : width kind = 8#64 ↔ kind = .double := by
-  cases kind <;> decide
-
-private theorem choose (left : Holds s l) (right : Other s r) (oper : s.get .X8 = opWord op)
-    (gas : Nat) :
-    ∃ g t, gas ≤ g ∧ exec (gas+7) pc%L.sumFloat s = exec g pc%L.sumPromote t ∧
-      Frame s t [.X3,.X8] ∧ Waiting t r op ∧ t.get .X8 = width (dest (precision l.kind r.kind)) := by
-  have next {g t} (lo : gas ≤ g) (fr : Frame s t [.X3,.X8])
-      (val : t.get .X3 = tagged op r.negative)
-      (code : t.get .X8 = width (dest (precision l.kind r.kind))) :
-      ∃ g' t', gas ≤ g' ∧ exec g pc%L.sumPromote t = exec g' pc%L.sumPromote t' ∧
-        Frame s t' [.X3,.X8] ∧ Waiting t' r op ∧ t'.get .X8 = width (dest (precision l.kind r.kind)) :=
-    ⟨g,t,lo,rfl,fr,⟨val,(fr.reg _ (by decide)).trans right.code,
-      fun ne => (fr.reg _ (by decide)).trans (right.expo ne),
-      by rw [fr.reg _ (by decide),right.man]⟩,code⟩
-  execute_pc L.sumFloat .. L.sumFloat_12
-  by_cases wide : l.kind = .double
-  · rw [ite_eq_left (by simp [compared_eq,get_put,left.width_eq,double,wide])]
-    refine next (by omega) ?_ ?_ ?_
-    · keep_registers
-    · simp [get_put,get_compared,oper,right.sign,tagged]
-    · simp [get_put,get_compared,precision,wide]; rfl
-  rw [ite_eq_right (by simp [compared_eq,get_put,left.width_eq,double,wide])]
-  execute_pc L.sumFloat_16 .. L.sumFloat_20
-  by_cases other : r.kind = .double
-  · rw [ite_eq_left (by simp [compared_eq,get_put,get_compared,right.code,double,other])]
-    refine next (by omega) ?_ ?_ ?_
-    · keep_registers
-    · simp [get_put,get_compared,oper,right.sign,tagged]
-    · simp [get_put,get_compared,precision,other]; rfl
-  rw [ite_eq_right (by simp [compared_eq,get_put,get_compared,right.code,double,other]),
-    more (step%L.sumFloat_24 _)]
-  refine next (by omega) ?_ ?_ ?_
-  · keep_registers
-  · simp [get_put,get_compared,oper,right.sign,tagged]
-  · simp [get_put,precision,wide,other]; rfl
-
-theorem floatRun (left : Holds s l) (right : Other s r) (oper : s.get .X8 = opWord op)
-    (lo : n+1751 ≤ gas) :
-    Done s (exec gas pc%L.sumFloat s) n (floating op (precision l.kind r.kind) l r) := by
-  obtain ⟨k,rfl⟩ := splitGas gas 7
-  obtain ⟨g,t,fuel,run,fr,val,target⟩ := choose left right oper k
-  rw [run]
-  refine (both (gas := g) (n := n) (left.frame fr) val target ?_ ?_ (by omega)).before fr
-  · intro h; simp [precision,h]
-  · intro h; simp [precision,h]
 
 end GWBasic.Proofs.Interactive.Entry.Arithmetic

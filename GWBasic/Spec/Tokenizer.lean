@@ -7,13 +7,17 @@ namespace GWBasic.Spec
 
 def Keyword.all : List Keyword :=
   [.print, .goTo, .run, .list, .new, .edit, .cls, .finish, .rem, .stop, .data, .letVar,
-   .cint, .csng, .cdbl, .system]
+   .cint, .csng, .cdbl, .system, .forLoop, .nextLoop, .input, .branch, .goSub, .returnSub,
+   .otherwise, .to, .thenDo, .stride, .modulo]
 
 def Keyword.read (name : String) : Option Keyword :=
   Keyword.all.find? (·.spelling == name)
 
 def Keyword.expectsLine (k : Keyword) : Bool :=
   [.goTo, .edit, .list, .run].contains k
+
+def Keyword.mayJump (k : Keyword) : Bool :=
+  [.goSub, .returnSub, .otherwise, .thenDo].contains k
 
 namespace Tokenizer
 
@@ -65,6 +69,7 @@ def word (first : Char) (rest : List Char) : Code × List Char :=
   | some .data =>
     let (fields, after) := dataFields false tail
     (.keyword .data :: fields.map Token.char, after)
+  | some .otherwise => ([.char ':', .keyword .otherwise], tail)
   | some keyword => ([.keyword keyword], tail)
   | none =>
     match if name == "GO" then spacedGoto tail else none with
@@ -97,10 +102,13 @@ def chunk (target : Bool) (first : Char) (rest : List Char) : Code × List Char 
 
 /-- A spelled keyword selects a new mode. An unrecognized name
 or the '?' shorthand leaves line-reference digits in text. -/
-def nextMode (target : Bool) (first : Char) (tokens : Code) : Bool :=
-  match tokens.head? with
-  | some (.keyword k) => if first == '?' then target else k.expectsLine
-  | some (.char ':') => false
+def nextMode (target : Bool) (first : Char) (tokens : Code) (tail : List Char := []) : Bool :=
+  let destination := (tail.dropWhile (· == ' ')).head?.any Char.isDigit
+  match tokens with
+  | .keyword k :: _ =>
+    if first == '?' then target else if k.mayJump then destination else k.expectsLine
+  | .char ':' :: .keyword .otherwise :: _ => destination
+  | .char ':' :: _ => false
   | _ => target
 
 def scanLine (text : List Char) : Code × Nat :=
@@ -111,7 +119,7 @@ where
     | 0, _, _ | _, _, [] => ([], 0)
     | n + 1, target, first :: rest =>
       let (tokens, tail, overflow) := chunk target first rest
-      let (after, warnings) := loop n (nextMode target first tokens) tail
+      let (after, warnings) := loop n (nextMode target first tokens tail) tail
       (tokens ++ after, if overflow then warnings + 1 else warnings)
 
 def scan (text : List Char) : Code := (scanLine text).1

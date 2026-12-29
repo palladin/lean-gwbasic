@@ -73,7 +73,7 @@ theorem render (numbers : Numbers) : Render := by
   rw [addr] at fit
   rw [record, List.append_assoc, bytesAt.append] at buf
   have tape := Buffer.atStart (Store.source_ok src) size (by omega : 1024 ≤ start pre + 2)
-    (by omega) buf.2
+    (by omega) buf.2 (.inl (by omega))
   obtain ⟨k, rfl⟩ := splitGas gas 83
   obtain ⟨g, a, lo, startLine, fr, val, ptr⟩ := header k le num
   rw [idx, show BitVec.ofNat 64 (start pre) + 2 = .ofNat 64 (start pre + 2) by
@@ -87,7 +87,7 @@ theorem render (numbers : Numbers) : Render := by
   have kept := currentStored mem val ((fr.reg _ (by decide)).trans limit) fr.mem
   have text : l.text = (toString l.number ++ " ") ++ Spec.expand l.body := by
     simp [Spec.Line.text, String.append_assoc]; rfl
-  refine ⟨u, t, spare, ?_, saved.stored (by decide) kept, ?_, ?_, ?_⟩
+  refine ⟨u, t, spare, ?_, saved.stored (by decide) kept, ?_, ?_, ?_, ?_⟩
   · rw [startLine, out, ← Trace.append, ← encoded_append, text]
   · intro r hr
     have ne : ∀ q ∈ rowSaved, q ∉ headerRegs := by decide
@@ -95,6 +95,9 @@ theorem render (numbers : Numbers) : Render := by
   · rw [addr]; exact done
   · rw [text, encoded_append, encoded_append]
     exact ((Display.unsigned_printable _ (by omega)).append (by unfold Printable; decide) |>.append ok).line
+
+  · intro fs frames
+    exact (frames.same fr.mem).preserve fun buf window => saved.low buf (by omega)
 
 end Listing
 

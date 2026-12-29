@@ -13,7 +13,7 @@ open Reader
 abbrev lineRegs : List XReg := [.X1, .X4, .X5, .X17, .X19, .X27]
 abbrev readRegs : List XReg := [.X0, .X20] ++ lineRegs
 
-theorem lineSpace : Spaces 36 60 := by
+theorem lineSpace : Spaces pc%L.lineSpace pc%L.lineLimit := by
   space_loop step%L.lineSpace step%L.lineSpace_4 step%L.lineSpace_8 step%L.lineSpace_12 step%L.lineSpace_16 step%L.lineSpace_20
 
 variable {xs : Code} {stop n gas reserve : Nat} {m : CPU.State}
@@ -70,13 +70,46 @@ private theorem decideNext (cur : Cursor stop xs m) (bound : n ≤ 65529)
   · rw [ite_eq_left (by rw [decide_eq_true_eq, lt]; omega), ite_eq_right (by omega)]
     exact ⟨_, _, Nat.le_add_right _ _, rfl, Frame.refl.cmp⟩
 
+open Spec.Parser (returnPoint)
+
+/-- Reading a destination consumes just digits and spaces. It cannot
+change the place at which RETURN will resume. -/
+structure AfterNumber (xs ys : Code) : Prop where
+  split : (splitArgs xs).2 = (splitArgs ys).2
+  resume : returnPoint false false xs = returnPoint false false ys
+  reach : Reach xs → Reach ys
+
+theorem return_spaces (xs : Code) :
+    returnPoint false false (spaces xs) = returnPoint false false xs := by
+  induction xs with
+  | nil => rfl
+  | cons x xs ih =>
+    rw [spaces, List.dropWhile_cons]
+    split
+    · rename_i eq
+      obtain rfl := beq_iff_eq.mp eq
+      exact ih
+    · rfl
+
+private theorem afterDigit (ok : Store.CodeOK xs) (d : digit (head xs)) :
+    AfterNumber xs (spaces xs.tail) := by
+  have special : ∀ b : UInt8, digit b → Char.ofNat b.toNat ≠ ':' ∧
+      Char.ofNat b.toNat ≠ '\'' ∧ Char.ofNat b.toNat ≠ '"' := by decide +kernel
+  obtain ⟨col,apost,quote⟩ := special _ d
+  obtain ⟨tail, eq⟩ := head_digit ok d
+  rw [eq, List.tail_cons]
+  refine ⟨?_, ?_, fun h => (h.tail (by simp [Lexical.stepMode, quote, apost])).spaces⟩
+  · rw [split_spaces, split_cons _ (by simp [col]) (by simp [apost]) (by simp [quote])]
+  · rw [return_spaces,returnPoint]
+    simp [col,apost,quote]
+
 private theorem loop (cur : Cursor stop xs m) (d : digit (head xs)) (small : n < 6553)
     (ten : m.get .X0 = 10) (value : m.get .X17 = .ofNat 64 n) (limit : m.get .X20 = 6553)
     (budget : reserve + 1 + 13*size xs ≤ gas) :
     ∃ g t y v, reserve ≤ g ∧ exec gas pc%L.lineDigit m = exec g (CPU.returnPC m .X30) t ∧
       Frame m t lineRegs ∧ Cursor stop y t ∧ v ≤ 65529 ∧ t.get .X17 = .ofNat 64 v ∧
       numberFrom (10*n+digitValue xs) xs.tail = (v, (splitArgs y).1) ∧
-      (splitArgs xs).2 = (splitArgs y).2 := by
+      AfterNumber xs y := by
   induction xs using (measure size).wf.induction generalizing n gas m with
   | h xs ih =>
     have len : size xs = 1 + size xs.tail := by
@@ -84,9 +117,7 @@ private theorem loop (cur : Cursor stop xs m) (d : digit (head xs)) (small : n <
       exact size_cons _ _
     have tail := cur.ok.sub (List.tail_suffix xs).subset
     have away := leading_size tail
-    have rest : (splitArgs xs).2 = (splitArgs (spaces xs.tail)).2 := by
-      obtain ⟨c, tail, rfl, _, _, split⟩ := digit_token cur.ok d
-      rw [split_spaces]; exact split
+    have rest := afterDigit cur.ok d
     let num := 10*n+digitValue xs
     have bound : num ≤ 65529 := by unfold num digitValue; unfold digit at d; omega
     obtain ⟨k, rfl⟩ : ∃ k, gas = k+5+4+leading (packed xs.tail)*6+4 :=
@@ -103,7 +134,8 @@ private theorem loop (cur : Cursor stop xs m) (d : digit (head xs)) (small : n <
         ((frame.reg _ (by decide)).trans ten) ((keep.reg _ (by decide)).trans val)
         ((frame.reg _ (by decide)).trans limit) (gas := g) (by omega)
       rw [frame.ret] at run
-      exact ⟨u, t, y, v, left, run, frame.trans saved, last, le, found, result, rest.trans after⟩
+      exact ⟨u, t, y, v, left, run, frame.trans saved, last, le, found, result,
+        ⟨rest.split.trans after.split, rest.resume.trans after.resume, after.reach ∘ rest.reach⟩⟩
     · obtain ⟨u, rfl⟩ := splitGas g 1
       rw [ite_eq_right moreDigits, ite_eq_right moreDigits, more (step%L.lineNumberEnd _), frame.ret]
       exact ⟨u, b, _, num, by omega, rfl, frame, current, bound, (keep.reg _ (by decide)).trans val,
@@ -113,7 +145,7 @@ theorem readReference (cur : Cursor stop xs m) (d : digit (head xs))
     (budget : reserve + 29839 ≤ gas) :
     ∃ g t y v, reserve ≤ g ∧ exec gas pc%L.readLineNumber m = exec g (CPU.returnPC m .X30) t ∧
       Frame m t readRegs ∧ Cursor stop y t ∧ v ≤ 65529 ∧ t.get .X17 = .ofNat 64 v ∧
-      reference xs = some (v, (splitArgs y).1) ∧ (splitArgs xs).2 = (splitArgs y).2 := by
+      reference xs = some (v, (splitArgs y).1) ∧ AfterNumber xs y := by
   let a := ((m.put .X17 0).put .X0 10).put .X20 6553
   have fr : Frame m a readRegs := by unfold a; keep_registers
   have initial : Frame m a [.X17, .X0, .X20] := by unfold a; keep_registers

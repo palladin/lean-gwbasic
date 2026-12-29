@@ -18,7 +18,7 @@ theorem storedSpace : Spaces pc%L.storedSpace pc%L.nextStatement := by
 variable {s : Spec.State} {loc : Option Nat} {m : CPU.State} {gas : Nat}
   {pre post ls : List Line} {l : Line}
 
-theorem Active.suffix (h : Active s loc m) (split : s.work.lines = pre ++ ls) :
+theorem Active.suffix {d} (h : Active s loc m d) (split : s.work.lines = pre ++ ls) :
     m.get .X11 = .ofNat 64 (start pre + (records ls).length) ∧
     start pre + (records ls).length ≤ 61324 ∧ bytesAt m (start pre) (records ls) := by
   have layout : records s.work.lines = records pre ++ records ls := by
@@ -30,7 +30,7 @@ theorem Active.suffix (h : Active s loc m) (split : s.work.lines = pre ++ ls) :
   refine ⟨?_, by unfold start; omega, buf.2⟩
   rw [h.limit, start, layout, List.length_append, start, Nat.add_assoc]
 
-theorem Active.recordAt (h : Active s loc m) (split : s.work.lines = pre ++ l :: post) :
+theorem Active.recordAt {d} (h : Active s loc m d) (split : s.work.lines = pre ++ l :: post) :
     l.number ≤ 65529 ∧ Source l.body ∧ size l.body ≤ 2295 ∧
     start pre + (record l).length ≤ 61324 ∧ bytesAt m (start pre) (record l) := by
   have mem : l ∈ s.work.lines := by rw [split]; simp
@@ -49,7 +49,7 @@ theorem restartLine (h : Active s (some l.number) m) (split : s.work.lines = pre
   change start pre + (3+size l.body) ≤ 61324 at fit
   have lo : 1024 ≤ start pre := Nat.le_add_right _ _
   have mem := Buffer.atStart (Store.source_ok src) len (by omega : 1024 ≤ start pre+2)
-    (by omega) buf.2
+    (by omega) buf.2 (.inl (by omega))
   have lead : leading (packed l.body) ≤ size l.body := leading_le _
   obtain ⟨k, rfl⟩ : ∃ k, gas = k+4+leading (packed l.body)*6+1 :=
     ⟨gas-(5+leading (packed l.body)*6), by omega⟩
@@ -76,7 +76,7 @@ theorem enterRecord (h : Active s loc m) (split : s.work.lines = pre ++ l :: pos
   have limit := (fr.reg .X11 (by decide)).trans h.limit
   have stored := transfer h.stored fr.mem (fr.reg _ (by decide)) (by rw [← program_size]; exact limit)
   have active : Active s (some l.number) a := by
-    refine ⟨h.valid, stored, limit, h.width, (fr.reg _ (by decide)).trans h.column, ?_, ?_⟩
+    refine ⟨h.valid, stored, limit, h.width, (fr.reg _ (by decide)).trans h.column, ?_, h.frames.same fr.mem, ?_⟩
     · simp [a, get_put, mode]
     · rintro n ⟨⟩
       exact ⟨(h.recordAt split).1, by simp [a, get_put, num]⟩

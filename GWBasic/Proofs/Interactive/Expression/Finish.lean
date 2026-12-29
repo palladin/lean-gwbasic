@@ -5,7 +5,7 @@ namespace GWBasic.Proofs.Interactive.Entry.Flow.Expression
 open GWBasic.Core GWBasic.AArch64
 open Kraken.AArch64 (XReg)
 open Spec (Code Token Keyword Expr Value Values NumericType Evaluation Diagnostic spaces)
-open Spec.Parser (operand expression primary rejectAfter trailingError)
+open Spec.Parser (operand expression primary rejectAfter)
 open Packed
 
 namespace Radix
@@ -50,7 +50,7 @@ private theorem negative (a : Acc r n m) (fit : n < 65536) (high : 32768 ≤ n) 
     change ((2^64 - (n % 2^64) + 65535) % 2^64 + 1) % 2^64 = _
     omega
 
-private theorem word (a : Acc r n m) (fit : n < 65536) (gas : Nat) :
+theorem word (a : Acc r n m) (fit : n < 65536) (gas : Nat) :
     ∃ g t, gas ≤ g ∧ exec (gas+9) pc%L.basedEnd m = exec g pc%L.atomEnd t ∧
       Frame m t [.X0,.X17,.X20,.X23] ∧ Holds t (.integer n.toInt16) := by
   let b := compared (m.put .X0 32768) .X17 32768

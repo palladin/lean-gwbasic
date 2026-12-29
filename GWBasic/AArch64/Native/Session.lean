@@ -27,6 +27,10 @@ _gwbasic:
   b startup
 
 Leditor_ready:
+  ldr x27, [x26, #80]
+  cbz x27, submit_editor
+  bl host_tick
+submit_editor:
   strb wzr, [x19]
   ldp x9, x11, [x26]
   b Lsubmit
@@ -34,7 +38,15 @@ Leditor_ready:
 Laccept:
   stp x9, x11, [x26]
   ldp x0, x1, [x26, #16]
-  cbnz x0, file_accepted
+  cbz x0, resume_editor
+  ldrb w2, [x25, #876]
+  cbz w2, file_accepted
+  ldr x2, [x26, #152]
+  cbnz x2, resume_editor
+  bl setup_terminal
+  cbnz w0, terminal_error
+  ldr x1, [x26, #24]
+resume_editor:
   mov x21, x25
   add x22, x21, #255
   mov x19, x21

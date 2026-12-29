@@ -9,6 +9,8 @@ def nextLabel (k : Spec.Keyword) : String :=
   match k with
   | .rem => "literalTail"
   | .data => "dataFields"
+  | .otherwise => "scanElse"
+  | .goSub | .returnSub | .thenDo => "scanDestination"
   | _ => if k.expectsLine then "scanTarget" else "scanPlain"
 
 private def sourceEntry (k : Spec.Keyword) :=

@@ -13,21 +13,30 @@ namespace GWBasic.Proofs.Interactive.Entry.Flow.Expression
 open GWBasic.Core GWBasic.AArch64
 open Kraken.AArch64 (XReg)
 open Spec (Code Token Keyword Expr Value Values NumericType Evaluation Diagnostic spaces)
-open Spec.Parser (operand expression primary rejectAfter trailingError)
+open Spec.Parser (operand expression primary rejectAfter)
 open Packed
 
 variable {s : Spec.State} {p : Spec.Cursor} {m t : CPU.State} {gas stop n : Nat}
   {xs ys tail : Code} {v : Value} {x : Token} {rs : List XReg}
 
+/-- The expression stack starts at 64000. In particular it cannot overwrite
+the converted start and limit while a FOR header is being evaluated. -/
+def Protected (m t : CPU.State) := ∀ {i bs}, bytesAt m i bs → i + bs.length ≤ 1024 → bytesAt t i bs
+
+theorem Protected.keep {a : CPU.State} (h : Protected a m) (fr : Frame m t rs) :
+    Protected a t := fun mem le => (h mem le).same fr.mem
+
 structure Stack where
   ops : List UInt8
   dest : Word
   back : Int64
+  initial : CPU.State
 
 def Stack.push (st : Stack) (b : UInt8) : Stack := {st with ops := st.ops ++ [b]}
 
 structure Saved (st : Stack) (m : CPU.State) : Prop where
   bytes : bytesAt m 64000 st.ops
+  low : Protected st.initial m
   top : m.get .X6 = .ofNat 64 (64000 + st.ops.length)
   dest : m.get .X2 = st.dest
   back : m.get .X28 = st.back.toUInt64.toBitVec
@@ -54,6 +63,7 @@ structure Consumed (xs ys : Code) : Prop where
   weight : Flow.weight ys < Flow.weight xs
   shorter : (splitArgs ys).1.length < (splitArgs xs).1.length
   rest : (splitArgs ys).2 = (splitArgs xs).2
+  extent : xs.length + (splitArgs ys).1.length = ys.length + (splitArgs xs).1.length
 
 theorem token_pos (x : Token) : 1 ≤ tokenWeight x := by
   cases x with
@@ -62,22 +72,46 @@ theorem token_pos (x : Token) : 1 ≤ tokenWeight x := by
 
 theorem Consumed.trans (a : Consumed xs ys) (b : Consumed ys tail) : Consumed xs tail :=
   ⟨b.suffix.trans a.suffix, Nat.lt_trans b.weight a.weight, Nat.lt_trans b.shorter a.shorter,
-    b.rest.trans a.rest⟩
+    b.rest.trans a.rest, by have := a.extent; have := b.extent; omega⟩
 
 theorem Consumed.one (x : Token) (xs : Code)
     (colon : x ≠ .char ':' := by decide) (comment : x ≠ .char '\'' := by decide)
     (quote : x ≠ .char '"' := by decide) : Consumed (x :: xs) xs := by
-  refine ⟨List.suffix_cons _ _, ?_, ?_, ?_⟩
+  refine ⟨List.suffix_cons _ _, ?_, ?_, ?_, ?_⟩
   · rw [weight_cons]; have := token_pos x; omega
   · rw [split_cons _ colon comment quote]; exact Nat.lt_succ_self _
   · rw [split_cons _ colon comment quote]
 
+  · rw [split_cons _ colon comment quote]; simp; omega
+
+private theorem spaceExtent (xs : Code) :
+    xs.length + (splitArgs (Spec.spaces xs)).1.length =
+      (Spec.spaces xs).length + (splitArgs xs).1.length := by
+  induction xs with
+  | nil => rfl
+  | cons x xs ih =>
+    by_cases h : x = .char ' '
+    · subst x
+      rw [split_cons _ (by decide) (by decide) (by decide)]
+      simp only [Spec.spaces, List.dropWhile_cons, beq_self_eq_true, ite_true,List.length_cons] at ih ⊢
+      omega
+    rw [Spec.spaces,List.dropWhile_cons,ite_eq_right (by simpa using h)]
+
 theorem Consumed.spaces (h : Consumed xs ys) : Consumed xs (Spec.spaces ys) := by
   have sub : Spec.spaces ys <:+ ys := List.dropWhile_suffix _
-  refine ⟨sub.trans h.suffix, Nat.lt_of_le_of_lt (weight_le sub) h.weight, ?_, ?_⟩
+  refine ⟨sub.trans h.suffix, Nat.lt_of_le_of_lt (weight_le sub) h.weight, ?_, ?_, ?_⟩
   · rw [split_spaces]
     exact Nat.lt_of_le_of_lt (List.dropWhile_sublist _).length_le h.shorter
   · rw [split_spaces]; exact h.rest
+  · have := h.extent; have := spaceExtent ys; omega
+
+theorem Consumed.drop (h : Consumed xs ys) :
+    xs.drop ((splitArgs xs).1.length - (splitArgs ys).1.length) = ys := by
+  have eq := h.extent
+  obtain ⟨pre,rfl⟩ := h.suffix
+  rw [List.length_append] at eq
+  rw [show (splitArgs (pre ++ ys)).1.length - (splitArgs ys).1.length = pre.length by omega,
+    List.drop_left]
 
 def cost (xs : Code) := 3000 * weight xs + 6 * size xs
 
@@ -126,7 +160,7 @@ abbrev untouched : List XReg := saved ++ [.X1,.X4]
 
 theorem Saved.keep (h : Saved st m) (fr : Frame m t rs)
     (keep : ∀ r ∈ fixed, r ∉ rs := by decide) : Saved st t :=
-  ⟨h.bytes.same fr.mem, (fr.reg _ (keep _ (by decide))).trans h.top,
+  ⟨h.bytes.same fr.mem, Protected.keep h.low fr, (fr.reg _ (keep _ (by decide))).trans h.top,
     (fr.reg _ (keep _ (by decide))).trans h.dest, (fr.reg _ (keep _ (by decide))).trans h.back⟩
 
 theorem Context.move (h : Context s p stop st xs m) (fr : Frame m t rs)

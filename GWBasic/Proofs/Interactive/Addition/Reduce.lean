@@ -48,7 +48,7 @@ private theorem returnInt {z : Int} (fmt : s.get .X15 = 2)
 
 private theorem useInt (left : Holds s (.integer a)) (right : Other s (.integer b))
     (oper : s.get .X8 = opWord op) (bias : s.get .X0 = 32768)
-    (lo : n+1771 ≤ gas) :
+    (lo : n+1773 ≤ gas) :
     Done s (exec gas pc%L.sumInt s) n (Value.binary op (.integer a) (.integer b)) := by
   obtain ⟨j,rfl⟩ := splitGas gas 20
   obtain ⟨g,t,fuel,run,fr,z⟩ := intRun left right oper bias j
@@ -62,7 +62,7 @@ private theorem useInt (left : Holds s (.integer a)) (right : Other s (.integer 
     ((fr.reg _ (by decide)).trans oper) (by omega)).before fr
 
 private theorem bothInt (left : Holds s (.integer a)) (right : Other s (.integer b))
-    (oper : s.get .X8 = opWord op) (lo : n+1772 ≤ gas) :
+    (oper : s.get .X8 = opWord op) (lo : n+1774 ≤ gas) :
     Done s (exec gas pc%L.sumTypes_16 s) n (Value.binary op (.integer a) (.integer b)) := by
   obtain ⟨k,rfl⟩ := splitGas gas 1
   rw [more (step%L.sumTypes_16 _)]
@@ -73,10 +73,10 @@ private theorem bothInt (left : Holds s (.integer a)) (right : Other s (.integer
 private theorem integer (k : NumericType) : width k = 2#64 ↔ k = .integer := by cases k <;> decide
 
 theorem reduce (left : Holds s l) (right : Other s r) (oper : s.get .X8 = opWord op)
-    (lo : n+1776 ≤ gas) :
+    (lo : n+1778 ≤ gas) :
     Done s (exec gas pc%L.sumTypes s) n (Value.binary op l r) := by
   have fallback {g t} (fr : Frame s t []) (different : l.kind ≠ .integer ∨ r.kind ≠ .integer)
-      (enough : n+1751 ≤ g) : Done s (exec g pc%L.sumFloat t) n (Value.binary op l r) := by
+      (enough : n+1753 ≤ g) : Done s (exec g pc%L.sumFloat t) n (Value.binary op l r) := by
     have answer : Value.binary op l r = floating op (precision l.kind r.kind) l r := by
       cases l <;> cases r <;> first | rfl | simp [Value.kind] at different
     rw [answer]

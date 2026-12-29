@@ -7,6 +7,10 @@ namespace GWBasic.Proofs
 
 open GWBasic.Core GWBasic.Proofs.Validation
 
+theorem kraken_productive (s : AArch64.State) :
+    Productive (AArch64.runKraken s).run :=
+  fun n => ⟨n, fun f h => loop_complete AArch64.cycle s f n h⟩
+
 /-- The bound limits the search for a proof. The result quantifies over
 *all* observation depths and independent execution fuel budgets. -/
 theorem file_correct {rows : Batch.Rows} {limit : Nat} (pass : checkFile rows limit = true) :

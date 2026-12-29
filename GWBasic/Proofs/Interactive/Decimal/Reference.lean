@@ -10,7 +10,7 @@ open Kraken.AArch64 (XReg)
 open Reader (chars digit)
 open Spec.Tokenizer (coefficient)
 
-variable {w : Spec.Workspace} {n i gas : Nat} {xs out ds : List UInt8}
+variable {w : Environment} {n i gas : Nat} {xs out ds : List UInt8}
   {target : Bool} {s t : CPU.State} {b : UInt8} {p : Part}
 
 def reference (ds : List UInt8) : List UInt8 :=
@@ -72,8 +72,8 @@ theorem reference_spec (ok : ∀ b ∈ ds, digit b) :
   · rw [ite_eq_left (by assumption), h, Nat.toDigits_zero]; rfl
   · rw [ite_eq_right (by assumption), h.2]
 
-theorem reference_mode (ok : ∀ b ∈ ds, digit b) (c : Char) :
-    Spec.Tokenizer.nextMode true c (Reader.tokens (reference ds)) = true := by
+theorem reference_mode (ok : ∀ b ∈ ds, digit b) (c : Char) (tail : List Char) :
+    Spec.Tokenizer.nextMode true c (Reader.tokens (reference ds)) tail = true := by
   have all : ∀ b ∈ reference ds, digit b := by
     unfold reference
     split
@@ -93,7 +93,7 @@ theorem reference_mode (ok : ∀ b ∈ ds, digit b) (c : Char) :
     simp [Spec.Tokenizer.nextMode, Reader.tokens, chars, ne]
 
 private theorem zero_byte (h : Tape w n i xs out target s)
-    (room : out.length + 1 + 9 * xs.length ≤ 9 * capacity) (gas : Nat) :
+    (room : out.length + 1 + 9 * xs.length ≤ 4095) (gas : Nat) :
     Reached w n xs (out ++ [48]) target pc%L.scan gas (exec (gas+5) pc%L.lineReference_12 s) := by
   let addr := BitVec.ofNat 64 (61440 + out.length)
   let t := (((s.put .X1 48).put .X27 addr).write addr 48).put .X3 (addr + 1)
@@ -102,10 +102,11 @@ private theorem zero_byte (h : Tape w n i xs out target s)
   have work := h.stored.scratch h.room (.inr (by omega)) 48
   have input := h.input.write (a := 61440 + out.length) (b := 48)
     (by simp; omega) h.room (.inr (by simp; omega))
-  have limit : t.get .X11 = .ofNat 64 (1024 + Spec.used w.lines) := by
+  have limit : t.get .X11 = .ofNat 64 (1024 + Spec.used w.work.lines) := by
     simp [t, get_put, get_write, h.limit]
   have next : Tape w n i xs (out ++ [48]) target t := by
-    refine ⟨⟨transfer work rfl ?_ limit, limit, ?_, ?_, ?_⟩, h.legal, h.bound,
+    refine ⟨⟨transfer work rfl ?_ limit, limit, ?_, ?_, ?_,
+      (h.protectedBytes.write (b := 48) (Nat.le_trans w.low (by decide)) h.room (.inr (by have := w.low; omega))).same rfl⟩, h.legal, h.bound,
       by simpa using room, input, h.staged.push h.room 48, ?_, ?_, ?_⟩
     all_goals simp [t, addr, get_put, get_write, h.direct, h.column, h.number, h.source, h.flag,
       BitVec.ofNat_add, BitVec.add_assoc]
@@ -116,7 +117,7 @@ private theorem zero_byte (h : Tape w n i xs out target s)
 
 theorem line_reference (h : Gap w n i xs (out ++ stage none ds) true s)
     (regs : Registers i out none ds s)
-    (room : out.length + 1 + 9 * xs.length ≤ 9 * capacity) (gas : Nat) :
+    (room : out.length + 1 + 9 * xs.length ≤ 4095) (gas : Nat) :
     Reached w n xs (out ++ reference ds) true pc%L.scan gas (exec (gas+14) pc%L.literalTailCheck s) := by
   have point : s.get .X8 = 0 := regs.point
   have flag : s.get .X12 = 1 := h.look.flag

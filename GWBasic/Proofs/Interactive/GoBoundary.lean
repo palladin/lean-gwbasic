@@ -10,7 +10,7 @@ verify_decision expectT L.foldT .. L.expectT_4
 verify_decision expectO L.expectT_20 .. L.expectO_4
 verify_decision boundary L.expectO_32 .. L.checkGotoSuffix_20
 
-variable {w : Spec.Workspace} {n i k gas : Nat} {xs out rest : List UInt8}
+variable {w : Environment} {n i k gas : Nat} {xs out rest : List UInt8}
   {target : Bool} {s : CPU.State}
 
 theorem Probe.test {d : Decision} (code : d.Valid)
@@ -49,7 +49,7 @@ private theorem follows (b : UInt8) (v : Word) : (boundary.eval (CPU.widen b) v)
       if nameChar b then pc%L.scan else pc%L.wideGoto := by decide +kernel
   exact check b
 
-def Result (w : Spec.Workspace) (n : Nat) (xs out : List UInt8) (target : Bool)
+def Result (w : Environment) (n : Nat) (xs out : List UInt8) (target : Bool)
     (reserve : Nat) (run : Cycle Model.State) : Option (List UInt8) → Prop
   | none => Reached w n xs (raw out) target pc%L.scan (reserve + allowance xs) run
   | some tail => Reached w n tail (out ++ [137]) true pc%L.scan (reserve + allowance tail) run
@@ -61,7 +61,7 @@ theorem Probe.accept (h : Probe w n i xs out target k rest s) (gas : Nat) :
   have bound := h.bound
   have space := h.space
   have ready : Tape w n (i+k) rest (out ++ [71,79]) target t := by
-    refine ⟨h.toContext.keep rfl ?_,
+    refine ⟨h.toBase.keep rfl ?_,
       ⟨by omega, fun b hb => h.legal.printable b (h.suffix.subset hb)⟩,
       by omega, ?_, h.ahead, h.staged, ?_, ?_, ?_⟩
     · intro r hr

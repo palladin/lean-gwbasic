@@ -8,6 +8,7 @@ import Tests.Spec.Parser
 import Tests.Spec.Execute
 import Tests.AArch64.Checked
 import Tests.AArch64.Native
+import Tests.Integration.ControlFlow
 import Tests.Integration.Batch
 import Tests.Integration.Numeric
 import Tests.Integration.Session

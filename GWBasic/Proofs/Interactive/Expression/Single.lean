@@ -8,7 +8,7 @@ namespace GWBasic.Proofs.Interactive.Entry.Flow.Expression
 open GWBasic.Core GWBasic.AArch64
 open Kraken.AArch64 (XReg)
 open Spec (Code Token Keyword Expr Value Values NumericType Evaluation Diagnostic spaces)
-open Spec.Parser (operand expression primary rejectAfter trailingError)
+open Spec.Parser (operand expression primary rejectAfter)
 open Packed
 
 variable {s : Spec.State} {p : Spec.Cursor} {m t : CPU.State} {gas stop n : Nat}
@@ -25,9 +25,7 @@ theorem reachAfter (shape : Reach xs) (edge : Boundary xs tail) : Reach tail := 
 abbrev Action := Nat → Value → Spec.Response
 
 def deliver (s : Spec.State) (p : Spec.Cursor) (r : Evaluation Value) (action : Action) :=
-  r.deliver s.column fun col out => match out with
-    | .error d => Spec.report .terminal {s with column := col} p.line d
-    | .ok v => action col v
+  Spec.evaluate .terminal s p.line r fun t v => action t.column v
 
 def whole (s : Spec.State) (p : Spec.Cursor) (xs : Code) (action : Action) :=
   present s p (full s.work.vars xs) fun col v rest =>
@@ -43,7 +41,7 @@ theorem whole_spec (s : Spec.State) (p : Spec.Cursor) (xs : Code) (action : Acti
   generalize Spec.Parser.singleExpression xs = parsed at eq ⊢
   refine Eq.trans ?_ (Eq.trans eq.symm ?_)
   case refine_2 => cases parsed <;> rfl
-  unfold whole present deliver
+  unfold whole present deliver Spec.evaluate
   rw [deliver_bind]
   congr 1
   funext col out
@@ -58,7 +56,7 @@ structure EndTest (pc dst : Int64) : Prop where
     exec (gas+7) pc m = exec g (if (splitArgs xs).1 = [] then dst else pc%L.syntax) t ∧
     Frame m t []
 
-theorem singleCall {pc dst : Int64} (h : Status s p stop m) (cur : Cursor stop xs m)
+theorem singleCall (ops : Operators) {pc dst : Int64} (h : Status s p stop m) (cur : Cursor stop xs m)
     (shape : Reach xs) (free : spaces xs = xs) (test : EndTest pc dst)
     (lo : reserve p + 790000 ≤ gas) (action : Action)
     (finish : ∀ {col g ys v t}, Status {s with column := col} p stop t → Cursor stop ys t →
@@ -67,7 +65,7 @@ theorem singleCall {pc dst : Int64} (h : Status s p stop m) (cur : Cursor stop x
     Sim (whole s p (splitArgs xs).1 action) (exec gas pc%L.atom (m.put .X30 pc.toUInt64.toBitVec)) := by
   have limit := bound cur shape
   unfold whole
-  apply atom h cur shape free pc (budget := reserve p + 1000) (by omega) (by omega)
+  apply atom ops h cur shape free pc (budget := reserve p + 1000) (by omega) (by omega)
   intro col g ys v t used status next source _ held dest fuel
   obtain ⟨j, rfl⟩ := splitGas g 7
   obtain ⟨l, a, low, run, fr⟩ := test.run (gas := j) next

@@ -12,15 +12,15 @@ open Kraken.AArch64 (XReg)
 open Spec.MBF (Precision Magnitude)
 open Packed (Number Normal Storable)
 
-variable {w : Spec.Workspace} {n i gas reserve : Nat} {xs out : List UInt8}
+variable {w : Environment} {n i gas reserve : Nat} {xs out : List UInt8}
   {s t : CPU.State} {prec : Precision} {x : Magnitude}
 
-structure Sink (w : Spec.Workspace) (n i : Nat) (xs out : List UInt8)
+structure Sink (w : Environment) (n i : Nat) (xs out : List UInt8)
     (prec : Precision) (s : CPU.State) : Prop where
   tape : Tape w n i xs out false s
   code : s.get .X15 = widthCode prec
   sign : s.get .X23 = 0
-  room : out.length + 9 + 9*xs.length ≤ 9 * capacity
+  room : out.length + 9 + 9*xs.length ≤ 4095
 
 def protectedRegs : List XReg := [.X15, .X23]
 

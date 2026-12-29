@@ -143,26 +143,28 @@ theorem checkRun_sound {n s t} (pass : checkRun left right [] n s t = true) (f g
   loop_correspond (simulation left right) (related left right .nil s t pass) f g
 end
 
+deriving instance DecidableEq for Spec.Session.State
 deriving instance DecidableEq for AArch64.CPU.State
+deriving instance DecidableEq for AArch64.Model.State
 
 open Batch (Rows)
 
+section
+variable [DecidableEq S] [DecidableEq T] (left : Batch.Driver S) (right : Batch.Driver T)
+
 /-- Submit edits and RUN using the same driver protocol as Batch.load. -/
-private def checkLoad (limit : Nat) : Rows → Spec.State → AArch64.CPU.State → Bool
+def checkLoad (limit : Nat) : Rows → S → T → Bool
   | [], s, t =>
     let cmd := "RUN".toUTF8.data.toList
-    checkCycle (checkRun Spec.batch.step AArch64.Model.batch.step [] limit)
-      (Spec.batch.step (Spec.batch.submit s cmd)) (AArch64.Model.batch.step (AArch64.Model.batch.submit t cmd))
+    checkCycle (checkRun left.step right.step [] limit)
+      (left.step (left.submit s cmd)) (right.step (right.submit t cmd))
   | row :: rest, s, t =>
     checkCycle (checkLoad limit rest)
-      (Spec.batch.step (Spec.batch.submit s row)) (AArch64.Model.batch.step (AArch64.Model.batch.submit t row))
+      (left.step (left.submit s row)) (right.step (right.submit t row))
 
-def checkFile (rows : Rows) (limit : Nat) :=
-  checkLoad limit rows Spec.batch.initial AArch64.Model.batch.initial
-
-private theorem load_sound {limit : Nat} {rows : Rows} {s t}
-    (pass : checkLoad limit rows s t = true) (f g : Nat) :
-    Correspond f g ((Batch.load Spec.batch rows s).run f) ((Batch.load AArch64.Model.batch rows t).run g) := by
+theorem load_sound {limit : Nat} {rows : Rows} {s t}
+    (pass : checkLoad left right limit rows s t = true) (f g : Nat) :
+    Correspond f g ((Batch.load left rows s).run f) ((Batch.load right rows t).run g) := by
   induction rows generalizing s t with
   | nil =>
     rw [checkLoad] at pass
@@ -174,9 +176,14 @@ private theorem load_sound {limit : Nat} {rows : Rows} {s t}
     rw [Batch.load, Batch.load]
     exact Matches.resume (checkCycle_sound (fun _ _ h => h) pass) (fun _ _ h => ih h)
 
+end
+
+def checkFile (rows : Rows) (limit : Nat) :=
+  checkLoad Spec.batch AArch64.Model.batch limit rows Spec.batch.initial AArch64.Model.batch.initial
+
 theorem file_correspond {rows : Rows} {limit : Nat} (pass : checkFile rows limit = true)
     (f g : Nat) :
     Correspond f g ((Batch.run Spec.batch rows).run f) ((Batch.run AArch64.Model.batch rows).run g) :=
-  load_sound pass f g
+  load_sound Spec.batch AArch64.Model.batch pass f g
 
 end GWBasic.Proofs.Validation

@@ -45,6 +45,15 @@ theorem word_size (c : Char) (cs : List Char) :
   · simp [tokenWeight]; omega
   · have := fields_size false (cs.dropWhile wordChar)
     simp only [weight_cons, tokenWeight, weight_chars]; omega
+  · rename_i h
+    unfold Keyword.read at h
+    have test := List.find?_some h
+    have same := beq_iff_eq.mp test
+    have four := congrArg (fun s : String => s.toList.length) same
+    simp only [String.toList_ofList, List.length_map, List.length_cons] at four
+    change 4 = _ at four
+    change 2 + (cs.dropWhile wordChar).length ≤ _
+    omega
   · change 1 + (cs.dropWhile wordChar).length ≤ _
     omega
   · split
@@ -130,13 +139,27 @@ theorem loop_size (fuel : Nat) (target : Bool) (cs : List Char) :
     | nil => exact Nat.zero_le _
     | cons c cs =>
       let part := chunk target c cs
-      have le := ih (nextMode target c part.1) part.2.1
+      have le := ih (nextMode target c part.1 part.2.1) part.2.1
       rw [scanLine.loop, List.length_cons]
       dsimp only
       rw [weight_append]
       exact Nat.le_trans (Nat.add_le_add_left le _) (chunk_size target c cs)
 
 end Lexical
+
+/-- The tokenizer needs two source characters for any floating token.
+This leaves room for the direct line while packing an INPUT reply. -/
+theorem packedWeight (xs : Code) :
+    (xs.flatMap tokenBytes).length ≤ 5 * weight xs := by
+  induction xs with
+  | nil => exact Nat.le_refl _
+  | cons x xs ih =>
+    have bound : (tokenBytes x).length ≤ 5 * tokenWeight x := by
+      cases x with
+      | numeric v => cases v <;> simp [tokenBytes, valueBytes, tokenWeight, littleEndian]
+      | _ => exact (by decide : 1 ≤ 5 * 1)
+    rw [List.flatMap_cons,List.length_append,weight_cons]
+    omega
 
 theorem sourceWeight {xs} (source : Source xs) : weight xs ≤ Core.capacity := by
   obtain ⟨bs, ok, rfl⟩ := source

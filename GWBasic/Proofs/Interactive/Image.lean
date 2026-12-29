@@ -29,10 +29,10 @@ elab "deviceSites%" : term => do
   return Lean.toExpr pcs
 
 set_option maxHeartbeats 8000000 in
-set_option maxRecDepth 8192 in
+set_option maxRecDepth 32768 in
 def pages : List (List Instr) := linkedPages%
 
-set_option maxRecDepth 8192 in
+set_option maxRecDepth 32768 in
 def labels : List (String × Int64) := linkedLabels%
 
 def ports := Std.TreeMap.ofList (deviceSites%.zip Port.all)

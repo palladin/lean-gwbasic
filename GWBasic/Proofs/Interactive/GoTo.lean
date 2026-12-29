@@ -10,7 +10,7 @@ open GWBasic.Core GWBasic.AArch64
 open Reader (chars tokens)
 open Spec.Tokenizer (spacedGoto)
 
-variable {w : Spec.Workspace} {n i k gas reserve : Nat} {xs out rest : List UInt8}
+variable {w : Environment} {n i k gas reserve : Nat} {xs out rest : List UInt8}
   {target : Bool} {s : CPU.State}
 
 def afterO (k : Nat) (xs : List UInt8) :=
@@ -129,7 +129,7 @@ theorem check (h : Candidate w n i xs out [71,79] target s)
     ∃ choice : Option (List UInt8),
       spacedGoto (chars xs) = choice.map chars ∧
       (∀ ys, choice = some ys → ys <:+ xs) ∧
-      Result w n xs out target reserve (exec gas pc%L.scan_after_SYSTEM_52 s) choice := by
+      Result w n xs out target reserve (exec gas pc%L.scan_after_MOD_52 s) choice := by
   obtain ⟨count, tail, parts, first⟩ := split_input xs
   have bound := h.bound
   unfold capacity at bound
@@ -156,7 +156,7 @@ theorem check (h : Candidate w n i xs out [71,79] target s)
       exact fun _ eq => ne (List.cons.inj eq).1
   | succ k =>
     have yes : xs.headD 0 = 32 := by rw [parts, List.replicate_succ, List.cons_append]; rfl
-    rw [ite_eq_left yes, more (step%L.scan_after_SYSTEM_68 _)]
+    rw [ite_eq_left yes, more (step%L.scan_after_MOD_68 _)]
     subst xs
     obtain ⟨v, seen, head, go⟩ := spaces (k+1) look first g
     rw [go]

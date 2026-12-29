@@ -98,7 +98,7 @@ theorem submit_preserves (m : State) {line : List UInt8} (ok : LineOK line)
   unfold capacity at bound
   exact disjoint { m with pc := 0 } 0 (line ++ [0]) (by simp; omega) i hi (by simp; omega)
 
-private theorem submit_get (m : State) (line : List UInt8) (r : Kraken.AArch64.XReg) :
+theorem submit_get (m : State) (line : List UInt8) (r : Kraken.AArch64.XReg) :
     (AArch64.CPU.submit m line).get r = m.get r := by
   suffices ∀ xs : List (UInt8 × Nat), ∀ s : State,
       (xs.foldl (fun w (b, i) => w.write (.ofNat 64 i) b) s).get r = s.get r from
@@ -161,20 +161,23 @@ structure Stored (w : Spec.Workspace) (m : State) : Prop where
   current : m.get .X9 = .ofNat 64 w.current
   limit : (w.lines = [] ∧ m.get .X11 = 0) ∨ m.get .X11 = .ofNat 64 (1024 + Spec.used w.lines)
   listing : bytesAt m 1024 (w.lines.flatMap record)
+  idle : bytesAt m 876 [0]
   typed : ∀ i k, (scalar w i k).kind = k
   values : ∀ i k, bytesAt m (slot i k) (valueBytes (scalar w i k))
 
 theorem Stored.initial : Stored {} {} := by
-  refine ⟨by decide, ?_, Or.inl ⟨rfl, ?_⟩, ?_, ?_, ?_⟩
+  refine ⟨by decide, ?_, Or.inl ⟨rfl, ?_⟩, ?_, ?_, ?_, ?_⟩
   · simp [State.get]
   · simp [State.get]
   · simp [bytesAt]
+  · intro j hj; have : j = 0 := by simpa using hj
+    subst j; simp [State.read]
   · intro i k; cases k <;> rfl
   · intro i k j hj
     cases k <;> simp [State.read, scalar, storageValue, Spec.Values.read, Spec.Value.zero, valueBytes,
       littleEndian, show (Int16.toUInt16 0).toNat = 0 by rfl]
 
-private theorem preserve_bytes {line : List UInt8} (ok : LineOK line)
+theorem preserve_bytes {line : List UInt8} (ok : LineOK line)
     {m start bs} (has : bytesAt m start bs)
     (lo : 256 ≤ start) (hi : start + bs.length ≤ 65536) :
     bytesAt (AArch64.CPU.submit m line) start bs := by
@@ -184,7 +187,7 @@ private theorem preserve_bytes {line : List UInt8} (ok : LineOK line)
 
 theorem Stored.submit {w m line} (h : Stored w m) (ok : LineOK line) :
     Stored w (AArch64.CPU.submit m line) := by
-  refine ⟨h.capacity, ?_, ?_, ?_, h.typed, ?_⟩
+  refine ⟨h.capacity, ?_, ?_, ?_, preserve_bytes ok h.idle (by decide) (by decide), h.typed, ?_⟩
   · rw [submit_get]; exact h.current
   · rw [submit_get]; exact h.limit
   · apply preserve_bytes ok h.listing (by decide)

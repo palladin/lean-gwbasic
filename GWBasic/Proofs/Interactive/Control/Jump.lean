@@ -109,7 +109,7 @@ theorem jump (h : Active s p.line m) (place : Place s.work m stop p.line p.follo
   | mk origin code following =>
     dsimp only at h act place ⊢
     cases place with
-    | direct =>
+    | direct _ =>
       rw [ite_eq_left (by decide)]
       exact target act small value (by omega)
     | @stored pre l post split pos endPtr =>

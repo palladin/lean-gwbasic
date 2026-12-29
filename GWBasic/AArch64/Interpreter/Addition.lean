@@ -12,59 +12,7 @@ open Kraken.AArch64 Kraken.AArch64.Parser
 set_option maxRecDepth 8192
 set_option maxHeartbeats 3000000
 
-/-! The operator stack grows from X6. An infix frame is a packed left
-operand followed by its width, the operator and a zero tag. Each frame
-consumes at least two source tokens and occupies at most eleven bytes.
-Unary minus binds first. Only an incoming product can delay a pending
-sum. Equal precedence always reduces from the left. -/
-
-def addStack : Kraken.AArch64.Program := ⸨prog|
-atomReady:
-  movz x0, #64000
-  cmp x6, x0
-  b.eq productTest
-  sub x0, x6, #1
-  add x27, x25, w0, uxth
-  ldrb w8, [x27]
-  cmp x8, #45
-  b.eq popOperator
-  cmp x8, #0
-  b.eq pendingOp
-productTest:
-  cmp x1, #42
-  b.eq sumPush
-sumTest:
-  cmp x1, #43
-  b.eq sumPush
-  cmp x1, #45
-  b.eq sumPush
-  b popOperator
-sumPush:
-  mov x19, x6
-  bl writePacked
-  add x6, x6, x15
-  add x27, x25, w6, uxth
-  strb w15, [x27]
-  add x6, x6, #1
-  add x27, x25, w6, uxth
-  strb w1, [x27]
-  add x6, x6, #1
-  movz x23, #0
-  add x27, x25, w6, uxth
-  strb w23, [x27]
-  add x6, x6, #1
-  movz x17, #0
-  movz x15, #2
-  movz x14, #0
-  b unaryNext
-pendingOp:
-  cmp x1, #42
-  b.ne sumReduce
-  sub x0, x6, #2
-  add x27, x25, w0, uxth
-  ldrb w8, [x27]
-  cmp x8, #42
-  b.ne sumPush
+def sumReduce : Kraken.AArch64.Program := ⸨prog|
 sumReduce:
   mov x3, x23
   mov x5, x15
@@ -157,7 +105,10 @@ sumPromote:
   movz x5, #2
   udiv x5, x23, x5
   sub x23, x23, x5, lsl #1
-  bl convert
+  bl convert⸩
+
+def sumFloatOp : Kraken.AArch64.Program := ⸨prog|
+sumFloatOp:
   cmp x5, #42
   b.eq productFloat
 sumSign:

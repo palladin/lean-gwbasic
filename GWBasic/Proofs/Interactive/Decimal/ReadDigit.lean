@@ -9,7 +9,7 @@ open Kraken.AArch64 (XReg)
 open Reader (chars digit)
 open Spec.Tokenizer (coefficient)
 
-variable {w : Spec.Workspace} {n i gas : Nat} {xs out ds : List UInt8}
+variable {w : Environment} {n i gas : Nat} {xs out ds : List UInt8}
   {target : Bool} {s t : CPU.State} {b : UInt8} {p : Part}
 
 def stable : List XReg := [.X9, .X11, .X24, .X13, .X7, .X2, .X3, .X12]

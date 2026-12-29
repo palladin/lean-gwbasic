@@ -14,15 +14,15 @@ def installed (image : Machine.Image) : Bool :=
     image.ports.toList == Image.ports.toList &&
     Image.labels.all (fun (name, destination) => image.labels.label? name == some destination)
 
-set_option maxHeartbeats 13000000 in
-set_option maxRecDepth 32000 in
+set_option maxHeartbeats 24000000 in
+set_option maxRecDepth 48000 in
 private theorem linked :
-    (checkedProgram.toOption.any fun g => installed g.image) = true := by
+    ((Machine.indexCode Interpreter.code).toOption.any installed) = true := by
   decide +kernel
 
 theorem layout : installed program = true := by
   have ok := linked
-  rw [interpreter_loaded] at ok
+  rw [indexed] at ok
   exact ok
 
 private theorem facts :

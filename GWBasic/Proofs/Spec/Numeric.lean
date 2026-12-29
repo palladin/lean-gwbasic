@@ -38,13 +38,13 @@ private theorem read_other {x y : Variable} (ne : y ≠ x) (vars : Values) :
 def outcome : Evaluation α → Option α
   | .error _ => none
   | .ok value => some value
-  | .overflow rest => outcome rest
+  | .overflow rest | .divisionByZero rest => outcome rest
 
 private theorem outcome_bind (result : Evaluation α) (next : α → Evaluation β) :
     outcome (result.bind next) = (outcome result).bind (fun v => outcome (next v)) := by
   induction result with
   | ok _ | error _ => rfl
-  | overflow _ ih => exact ih
+  | overflow _ ih | divisionByZero _ ih => exact ih
 
 theorem coerced_kind {dest v result} (h : outcome (Value.coerceTo dest v) = some result) :
     result.kind = dest := by
@@ -71,7 +71,7 @@ theorem assign_spec {before after : Values} {x : Variable} {v : Value}
   cases cv : outcome (v.coerceTo x.kind) with
   | none => simp [cv] at h
   | some w =>
-    simp [cv, outcome] at h
+    simp [cv, outcome, Values.write] at h
     cases h
     have eq := coerced_kind cv
     refine ⟨?_, ?_, ?_⟩

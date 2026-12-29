@@ -24,7 +24,7 @@ private theorem next_spec (b : UInt8) (v : Word) :
       (if nameChar b then pc%L.wordChar else pc%L.matchKeyword, CPU.widen (upper b)) := by decide +kernel
   exact check b
 
-variable {w : Spec.Workspace} {n i gas : Nat} {xs out : List UInt8}
+variable {w : Environment} {n i gas : Nat} {xs out : List UInt8}
   {target : Bool} {s : CPU.State} {b : UInt8}
 
 private theorem one (h : Tape w n i (b :: xs) out target s)
@@ -76,7 +76,7 @@ theorem candidate (h : Tape w n i (b :: xs) out target s)
       rw [List.headD_cons, ite_eq_right no] at run
       exact ⟨_, g, t, enough, kept, link, run⟩
 
-structure Candidate (w : Spec.Workspace) (n i : Nat) (xs out name : List UInt8)
+structure Candidate (w : Environment) (n i : Nat) (xs out name : List UInt8)
     (target : Bool) (s : CPU.State) : Prop extends Tape w n i xs (out ++ name) target s where
   start : s.get .X14 = .ofNat 64 (61440 + out.length)
   size : s.get .X6 = .ofNat 64 name.length

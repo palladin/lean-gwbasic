@@ -8,7 +8,7 @@ namespace GWBasic.Proofs.Interactive.Entry.Flow.Expression
 open GWBasic.Core GWBasic.AArch64
 open Kraken.AArch64 (XReg)
 open Spec (Code Token Keyword Expr Value Values NumericType Evaluation Diagnostic spaces)
-open Spec.Parser (operand expression primary rejectAfter trailingError)
+open Spec.Parser (operand expression primary rejectAfter)
 open Packed
 
 variable {s : Spec.State} {p : Spec.Cursor} {m t : CPU.State} {gas stop n : Nat}
@@ -128,6 +128,7 @@ private theorem locate (ix : m.get .X19 = .ofNat 64 i.val) (cur : Cursor stop xs
 
 structure Spelling (c : Char) (xs ys : Code) (k : NumericType) : Prop where
   parse : Spec.Parser.variableName c (splitArgs xs).1 = (⟨c,k⟩, (splitArgs ys).1)
+  whole : Spec.Parser.variableName c xs = (⟨c,k⟩,ys)
   used : Consumed (.char c :: xs) ys
   shape : Reach ys
   free : spaces ys = ys
@@ -136,7 +137,7 @@ private theorem adjacent {k : NumericType} (shape : Reach xs) (cur : Cursor stop
     (adj : suffix (head xs) = some k) :
     ∃ ch ys, xs = .char ch :: ys ∧
       Spec.Parser.variableName c (splitArgs xs).1 = (⟨c,k⟩, (splitArgs (spaces ys)).1) ∧
-      Consumed xs ys ∧ Reach (spaces ys) := by
+      Spec.Parser.variableName c xs = (⟨c,k⟩,spaces ys) ∧ Consumed xs ys ∧ Reach (spaces ys) := by
   unfold suffix at adj
   split at adj
   · rename_i eq
@@ -145,7 +146,7 @@ private theorem adjacent {k : NumericType} (shape : Reach xs) (cur : Cursor stop
       (head_char (b := 37) cur.ok (by decide) (by decide)).mp eq
     subst xs
     exact ⟨_, ys, rfl, by rw [split_cons _ (by decide) (by decide) (by decide), split_spaces]; rfl,
-      Consumed.one _ _, shape.tail.spaces⟩
+      rfl, Consumed.one _ _, shape.tail.spaces⟩
   split at adj
   · rename_i eq
     cases adj
@@ -153,7 +154,7 @@ private theorem adjacent {k : NumericType} (shape : Reach xs) (cur : Cursor stop
       (head_char (b := 35) cur.ok (by decide) (by decide)).mp eq
     subst xs
     exact ⟨_, ys, rfl, by rw [split_cons _ (by decide) (by decide) (by decide), split_spaces]; rfl,
-      Consumed.one _ _, shape.tail.spaces⟩
+      rfl, Consumed.one _ _, shape.tail.spaces⟩
   split at adj
   · rename_i eq
     cases adj
@@ -161,7 +162,7 @@ private theorem adjacent {k : NumericType} (shape : Reach xs) (cur : Cursor stop
       (head_char (b := 33) cur.ok (by decide) (by decide)).mp eq
     subst xs
     exact ⟨_, ys, rfl, by rw [split_cons _ (by decide) (by decide) (by decide), split_spaces]; rfl,
-      Consumed.one _ _, shape.tail.spaces⟩
+      rfl, Consumed.one _ _, shape.tail.spaces⟩
   cases adj
 
 private theorem implicitType (cur : Cursor stop xs m) (adj : suffix (head xs) = none) :
@@ -182,6 +183,11 @@ private theorem implicitType (cur : Cursor stop xs m) (adj : suffix (head xs) = 
   · exact fun ys e => int ⟨ys,e⟩
   · exact fun ys e => dbl ⟨ys,e⟩
   · exact fun ys e => one ⟨ys,e⟩
+
+private theorem implicitWhole (adj : suffix (head xs) = none) :
+    Spec.Parser.variableName c xs = (⟨c,.single⟩,spaces xs) := by
+  rw [Spec.Parser.variableName]
+  all_goals intro ys e; rw [e] at adj; cases adj
 
 theorem plain {c : Char} (letter : 65 ≤ c.toNat ∧ c.toNat < 91) :
     c ≠ ':' ∧ c ≠ '\'' ∧ c ≠ '"' ∧ c ≠ ' ' ∧ c ≠ '+' ∧ c ≠ '-' ∧ c ≠ '(' := by
@@ -221,11 +227,11 @@ theorem call (cur : Cursor stop (.char c :: xs) m) (shape : Reach (.char c :: xs
     obtain ⟨t, read, ft, out⟩ := skip after.toBuffer after.ptr q
     rw [prior.ret, ret] at read
     exact ⟨q, t, spaces xs, .single, i, by omega, read, before.trans (ft.weaken (by decide)), out,
-      ⟨implicitType after adj, ate.spaces, tail.spaces, spaces_twice _⟩, char,
+      ⟨implicitType after adj, implicitWhole adj, ate.spaces, tail.spaces, spaces_twice _⟩, char,
       (ft.reg _ (by decide)).trans fmt, (ft.reg _ (by decide)).trans pos⟩
   | some k =>
     rw [adj] at fmt pos
-    obtain ⟨ch, ys, rfl, parse, sub, shape⟩ := adjacent (c := c) tail after adj
+    obtain ⟨ch, ys, rfl, parse, whole, sub, shape⟩ := adjacent (c := c) tail after adj
     have le := leading_size after.ok.tail
     have sz := size_le sub.suffix
     obtain ⟨q, rfl⟩ : ∃ q, l = q+5+leading (packed ys)*5+1 :=
@@ -233,8 +239,33 @@ theorem call (cur : Cursor stop (.char c :: xs) m) (shape : Reach (.char c :: xs
     obtain ⟨t, read, ft, out⟩ := next after.toBuffer after.ptr rfl q
     rw [prior.ret, ret] at read
     exact ⟨q, t, spaces ys, k, i, by omega, read, before.trans (ft.weaken (by decide)), out,
-      ⟨parse, ate.trans sub.spaces, shape, spaces_twice _⟩, char,
+      ⟨parse, whole, ate.trans sub.spaces, shape, spaces_twice _⟩, char,
       (ft.reg _ (by decide)).trans fmt, (ft.reg _ (by decide)).trans pos⟩
+
+/-- INPUT and FOR both parse a variable at a statement boundary. -/
+theorem noName (cur : Cursor stop xs m) (shape : Reach xs) (bad : ¬letter (head xs)) :
+    Spec.variable? (splitArgs xs).1 = none := by
+  cases xs with
+  | nil => rfl
+  | cons x xs =>
+    rw [splitArgs,Spec.Parser.splitStatement.split]
+    split
+    · rfl
+    split
+    · rfl
+    cases x with
+    | char c =>
+      have no := mt (nameTest cur).mpr bad
+      have alpha : c.isAlpha = false := Bool.eq_false_iff.mpr (mt (upperChar (shape.shape.char rfl)).mp no)
+      simp [Spec.variable?, alpha]
+    | _ => rfl
+
+theorem parsedName {c : Char} {kind : NumericType} (shape : Reach (.char c :: xs))
+    (name : 65 ≤ c.toNat ∧ c.toNat < 91) (sp : Spelling c xs ys kind) :
+    Spec.variable? (splitArgs (.char c :: xs)).1 = some (⟨c,kind⟩,(splitArgs ys).1) := by
+  have no := plain name
+  rw [split_cons _ (by simp [no.1]) (by simp [no.2.1]) (by simp [no.2.2.1])]
+  simp [Spec.variable?, (upperChar (shape.shape.char rfl)).mpr name, sp.parse]
 
 end Scalar
 

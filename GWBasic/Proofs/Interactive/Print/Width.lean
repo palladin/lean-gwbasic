@@ -125,7 +125,8 @@ theorem preserve (h : Status s p stop m) (cur : Cursor stop xs m)
     (fr : Scratch 64512 m t Format.saved) : Status s p stop t ∧ Cursor stop xs t := by
   have a := h.active
   refine ⟨⟨⟨a.valid, fr.stored (by decide) a.stored, (fr.reg _ (by decide)).trans a.limit, a.width,
-    (fr.reg _ (by decide)).trans a.column, (fr.reg _ (by decide)).trans a.direct, ?_⟩,
+    (fr.reg _ (by decide)).trans a.column, (fr.reg _ (by decide)).trans a.direct,
+    a.frames.preserve (fun buf window => fr.low buf (by omega)), ?_⟩,
     h.place.keep (fr.reg _ (by decide)) rfl, h.source⟩, fr.buffer (by decide) cur.toBuffer,
     (fr.reg _ (by decide)).trans cur.ptr, (fr.reg _ (by decide)).trans cur.val⟩
   exact fun n eq => ⟨(a.location n eq).1, (fr.reg _ (by decide)).trans (a.location n eq).2⟩

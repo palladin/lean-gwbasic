@@ -31,17 +31,21 @@ def submitted (t : MachineState) : Option (List UInt8) :=
     Mem.loadBytes t.data.dmem 0x600 (endPos - 0x600)
   else none
 
-def execute := advance (Machine.transition .terminal program)
-  accept State.running (fun t => { t with pc := offset 1 }) slice
+def executeWith (image : Machine.Image) (device : Device) (gas : Nat) :=
+  advance (Machine.transition device image)
+    accept State.running (fun t => { t with pc := offset 1 }) gas
 
-def cycle : State → Cycle State
+def cycleWith (image : Machine.Image) (device : Device) (gas : Nat) : State → Cycle State
   | .input editor work =>
     if Keyboard.PC.decode editor.pc = .ready then
       match submitted editor with
-      | some line => execute none (Machine.submit work line)
+      | some line => executeWith image device gas none (Machine.submit work line)
       | none => .pure (.done (.error (.cpu "Invalid submitted line buffer")))
     else mapNext (fun e => .input e work) (Keyboard.cycle editor)
-  | .running cap work => execute cap work
+  | .running cap work => executeWith image device gas cap work
+
+def execute := executeWith program .terminal slice
+def cycle := cycleWith program .terminal slice
 
 def runKraken : State → Execution := loop cycle
 

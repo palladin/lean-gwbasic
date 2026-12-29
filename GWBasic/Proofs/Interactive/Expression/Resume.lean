@@ -8,7 +8,7 @@ namespace GWBasic.Proofs.Interactive.Entry.Flow.Expression
 open GWBasic.Core GWBasic.AArch64
 open Kraken.AArch64 (XReg)
 open Spec (Code Token Keyword Expr Value Values NumericType Evaluation Diagnostic spaces)
-open Spec.Parser (operand expression primary rejectAfter trailingError)
+open Spec.Parser (operand expression primary rejectAfter)
 open Packed
 
 variable {s : Spec.State} {p : Spec.Cursor} {m t : CPU.State} {gas stop n : Nat}
@@ -22,7 +22,7 @@ def opcode : Option NumericType → UInt8
   | some k => (bytes k).toUInt8
 
 theorem resumeMinus (h : Context s p stop (st.push 45) ys m) (val : Holds m v)
-    (used : Consumed xs ys) (clean : operator (splitArgs ys).1 = false)
+    (used : Consumed xs ys)
     (base : reserve p ≤ budget) (lo : budget + cost ys + 679 ≤ gas)
     (k : Success s p stop st xs budget finish) :
     Sim (finish s.column v.negate (splitArgs ys).1) (exec gas pc%L.popOperator m) := by
@@ -31,7 +31,6 @@ theorem resumeMinus (h : Context s p stop (st.push 45) ys m) (val : Holds m v)
   obtain ⟨g, t, fuel, step, fr, out⟩ := Conversion.negate held j
   rw [run, ite_eq_left rfl, step]
   have result := resolved (ctx.keep fr) out used base (by omega : budget + cost ys + 308 ≤ g) finish k
-  rw [check, ite_eq_right (by simp [clean])] at result
   exact result
 
 private theorem coerce {dest : NumericType} (h : Context s p stop st ys m) (val : Holds m v)

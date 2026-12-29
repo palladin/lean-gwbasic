@@ -10,7 +10,7 @@ open GWBasic.Core GWBasic.AArch64
 open Reader (chars tokens)
 open Spec.Tokenizer (chunk nextMode)
 
-variable {w : Spec.Workspace} {n i gas reserve : Nat} {xs out : List UInt8}
+variable {w : Environment} {n i gas reserve : Nat} {xs out : List UInt8}
   {target : Bool} {s : CPU.State} {b : UInt8}
 
 def allowance (xs : List UInt8) := 3072 * xs.length
@@ -26,12 +26,12 @@ def ModeOK (expected actual : Bool) (tail : List UInt8) : Prop :=
 /-- The suffix and warning flag come from the source operation. The
 corresponding instruction sequence must reach the top of the scanner
 with precisely those bytes staged and the same line-reference mode. -/
-def Chunk (w : Spec.Workspace) (n : Nat) (b : UInt8) (xs out : List UInt8)
+def Chunk (w : Environment) (n : Nat) (b : UInt8) (xs out : List UInt8)
     (target : Bool) (reserve : Nat) (run : Cycle Model.State) : Prop :=
   ∃ (ts : Spec.Code) (tail : List UInt8) (overflow : Bool),
     tail.length ≤ xs.length ∧ chunk target (char b) (chars xs) = (ts, chars tail, overflow) ∧
     ∃ (actual : Bool) (rest : Cycle Model.State),
-      ModeOK (nextMode target (char b) ts) actual tail ∧
+      ModeOK (nextMode target (char b) ts (chars tail)) actual tail ∧
       Reached w n tail (out ++ ts.flatMap tokenBytes) actual
         pc%L.scan (reserve + 4 + allowance tail) rest ∧
       run = if overflow then warning rest else rest
@@ -87,11 +87,14 @@ theorem punctuation_copy : Handler pc%L.copyChar := by
     simp only [List.length_cons] at enough
     omega)
   rw [fold] at val
-  have mode : nextMode target (char b) [.char (char b)] = if b = 58 then false else target := by
-    have : ∀ b : UInt8, nextMode target (char b) [.char (char b)] =
-        if b = 58 then false else target := by
-      cases target <;> decide +kernel
-    exact this b
+  have mode : nextMode target (char b) [.char (char b)] (chars xs) =
+      if b = 58 then false else target := by
+    have colon : char b = ':' ↔ b = 58 := by
+      exact ⟨fun h => beq_iff_eq.mp ((char_is b 58).symm.trans (beq_iff_eq.mpr h)),
+        fun h => h ▸ rfl⟩
+    by_cases eq : b = 58
+    · subst b; rfl
+    simp [nextMode, eq, mt colon.mp eq]
   refine ⟨[.char (char b)], xs, false, Nat.le_refl _, spec, _, _, Or.inl rfl, ?_, rfl⟩
   rw [mode, show [Spec.Token.char (char b)].flatMap tokenBytes = [b] from packed_chars [b]]
   obtain ⟨j, g, t, kept, spare, go⟩ := ordinary_copy h val k

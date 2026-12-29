@@ -17,14 +17,18 @@ def boot : State := .input Spec.Keyboard.boot {}
 def accept (line : List UInt8) (w : CPU.State) : State :=
   .input ⟨.editing, line.take capacity⟩ w
 
-def execute := advance (CPU.transition .terminal program) accept State.running
-  (fun w => { w with pc := offset 1 }) slice
+def executeWith (image : Machine.Image) (device : Device) (gas : Nat) :=
+  advance (CPU.transition device image) accept State.running
+    (fun w => { w with pc := offset 1 }) gas
 
-def cycle : State → Cycle State
+def cycleWith (image : Machine.Image) (device : Device) (gas : Nat) : State → Cycle State
   | .input editor work =>
-    if editor.phase = .ready then execute none (CPU.submit work editor.line)
+    if editor.phase = .ready then executeWith image device gas none (CPU.submit work editor.line)
     else mapNext (fun e => .input e work) (Spec.Keyboard.cycle editor)
-  | .running cap work => execute cap work
+  | .running cap work => executeWith image device gas cap work
+
+def execute := executeWith program .terminal slice
+def cycle := cycleWith program .terminal slice
 
 def session : State → Execution := loop cycle
 

@@ -1,7 +1,7 @@
 import GWBasic.Core.Display
 import GWBasic.Proofs.Correctness
 
-open GWBasic.Core GWBasic.Proofs
+open GWBasic.Core GWBasic.Proofs GWBasic.Proofs.Validation
 
 private def usage := "Usage: lake exe verify [--session] FILE [SEARCH_DEPTH]"
 

@@ -37,7 +37,18 @@ def keywords : List Keyword := [
   ⟨"CSNG", 0xd9, "syntax", "scanPlain"⟩,
   ⟨"CDBL", 0xda, "syntax", "scanPlain"⟩,
   -- A private single-byte encoding for the extended SYSTEM token.
-  ⟨"SYSTEM", 0xfe, "system", "scanPlain"⟩]
+  ⟨"SYSTEM", 0xfe, "system", "scanPlain"⟩,
+  ⟨"FOR", 0x82, "forLoop", "scanPlain"⟩,
+  ⟨"NEXT", 0x83, "nextLoop", "scanPlain"⟩,
+  ⟨"INPUT", 0x85, "inputCmd", "scanPlain"⟩,
+  ⟨"IF", 0x8b, "ifCmd", "scanPlain"⟩,
+  ⟨"GOSUB", 0x8d, "goSub", "scanDestination"⟩,
+  ⟨"RETURN", 0x8e, "returnSub", "scanDestination"⟩,
+  ⟨"ELSE", 0xa1, "endLine", "scanElse"⟩,
+  ⟨"TO", 0xcc, "syntax", "scanPlain"⟩,
+  ⟨"THEN", 0xcd, "syntax", "scanDestination"⟩,
+  ⟨"STEP", 0xcf, "syntax", "scanPlain"⟩,
+  ⟨"MOD", 0xf3, "syntax", "scanPlain"⟩]
 
 #guard (keywords.map (·.token)).Nodup
 #guard (keywords.map (·.word)).Nodup

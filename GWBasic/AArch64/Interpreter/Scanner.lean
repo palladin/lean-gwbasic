@@ -406,6 +406,10 @@ radixCopy:
 /-- Terminate the token stream and route edits to the store. -/
 def finishScan : Kraken.AArch64.Program := ⸨prog|
 scanned:
+  movz x0, #63240
+  cmp x3, x0
+  b.cs answerReady
+terminateScan:
   movz x1, #0
   add x27, x25, w3, uxth
   strb w1, [x27]
@@ -422,5 +426,6 @@ selectMode:
   cmp x7, x0
   b.ne edit
   b statement⸩
+
 
 end GWBasic.AArch64.Interpreter

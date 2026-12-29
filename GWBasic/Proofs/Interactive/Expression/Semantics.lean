@@ -9,7 +9,7 @@ namespace GWBasic.Proofs.Interactive.Entry.Flow.Expression
 
 open GWBasic.Core
 open Spec (Code Token Keyword Expr Value Values NumericType Evaluation Diagnostic spaces)
-open Spec.Parser (operand factor expression primary rejectAfter trailingError)
+open Spec.Parser (operand expression primary rejectAfter)
 
 abbrev Result := Evaluation (Value × Code)
 
@@ -17,15 +17,10 @@ def read (vars : Values) : Except Diagnostic (Expr × Code) → Result
   | .error d => .error d
   | .ok (e, rest) => (e.eval vars).bind fun v => .ok (v, rest)
 
-def evaluate (vars : Values) (xs : Code) := read vars (factor xs)
+def evaluate (vars : Values) (xs : Code) := read vars (operand xs)
 def full (vars : Values) (xs : Code) := read vars (expression xs)
 
-def operator : Code → Bool
-  | .char op :: _ => op == '/'
-  | _ => false
-
-def check (rest : Code) (v : Value) : Result :=
-  if operator rest then .error (trailingError rest) else .ok (v, rest)
+def check (rest : Code) (v : Value) : Result := .ok (v, rest)
 
 def close (kind : Option NumericType) : Value × Code → Result
   | (v, .char ')' :: rest) =>
@@ -49,27 +44,11 @@ theorem deliver_bind (r : Evaluation α) (f : α → Evaluation β) (column : Na
 variable {xs rest : Code} {e : Expr} {d : Diagnostic}
 
 theorem failed (vars : Values) (h : operand xs = .error d) : evaluate vars xs = .error d := by
-  rw [evaluate, factor, h]; rfl
+  rw [evaluate, h]; rfl
 
 theorem parsed (vars : Values) (h : operand xs = .ok (e, rest)) :
     evaluate vars xs = (e.eval vars).bind (check rest) := by
-  rw [evaluate, factor, h]
-  cases rest with
-  | nil => rfl
-  | cons x tail =>
-    cases x with
-    | char op =>
-      by_cases test : op = '/'
-      · have checked : check (.char op :: tail) = fun _ => .error (trailingError (.char op :: tail)) := by
-          funext v
-          simp [check, operator, test]
-        rw [checked]
-        cases e <;> simp [read, bind, Except.bind, pure, Except.pure, rejectAfter,
-          test, Expr.eval, Evaluation.bind, bind_assoc]
-      · simp [read, bind, Except.bind, pure, Except.pure, test]
-        unfold check
-        simp [operator, test]
-    | _ => rfl
+  rw [evaluate, h]; rfl
 
 theorem operand_spaces (xs : Code) : operand (spaces xs) = operand xs := by
   induction xs with
@@ -84,11 +63,11 @@ theorem operand_spaces (xs : Code) : operand (spaces xs) = operand xs := by
 
 theorem evaluate_spaces (vars : Values) (xs : Code) : evaluate vars (spaces xs) = evaluate vars xs := by
   unfold evaluate
-  rw [factor, operand_spaces, ← factor]
+  rw [operand_spaces]
 
 theorem plus (vars : Values) (xs : Code) : evaluate vars (.char '+' :: xs) = evaluate vars xs := by
   unfold evaluate
-  rw [factor, operand, ← factor]
+  rw [operand]
 
 theorem minus (vars : Values) (xs : Code) :
     evaluate vars (.char '-' :: xs) =
@@ -99,8 +78,7 @@ theorem minus (vars : Values) (xs : Code) :
     obtain ⟨e, rest⟩ := pair
     have neg : operand (.char '-' :: xs) = .ok (.negate e, rest) := by rw [operand, h]; rfl
     rw [parsed vars neg, parsed vars h, Expr.eval, bind_assoc, bind_assoc]
-    simp only [check, Evaluation.bind]
-    split <;> rfl
+    rfl
 
 private theorem spaces_id (xs : Code) : spaces (spaces xs) = spaces xs := by
   induction xs with
@@ -110,13 +88,14 @@ private theorem spaces_id (xs : Code) : spaces (spaces xs) = spaces xs := by
     · subst t; exact ih
     · simp [spaces, h]
 
-theorem term_spaces (level : Spec.Parser.Level) (xs : Code) :
-    Spec.Parser.term level (spaces xs) = Spec.Parser.term level xs := by
-  have same : factor (spaces xs) = factor xs := by rw [factor, operand_spaces, ← factor]
-  cases level <;> simp only [Spec.Parser.term, same, spaces_id]
+theorem level_spaces (n : Nat) (xs : Code) :
+    Spec.Parser.level n (spaces xs) = Spec.Parser.level n xs := by
+  induction n with
+  | zero => simp only [Spec.Parser.level, operand_spaces]
+  | succ n ih => simp only [Spec.Parser.level, ih, spaces_id]
 
 theorem full_spaces (vars : Values) (xs : Code) : full vars (spaces xs) = full vars xs := by
-  rw [full, expression, term_spaces, spaces_id, ← expression, ← full]
+  simp only [full, expression, level_spaces]
 
 def wrap (kind : Option NumericType) (e : Expr) :=
   match kind with
@@ -229,7 +208,7 @@ theorem single (vars : Values) (xs : Code) :
       generalize e.eval vars = r
       induction r with
       | ok | error => rfl
-      | overflow r ih => rw [Evaluation.bind, ← ih]
+      | overflow r ih | divisionByZero r ih => rw [Evaluation.bind, ← ih]
     | cons x xs =>
       cases e <;> rfl
 

@@ -167,6 +167,24 @@ private def withKeyboard (trace : Bool) (action : IO UInt32) : IO UInt32 := do
   finally
     discard <| stty #[saved]
 
+/-- File programs can enter the same line editor through INPUT. -/
+def withInput (action : IO Key → IO UInt32) : IO UInt32 := do
+  let input ← IO.getStdin
+  let kb : KeyboardIO := ⟨input, ← input.isTty, ← IO.mkRef false, ← IO.mkRef ∅, ← IO.mkRef 0⟩
+  let saved ← IO.mkRef (none : Option String)
+  let restore := do
+    if let some flags ← saved.get then
+      discard <| stty #[flags]
+      saved.set none
+  let next := do
+    if kb.terminal && (← saved.get).isNone then
+      saved.set (some (← stty #["-g"]))
+      discard <| stty #["-icanon", "-echo", "-isig", "-icrnl", "-ixon", "min", "0", "time", "0"]
+    let key ← readKey kb
+    if key == .enter || key == .eof then restore
+    return key
+  try action next finally restore
+
 def run (transition : σ → Cycle σ) (initial : σ) (steps : Option Nat)
     (trace : Bool) : IO UInt32 := do
   let out ← IO.getStdout

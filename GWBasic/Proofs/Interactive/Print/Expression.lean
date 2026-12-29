@@ -38,7 +38,7 @@ private theorem numeric_spec (s : Spec.State) (p : Spec.Cursor) (n : Nat) (suppr
 
 verify_pc L.item_24
 
-theorem numberItem (ih : Loop n) (suppress : Bool) (h : Status s p stop m)
+theorem numberItem (ops : Expression.Operators) (ih : Loop n) (suppress : Bool) (h : Status s p stop m)
     (cur : Cursor stop xs m) (shape : Reach xs) (free : spaces xs = xs)
     (ne : (splitArgs xs).1 ≠ []) (semi : head xs ≠ 59)
     (comma : head xs ≠ 44) (quote : head xs ≠ 34)
@@ -53,7 +53,7 @@ theorem numberItem (ih : Loop n) (suppress : Bool) (h : Status s p stop m)
   unfold budget at lo
   obtain ⟨i, rfl⟩ := splitGas gas 1
   rw [more (step%L.item_24 _)]
-  apply Expression.atom (budget := reserve p + 1900 + 2880*weight xs) h cur shape free pc%L.item_28
+  apply Expression.atom ops (budget := reserve p + 1900 + 2880*weight xs) h cur shape free pc%L.item_28
     (by omega) (by unfold Expression.cost; omega)
   intro col g ys v t used status next source clean held _ fuel
   have left : budget p ys + 2883 ≤ g := by

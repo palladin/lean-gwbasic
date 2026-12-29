@@ -34,7 +34,7 @@ private theorem maxHolds (code : s.get .X15 = widthCode p) (sign : s.get .X23 = 
     Holds s (largest p neg) := by
   cases p <;> cases neg <;> exact ⟨sign, code, exp, mag⟩
 
-private theorem saturate (code : s.get .X15 = widthCode p) (sign : s.get .X23 = signWord neg)
+theorem saturate (code : s.get .X15 = widthCode p) (sign : s.get .X23 = signWord neg)
     (gas : Nat) :
     ∃ g t, gas ≤ g ∧ exec (gas+9) pc%L.sumSaturate s = exec g pc%L.atomReady t ∧
       Frame s t (.X13 :: regs) ∧ t.get .X13 = 0 ∧ Holds t (largest p neg) := by
@@ -53,19 +53,20 @@ private theorem saturate (code : s.get .X15 = widthCode p) (sign : s.get .X23 = 
     · keep_registers
     all_goals simp [get_put,get_compared,code,sign,Precision.width]
 
-private theorem aligned (ok : Normal p x.m) : (x.rounded p true).m % 256 = 0 := by
+theorem aligned (ok : Normal p x.m) : (x.rounded p true).m % 256 = 0 := by
   rw [Rounding.rounded_spec]
   cases p <;> cases Rounding.up true x.m <;> simp [Normal, Precision.width] at ok ⊢ <;>
     split <;> simp <;> omega
 
 private theorem checked (num : Number p (x.rounded p true) s)
     (sign : s.get .X23 = signWord neg) (norm : Normal p x.m) (pos : 0 < x.e)
-    (hi : x.e ≤ 382) (lo : n+41 ≤ gas) :
+    (hi : x.e ≤ 383) (lo : n+41 ≤ gas) :
     Done s (exec gas pc%L.sumRound_12 s) n (finish p neg x) := by
   obtain ⟨valid, lower, upper⟩ := Rounding.rounded_normal (x := x) norm true
   obtain ⟨k,rfl⟩ := splitGas gas 2
   have exp : (s.get .X14).toNat = (x.rounded p true).e.toNat := by
-    rw [num.exponent, expNat (by omega) (by omega)]
+    rw [num.exponent, ← Int.toNat_of_nonneg (show 0 ≤ (x.rounded p true).e by omega),
+      BitVec.ofInt_natCast, BitVec.toNat_ofNat, Nat.mod_eq_of_lt (by omega), Int.toNat_natCast]
   let a := compared s .X14 256
   have cmp : Frame s a [] := Frame.refl.cmp
   execute_pc L.sumRound_12 .. L.sumRound_16
@@ -85,8 +86,8 @@ private theorem checked (num : Number p (x.rounded p true) s)
       (.inr ⟨valid, by omega, by omega⟩) (aligned (x := x) norm)
         (fun eq => False.elim (valid.nonzero eq)) sign) rfl
 
-theorem rounded (num : Number p x s) (sign : s.get .X23 = signWord neg)
-    (valid : Valid p x) (lo : n+72 ≤ gas) :
+theorem roundedWide (num : Number p x s) (sign : s.get .X23 = signWord neg)
+    (valid : x = ⟨0,0⟩ ∨ Normal p x.m ∧ 0 < x.e ∧ x.e ≤ 383) (lo : n+72 ≤ gas) :
     Done s (exec gas pc%L.sumRound s) n (finish p neg x) := by
   obtain ⟨k,rfl⟩ := splitGas gas 2
   let a := compared s .X17 0
@@ -107,5 +108,10 @@ theorem rounded (num : Number p x s) (sign : s.get .X23 = signWord neg)
   have frame : Frame s t (.X30 :: mathRegs) :=
     (call.weaken (by decide)).trans (fr.weaken (by decide))
   exact (checked out ((frame.reg _ (by decide)).trans sign) ok pos hi (by omega)).before frame
+
+theorem rounded (num : Number p x s) (sign : s.get .X23 = signWord neg)
+    (valid : Valid p x) (lo : n+72 ≤ gas) :
+    Done s (exec gas pc%L.sumRound s) n (finish p neg x) :=
+  roundedWide num sign (valid.imp_right fun h => ⟨h.1,h.2.1,by have := h.2.2; omega⟩) lo
 
 end GWBasic.Proofs.Interactive.Entry.Arithmetic

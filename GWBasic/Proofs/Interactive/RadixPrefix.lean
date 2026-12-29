@@ -6,7 +6,7 @@ open GWBasic.Core GWBasic.AArch64
 open Kraken.AArch64 (XReg)
 open Reader (chars tokens)
 
-variable {w : Spec.Workspace} {n i gas : Nat} {xs out : List UInt8}
+variable {w : Environment} {n i gas : Nat} {xs out : List UInt8}
   {target : Bool} {s : CPU.State}
 
 def isHex (xs : List UInt8) := upper (xs.headD 0) == 72
@@ -100,10 +100,11 @@ theorem consume_prefix (h : Tape w n i (38 :: xs) out target s) (gas : Nat) :
   have bound := kept.bound
   unfold capacity at bound
   have stored := kept.stored.scratch kept.room (.inr (by omega)) b
-  have limit : v.get .X11 = .ofNat 64 (1024 + Spec.used w.lines) := by
+  have limit : v.get .X11 = .ofNat 64 (1024 + Spec.used w.work.lines) := by
     simp [v, get_put, get_write, kept.limit]
   have frame : Tape w n j (body xs) (out ++ [b]) target v := by
-    refine ⟨⟨transfer stored rfl ?_ limit, limit, ?_, ?_, ?_⟩,
+    refine ⟨⟨transfer stored rfl ?_ limit, limit, ?_, ?_, ?_,
+      (kept.protectedBytes.write (b := b) (Nat.le_trans w.low (by decide)) kept.room (.inr (by have := w.low; omega))).same rfl⟩,
       kept.legal, kept.bound, by simp only [List.length_append, List.length_singleton]; omega,
       kept.input.write (by simp; omega) kept.room (.inr (by simp; omega)),
       kept.staged.push kept.room b, ?_, ?_, ?_⟩

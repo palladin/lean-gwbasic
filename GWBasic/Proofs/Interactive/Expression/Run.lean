@@ -1,6 +1,6 @@
 import GWBasic.Proofs.Interactive.Expression.Atom
 
-/-! A non-line-number argument to RUN is fulld for its effects.
+/-! A non-line-number argument to RUN is evaluated for its effects.
 A successful expression then reports a type mismatch. -/
 
 namespace GWBasic.Proofs.Interactive.Entry.Flow.Expression
@@ -8,7 +8,7 @@ namespace GWBasic.Proofs.Interactive.Entry.Flow.Expression
 open GWBasic.Core GWBasic.AArch64
 open Kraken.AArch64 (XReg)
 open Spec (Code Token Keyword Expr Value Values NumericType Evaluation Diagnostic spaces)
-open Spec.Parser (operand expression primary rejectAfter trailingError)
+open Spec.Parser (operand expression primary rejectAfter)
 open Packed
 
 variable {s : Spec.State} {p : Spec.Cursor} {m t : CPU.State} {gas stop n : Nat}
@@ -26,19 +26,17 @@ private theorem runSpec (s : Spec.State) (p : Spec.Cursor) (xs : Code) :
   | ok pair =>
     obtain ⟨e, tail⟩ := pair
     change Spec.executeStatement _ _ _ (.runExpression e) = _
-    rw [Spec.executeStatement, read, present, deliver_bind]
+    rw [Spec.executeStatement, Spec.evaluate, read, present, deliver_bind]
     congr 1
-    funext col out
-    cases out <;> rfl
 
-theorem runCorrect : Run.Expression := by
+theorem runCorrect (ops : Operators) : Run.Expression := by
   intro s p stop gas m xs h cur shape free lo
   have room := enough p
   have limit := bound cur shape
   unfold capacity at room
   obtain ⟨j, rfl⟩ := splitGas gas 1
   rw [runSpec, more (step%L.runType _)]
-  apply atom h cur shape free pc%L.runType_4 (budget := reserve p + 240) (by omega) (by omega)
+  apply atom ops h cur shape free pc%L.runType_4 (budget := reserve p + 240) (by omega) (by omega)
   intro col g ys v t _ status _ _ _ _ _ fuel
   obtain ⟨u, rfl⟩ := splitGas g 1
   rw [more (step%L.runType_4 _)]

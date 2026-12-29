@@ -50,7 +50,7 @@ theorem copyData : Copies pc%L.dataFields_24 pc%L.dataFields_40 := by block4 ste
 theorem copyQuotedData : Copies pc%L.quotedData_16 pc%L.quotedData_32 := by block4 step%L.quotedData_16 step%L.quotedData_20 step%L.quotedData_24 step%L.quotedData_28
 theorem wordChar : Copies pc%L.wordChar pc%L.wordChar_16 := by block4 step%L.wordChar step%L.wordChar_4 step%L.wordChar_8 step%L.wordChar_12
 
-variable {w : Spec.Workspace} {n i : Nat} {xs out : List UInt8} {b : UInt8}
+variable {w : Environment} {n i : Nat} {xs out : List UInt8} {b : UInt8}
   {target : Bool} {s : CPU.State} {pc next : Int64}
 
 theorem peek (h : Tape w n i xs out target s) :

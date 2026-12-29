@@ -48,13 +48,11 @@ private theorem rhs_spec (s : Spec.State) (p : Spec.Cursor) (x : Spec.Variable) 
   | error => rfl
   | ok e =>
     change Spec.executeStatement _ _ _ (.assign x e) = _
-    dsimp only [deliver]
-    rw [Spec.executeStatement, Expression.deliver_bind]
+    dsimp only [deliver, Spec.evaluate]
+    rw [Spec.executeStatement, Spec.evaluate, Expression.deliver_bind]
     congr 1
-    funext col out
-    cases out <;> rfl
 
-theorem right (h : Status s p stop m) (cur : Cursor stop xs m)
+theorem right (ops : Expression.Operators) (h : Status s p stop m) (cur : Cursor stop xs m)
     (shape : Reach xs) (dest : m.get .X19 = .ofNat 64 (slot i kind))
     (lo : reserve p + 804000 ≤ gas) :
     Sim (respond s p (splitArgs xs).2 (rhs (name i kind) (splitArgs xs).1)) (exec gas pc%L.assign_4 m) := by
@@ -89,7 +87,7 @@ theorem right (h : Status s p stop m) (cur : Cursor stop xs m)
   dsimp only
   rw [rhs_spec, ← show (splitArgs (spaces ys)).1 = spaces (splitArgs ys).1 by rw [split_spaces],
     ← show (splitArgs (spaces ys)).2 = (splitArgs ys).2 by rw [split_spaces]]
-  apply singleCall ((h.keep fr).keep ft) next shape.tail.spaces (spaces_twice _) endTest (by omega)
+  apply singleCall ops ((h.keep fr).keep ft) next shape.tail.spaces (spaces_twice _) endTest (by omega)
   intro col g rest v b status cursor source edge held saved fuel
   exact assignValue status cursor source edge held (saved.trans ((ft.reg _ (by decide)).trans pos)) fuel
 
@@ -101,7 +99,7 @@ private theorem parsedName (spelling : Spelling c xs ys kind)
   simp [assignment, alpha, spelling.parse, rhs]
   split <;> split <;> grind
 
-theorem left (h : Status s p stop m) (cur : Cursor stop (.char c :: xs) m)
+theorem left (ops : Expression.Operators) (h : Status s p stop m) (cur : Cursor stop (.char c :: xs) m)
     (shape : Reach (.char c :: xs)) (range : 65 ≤ c.toNat ∧ c.toNat < 91)
     (lo : reserve p + 818000 ≤ gas) :
     Sim (respond s p (splitArgs (.char c :: xs)).2 (assignment (splitArgs (.char c :: xs)).1))
@@ -113,7 +111,7 @@ theorem left (h : Status s p stop m) (cur : Cursor stop (.char c :: xs) m)
     Expression.Scalar.call cur shape range pc%L.assign_4 j
   change exec (j+6*size xs+24) pc%L.scalar (m.put .X30 pc%L.assign_4) = _ at step
   rw [more (step%L.assign _), step, parsedName spelling alpha range, ← spelling.used.rest, letter]
-  exact right (h.keep fr) out spelling.shape pos (by omega)
+  exact right ops (h.keep fr) out spelling.shape pos (by omega)
 
 private theorem bad (cur : Cursor stop xs m) (shape : Reach xs) (invalid : ¬letter (head xs)) :
     assignment (splitArgs xs).1 = .error .syntaxError := by
@@ -132,7 +130,7 @@ private theorem bad (cur : Cursor stop xs m) (shape : Reach xs) (invalid : ¬let
       simp [assignment, alpha]; rfl
     | _ => rfl
 
-private theorem args (h : Status s p stop m) (cur : Cursor stop xs m) (shape : Reach xs)
+private theorem args (ops : Expression.Operators) (h : Status s p stop m) (cur : Cursor stop xs m) (shape : Reach xs)
     (lo : reserve p + 818000 ≤ gas) :
     Sim (respond s p (splitArgs xs).2 (assignment (splitArgs xs).1)) (exec gas pc%L.assign m) := by
   by_cases valid : letter (head xs)
@@ -141,7 +139,7 @@ private theorem args (h : Status s p stop m) (cur : Cursor stop xs m) (shape : R
     obtain ⟨ys, e⟩ := (head_char (b := head xs) cur.ok (by omega) (by omega)).mp rfl
     generalize head xs = b at valid e
     subst xs
-    exact left h cur shape (by rw [Reader.char_code]; exact valid) lo
+    exact left ops h cur shape (by rw [Reader.char_code]; exact valid) lo
   obtain ⟨u, rfl⟩ : ∃ u, gas = u+4+1 := ⟨gas-5, by omega⟩
   have link : Frame m (m.put .X30 pc%L.assign_4) [.X30] := Frame.refl.put (by decide)
   obtain ⟨g, t, fuel, step, ft⟩ := Expression.Scalar.validate (cur.keep link) u
@@ -149,7 +147,7 @@ private theorem args (h : Status s p stop m) (cur : Cursor stop xs m) (shape : R
   rw [more (step%L.assign _), step, bad cur shape valid]
   exact diagnostic .syntaxError ((h.keep link).keep ft) (by omega)
 
-theorem explicitLet : Handle (.keyword .letVar) := by
+theorem explicitLet (ops : Expression.Operators) : Handle (.keyword .letVar) := by
   intro s p stop gas m xs h start _ cur lo
   have room := Expression.enough p
   unfold capacity at room
@@ -162,9 +160,9 @@ theorem explicitLet : Handle (.keyword .letVar) := by
   change exec (u+5+leading (packed xs)*5+1) pc%L.nextChar (m.put .X30 pc%L.assign) = _ at read
   change Sim _ (exec _ pc%L.let m)
   rw [perform start (by decide), more (step%L.let _), read]
-  exact args (h.keep ft) next shape.tail.spaces (by omega)
+  exact args ops (h.keep ft) next shape.tail.spaces (by omega)
 
-theorem implicitLet (c : Char) (range : 65 ≤ c.toNat ∧ c.toNat < 91) : Handle (.char c) := by
+theorem implicitLet (ops : Expression.Operators) (c : Char) (range : 65 ≤ c.toNat ∧ c.toNat < 91) : Handle (.char c) := by
   intro s p stop gas m xs h start plain cur lo
   have room := Expression.enough p
   unfold capacity at room
@@ -174,6 +172,6 @@ theorem implicitLet (c : Char) (range : 65 ≤ c.toNat ∧ c.toNat < 91) : Handl
     rw [Spec.execute, implicitParse start (by intro eq; exact plain (by rw [eq]))]
     cases assignment (splitArgs (.char c :: xs)).1 <;> rfl
   rw [parse, tokenPC, ite_eq_left range]
-  exact left h cur shape range (by omega)
+  exact left ops h cur shape range (by omega)
 
 end GWBasic.Proofs.Interactive.Entry.Flow.Assignment

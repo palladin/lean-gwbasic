@@ -11,7 +11,7 @@ open Kraken.AArch64 (XReg)
 open Reader (chars digit)
 open Spec.Tokenizer (coefficient)
 
-variable {w : Spec.Workspace} {n i gas : Nat} {xs out ds : List UInt8}
+variable {w : Environment} {n i gas : Nat} {xs out ds : List UInt8}
   {target : Bool} {s t : CPU.State} {b : UInt8} {p : Part}
 
 variable {staged bs : List UInt8}
@@ -21,7 +21,7 @@ theorem rewind (h : Tape w n i xs (out ++ staged) target s)
     Tape w n i xs out target (s.put .X3 (s.get .X23)) := by
   have space := h.space
   rw [List.length_append] at space
-  refine ⟨h.toContext.keep rfl ?_, h.legal, h.bound, by omega, h.input,
+  refine ⟨h.toBase.keep rfl ?_, h.legal, h.bound, by omega, h.input,
     (bytesAt.append.mp h.staged).1, ?_, ?_, ?_⟩
   · intro r hr
     rw [get_put, ite_eq_right (by rintro rfl; revert hr; decide)]
@@ -31,7 +31,7 @@ def storedByte (s : CPU.State) (a : Nat) (b : UInt8) :=
   (s.write (.ofNat 64 a) b).put .X3 (.ofNat 64 (a+1))
 
 private theorem one_byte (h : Tape w n i xs out target s)
-    (space : out.length + 1 + 9*xs.length ≤ 9 * capacity) (b : UInt8) :
+    (space : out.length + 1 + 9*xs.length ≤ 4095) (b : UInt8) :
     Tape w n i xs (out ++ [b]) target (storedByte s (61440+out.length) b) := by
   have size := h.bound
   unfold capacity at size
@@ -39,8 +39,9 @@ private theorem one_byte (h : Tape w n i xs out target s)
   have input := h.input.write (a := 61440 + out.length) (b := b)
     (by simp; omega) h.room (.inr (by simp; omega))
   have limit : (storedByte s (61440+out.length) b).get .X11 =
-      .ofNat 64 (1024 + Spec.used w.lines) := by simp [storedByte, get_put, get_write, h.limit]
-  refine ⟨⟨transfer work rfl ?_ limit, limit, ?_, ?_, ?_⟩, h.legal, h.bound,
+      .ofNat 64 (1024 + Spec.used w.work.lines) := by simp [storedByte, get_put, get_write, h.limit]
+  refine ⟨⟨transfer work rfl ?_ limit, limit, ?_, ?_, ?_,
+    (h.protectedBytes.write (b := b) (Nat.le_trans w.low (by decide)) h.room (.inr (by have := w.low; omega))).same rfl⟩, h.legal, h.bound,
     by simpa using space, input, h.staged.push h.room b, ?_, ?_, ?_⟩
   all_goals simp [storedByte, get_put, get_write, h.direct, h.column, h.number, h.source, h.flag,
     Nat.add_assoc]
@@ -48,7 +49,7 @@ private theorem one_byte (h : Tape w n i xs out target s)
 def untouched : List XReg := [.X9, .X11, .X24, .X13, .X7, .X2, .X12]
 
 theorem fill_buffer (h : Tape w n i xs out target s)
-    (space : out.length + bs.length + 9*xs.length ≤ 9 * capacity)
+    (space : out.length + bs.length + 9*xs.length ≤ 4095)
     (mem : t.mem = fill s.mem (61440+out.length) bs)
     (regs : ∀ r ∈ untouched, t.get r = s.get r)
     (dest : t.get .X3 = .ofNat 64 (61440+out.length+bs.length)) :
@@ -106,13 +107,12 @@ def Payload (s : CPU.State) (bs : List UInt8) : Prop :=
       exec (gas+80) pc%L.writePacked t = exec g (CPU.returnPC t .X30) u
 
 theorem emit_literal (h : Tape w n i xs out false s)
-    (space : out.length + (b :: bs).length + 9*xs.length ≤ 9 * capacity)
+    (space : out.length + (b :: bs).length + 9*xs.length ≤ 4095)
     (tag : CPU.byte (s.get .X1) = b) (store : Payload s bs) (gas : Nat) :
     Reached w n xs (out ++ b :: bs) false pc%L.scan gas (exec (gas+86) pc%L.emitLiteral s) := by
   obtain ⟨t, start, pos, link, run⟩ := tag_call h.dest h.room (gas+82)
   have size := space
   rw [List.length_cons] at size
-  unfold capacity at size
   obtain ⟨g, u, enough, write, last, go⟩ := store (by omega) pos start.reg (gas+2)
   rw [link] at go
   obtain ⟨l, rfl⟩ := splitGas g 2
@@ -152,7 +152,7 @@ theorem integer_builder : IntegerBuilder := by
   refine ⟨_, ?_, rfl⟩
   change Reached w n xs (out ++ 28 :: valueBytes (.integer num.toInt16)) false pc%L.scan _ _
   have fit : out.length + (28 :: valueBytes (.integer num.toInt16)).length + 9*xs.length ≤
-      9 * capacity := by
+      4095 := by
     change out.length + 3 + _ ≤ _
     omega
   have store : Payload (((((reset s).put .X3 ((reset s).get .X23)).put .X23 0).put

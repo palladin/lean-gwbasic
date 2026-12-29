@@ -55,7 +55,7 @@ document. Some use features beyond our current interpreter. Their output
 is recorded here for future implementation work.
 
 The [Lean comparison script](../ComparePCBasic.lean) runs both project
-backends on 133 programs and checks them against [recorded PC-BASIC
+backends on 144 programs and checks them against [recorded PC-BASIC
 results](../Tests/PCBasic.lean). It checks display output, diagnostic text,
 line numbers and exit status. The file adapter removes the padding around
 a whole number printed alone and preserves the spaces in fractional,
@@ -95,13 +95,13 @@ commands, graphics, full-screen cursor movement, and resuming a stopped
 program with `CONT` are outside the implemented commands.
 
 [CompareSession.lean](../CompareSession.lean) checks both CLI backends
-against [the same 15 transcripts](../Tests/Transcripts.lean). It preserves
+against [the same 22 transcripts](../Tests/Transcripts.lean). It preserves
 echoed input, prompt placement, CRLF and numeric spaces. It skips each
 implementation's startup branding and memory lines, the initial screen
 clear and the PC-BASIC prompt and diagnostic marker. The recorded cases
-cover 214 typed lines. An optional live run sends them to an installed
+cover 305 typed lines. An optional live run sends them to an installed
 PC-BASIC executable with the GW-BASIC preset. The optional `--numeric`
-run compares [791 more commands](../Tests/NumericInputs.lean) against
+run compares [871 more commands](../Tests/NumericInputs.lean) against
 fresh reference output.
 
 ```sh
@@ -113,7 +113,9 @@ lake exe compare_session --capacity
 The capacity check uses the project's own record sizes. It fills the
 program area and checks that a failed insertion and an oversized
 replacement preserve the final line. It then deletes that line and runs
-a new line in the freed space.
+a new line in the freed space. Finally, a `FOR` with an empty range must
+find its `NEXT` across 60,228 bytes of intervening records and resume
+at the following `PRINT`.
 [Device tests](../Tests/Integration/Session.lean) separately exercise screen clears,
 Backspace correction, `EDIT`, interrupted execution and fuel exhaustion.
 
@@ -491,7 +493,11 @@ tests numeric zero versus nonzero. Its selected arm can jump to a line or
 execute a sequence of statements on the current line. `ELSE` binds to the
 nearest unmatched `IF`. A missing target matters when the jump executes.
 [GOSUB and RETURN](https://github.com/robhagemans/pcbasic/blob/v2.0.8/pcbasic/basic/interpreter.py#L309-L345)
-can resume within the caller's line.
+can resume within the caller's line. PC-BASIC resumes after the first colon
+outside quoted text or a comment. For example, with `100 RETURN` stored,
+`GOSUB 100 "x:y":PRINT 1` prints 1, and `GOSUB 100 REM :PRINT 2` returns
+to the prompt without printing. In `GOSUB 100 DATA x'y:PRINT 3` the
+apostrophe belongs to the field, so the caller prints 3.
 
 ```basic
 10 IF 0 THEN PRINT 1:PRINT 2 ELSE PRINT 3:PRINT 4
@@ -561,7 +567,7 @@ The last check is particularly useful. The failed assignment preserves 7.
 continues at `PRINT A%` **on line 20**. A line number alone cannot describe
 that continuation.
 
-## Two constraints on future statements
+## Loop control and numeric input
 
 [FOR](https://github.com/robhagemans/pcbasic/blob/v2.0.8/pcbasic/basic/interpreter.py#L389-L417)
 captures the bound and step at entry. Changing N below leaves the bound
@@ -581,10 +587,17 @@ PC-BASIC output `" 1  2  3 \r\n"`
 
 PC-BASIC output `" 32767 \r\nOverflow in 10\xff\r\n"`
 
+When matching nested loops, a comma in `NEXT J,I` closes another loop.
+Commas inside strings and comments do not. For the malformed direct command
+`FOR I=1 TO 2:FOR J=1 TO 2:NEXT J DATA x,I`, PC-BASIC 2.0.8 reports
+`Syntax error`. Both interpreters in this project stop looking for a
+comma at `DATA` and report `FOR without NEXT`.
+
 [Console INPUT](https://github.com/robhagemans/pcbasic/blob/v2.0.8/pcbasic/basic/implementation.py#L746-L789)
-can prompt repeatedly. A future input effect should supply raw input so
-the interpreter can validate it and decide whether to retry. The captured
-stream includes the echo of the injected keys.
+can prompt repeatedly. `INPUT` reuses the line editor and the `readKey`
+effect. Both interpreters validate the complete list of numeric fields
+before starting assignment. A retry repeats the original prompt. The
+captured stream includes the echo of the injected keys.
 
 ```basic
 10 INPUT "N";A%:PRINT A%
@@ -603,19 +616,22 @@ PC-BASIC output `"N? x\r\n?Redo from start\r\nN? 2.5\r\n 3 \r\n"`
    and conversion. The [arithmetic proof](../GWBasic/Proofs/Interactive/Addition/Reduce.lean)
    covers binary addition, subtraction and multiplication. The [expression proof](../GWBasic/Proofs/Interactive/Expression/Chain.lean)
    covers unary signs, product precedence, left association and nested groups.
-   Division and exponentiation remain open.
+   The [operator proof](../GWBasic/Proofs/Interactive/Expression/Reduce.lean) covers
+   [division and numeric comparisons](../GWBasic/Spec/Values.lean) and the
+   corresponding [Kraken operations](../GWBasic/AArch64/Interpreter/Operators.lean).
+   The [divider bounds](../GWBasic/Proofs/Spec/Division.lean) cover the stopping
+   rule and the working word size. Exponentiation remains open.
 2. The [Lean tokenizer](../GWBasic/Spec/Tokenizer.lean) and
    [AArch64 scanner](../GWBasic/AArch64/Interpreter/Scanner.lean)
-   each handle both keyboard and file input. The [Lean parser](../GWBasic/Spec/Parser.lean)
-   reads a statement when execution reaches it. The [file driver](../GWBasic/Core/Batch.lean)
+   each handle both keyboard and file input. Both insert an implicit colon before `ELSE`.
+   [Execution](../GWBasic/Spec/Execute.lean) reads a statement when execution reaches it. The [file driver](../GWBasic/Core/Batch.lean)
    and the [native file reader](../GWBasic/AArch64/Native/Session.lean)
    submit numbered lines and issue `RUN`. See the [executable subset](../README.md#supported-file-source).
-3. [`interpreter_correct`](../GWBasic/Proofs/Interactive/Interpreter.lean)
-   proves [interactive agreement](../README.md#unrestricted-interactive-agreement)
-   from boot for every keyboard and break reply. The proof covers editing,
-   tokenization, storage, execution, output and resumption. The
-   [instruction proof](../GWBasic/Proofs/AArch64/Correctness.lean) connects
-   the CPU model to Kraken. The separate [file agreement theorem](../GWBasic/Proofs/Correctness.lean)
-   applies to listings that pass [validation](../GWBasic/Proofs/Validation.lean).
+3. [Interactive agreement](../README.md#unrestricted-interactive-agreement)
+   holds from boot for every key and break reply, including loops, subroutines
+   and `INPUT`.
+   [The instruction proof](../GWBasic/Proofs/AArch64/Correctness.lean)
+   connects the CPU model to Kraken. [Per-input validation](../GWBasic/Proofs/Correctness.lean)
+   also covers particular listings and scripts that pass the [checker](../GWBasic/Proofs/Validation.lean).
    Executable comparisons check native linkage, terminal handling and
    compatibility with PC-BASIC.

@@ -37,7 +37,7 @@ structure Scanner (w : Spec.Workspace) (line : List UInt8) where
     Spec.Tokenizer.input (fun ts => number.elim (.direct ts) (fun n => .edit ⟨n, ts⟩))
       (Reader.chars text)
 
-def Scanner.run {w line} (sc : Scanner w line) := exec sc.gas 208 sc.state
+def Scanner.run {w line} (sc : Scanner w line) := exec sc.gas pc%L.directInput sc.state
 
 def Submitted (w : Spec.Workspace) (line : List UInt8) (run : Cycle Model.State) : Prop :=
   Returned w line run ∨ ∃ sc : Scanner w line, run = sc.run
@@ -54,7 +54,7 @@ private theorem classified {w line run} (h : Classified w line (Spec.parseInput 
     obtain ⟨t, saved, out⟩ := Diagnostic.rejected work.toContext
       (Nat.le_trans (show 78 ≤ Reader.available by decide) enough)
     refine .inl ⟨"Syntax error\r\nOk\r\n".toUTF8.data.toList, t, saved, ?_, out⟩
-    simp only [Spec.Session.execute, Spec.submit, Spec.step, input]
+    simp only [Spec.Session.execute, Spec.Session.executeWith, Spec.submit, Spec.step, input]
     rfl
 
 theorem submit {w m line} (work : Stored w m) (ok : LineOK line) :

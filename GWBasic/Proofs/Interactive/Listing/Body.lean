@@ -40,7 +40,7 @@ theorem one (numbers : Numbers) (buf : Buffer stop (x :: xs) m) (ok : Lexical.al
     exact keyword (buf.suffix (List.suffix_cons _ _)) ok.2 pos val (by simp [tokenWeight] at budget; omega)
   | char c =>
     rw [show address stop (.char c :: xs)+1 = address stop xs from move] at pos
-    exact character (buf.ok c (by simp)) pos val (by simp [tokenWeight] at budget; omega)
+    exact character (buf.suffix (List.suffix_cons _ _)) (buf.ok c (by simp)) pos val (by simp [tokenWeight] at budget; omega)
   | hex =>
     rw [show address stop (.hex :: xs)+1 = address stop xs from move] at pos
     exact hex pos (by simp [tokenWeight] at budget; omega)

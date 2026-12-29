@@ -1,3 +1,4 @@
+import GWBasic.Proofs.Interactive.Packed.Round
 import GWBasic.Proofs.Interactive.Conversion.Widen
 
 /-! Narrowing keeps the discarded low byte until ties-to-even

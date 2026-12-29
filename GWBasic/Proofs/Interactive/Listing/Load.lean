@@ -20,7 +20,9 @@ variable {s : Spec.State} {p : Spec.Cursor} {loc : Option Nat} {m : CPU.State}
 
 variable {v : Spec.Value} {reserve : Nat}
 
-theorem Buffer.payload (h : Buffer stop (.numeric v :: xs) m) :
+variable {cap : Nat}
+
+theorem Buffer.payload (h : Buffer stop (.numeric v :: xs) m cap) :
     let i := address stop (.numeric v :: xs)+1
     i+Packed.bytes v.kind = address stop xs ∧ i+Packed.bytes v.kind ≤ 65536 ∧
       bytesAt m i (valueBytes v) := by
@@ -34,7 +36,7 @@ theorem Buffer.payload (h : Buffer stop (.numeric v :: xs) m) :
   have le : address stop xs ≤ stop := Nat.sub_le _ _
   exact ⟨by omega, by omega, b.2.1⟩
 
-theorem Buffer.readCall (h : Buffer stop (.numeric v :: xs) m)
+theorem Buffer.readCall (h : Buffer stop (.numeric v :: xs) m cap)
     (len : m.get .X15 = Packed.width v.kind)
     (pos : m.get .X19 = .ofNat 64 (address stop (.numeric v :: xs)+1))
     (pc : Int64) (gas : Nat) :

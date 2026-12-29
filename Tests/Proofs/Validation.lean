@@ -1,4 +1,4 @@
-import GWBasic.Proofs.Replay
+import GWBasic.Proofs.Correctness
 import GWBasic.Core.Display
 import Tests.PCBasic
 import Tests.NumericInputs

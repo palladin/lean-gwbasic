@@ -173,7 +173,7 @@ private theorem to_scanner (ok : LineOK line) (h : Prepared w line s)
 
 /-- A conservative instruction budget at either exit of the reader.
 A further input byte can account for at most 13 silent instructions. -/
-def available := slice - (13 * capacity + 47)
+def available := slice - (13 * capacity + 56)
 
 /-- The scanner will use X4 as its starting index. X7 distinguishes
 a direct command from a line in program memory. -/
@@ -193,7 +193,7 @@ The number, exact source suffix, and decision to reject an extra digit
 come from the independent specification. -/
 theorem classify (ok : LineOK line) (shape : line = List.replicate i 32 ++ b :: xs)
     (first : b ≠ 32) (h : Prepared w line s) (cursor : s.get .X4 = .ofNat 64 i)
-    (byte : s.get .X1 = CPU.widen b) (enough : slice ≤ gas + i * 6 + 14) :
+    (byte : s.get .X1 = CPU.widen b) (enough : slice ≤ gas + i * 6 + 23) :
     Classified w line (Spec.parseInput line) (exec gas pc%L.firstChar_8 s) := by
   have room := ok.bound
   rw [shape, List.length_append, List.length_replicate, List.length_cons] at room

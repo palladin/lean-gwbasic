@@ -9,7 +9,7 @@ namespace GWBasic.Proofs.Interactive.Entry.Flow.Expression
 open GWBasic.Core GWBasic.AArch64
 open Kraken.AArch64 (XReg)
 open Spec (Code Token Keyword Expr Value Values NumericType Evaluation Diagnostic spaces)
-open Spec.Parser (operand expression primary rejectAfter trailingError)
+open Spec.Parser (operand expression primary rejectAfter)
 open Packed
 
 variable {s : Spec.State} {p : Spec.Cursor} {m t : CPU.State} {gas stop n : Nat}
@@ -43,8 +43,8 @@ private theorem positive (ih : Recur p stop (.char '+' :: xs))
   rw [plus]
   intro finish k
   apply sub finish
-  intro col g ys v a used after out clean fuel
-  exact k (ate.spaces.trans used) after out clean fuel
+  intro col g ys v a used after out fuel
+  exact k (ate.spaces.trans used) after out fuel
 
 private theorem negative (ih : Recur p stop (.char '-' :: xs))
     (h : Context s p stop st (.char '-' :: xs) m) (init : Init m)
@@ -56,8 +56,8 @@ private theorem negative (ih : Recur p stop (.char '-' :: xs))
   obtain ⟨j, rfl⟩ : ∃ j, gas = j+1+5+leading (packed xs)*5+5 :=
     ⟨gas-(11+leading (packed xs)*5), by omega⟩
   obtain ⟨t, run, ctx, start⟩ := push (b := 45) h init rfl rfl Frame.refl h.cur.val j
-  have sub := ih ate.spaces ctx start (budget := budget+387) (by omega)
-    (by omega : budget+387 + cost (spaces xs) ≤ j)
+  have sub := ih ate.spaces ctx start (budget := budget+388) (by omega)
+    (by omega : budget+388 + cost (spaces xs) ≤ j)
   simp only [split_spaces, evaluate_spaces] at sub
   rw [run, split_cons _ (by decide) (by decide) (by decide)]
   dsimp only
@@ -65,14 +65,14 @@ private theorem negative (ih : Recur p stop (.char '-' :: xs))
   intro finish k
   rw [present_bind]
   apply sub
-  intro col g ys v a used after out clean fuel
-  obtain ⟨i,rfl⟩ := splitGas g 8
+  intro col g ys v a used after out fuel
+  obtain ⟨i,rfl⟩ := splitGas g 9
   obtain ⟨u,peek,ctx',val⟩ := peekMinus after out i
   rw [peek]
-  exact resumeMinus ctx' val (ate.spaces.trans used) clean (by omega : reserve p ≤ budget)
+  exact resumeMinus ctx' val (ate.spaces.trans used) (by omega : reserve p ≤ budget)
     (by omega) k
 
-private theorem grouped (ih : Recur p stop (.char '(' :: xs))
+private theorem grouped (ops : Operators) (ih : Recur p stop (.char '(' :: xs))
     (h : Context s p stop st (.char '(' :: xs) m) (init : Init m)
     (base : reserve p + 240 ≤ budget) (lo : budget + cost (.char '(' :: xs) ≤ gas+12) :
     Step s p stop st (.char '(' :: xs) budget (evaluate s.work.vars (splitArgs (.char '(' :: xs)).1)
@@ -82,7 +82,7 @@ private theorem grouped (ih : Recur p stop (.char '(' :: xs))
   obtain ⟨j, rfl⟩ : ∃ j, gas = j+1+5+leading (packed xs)*5+5 :=
     ⟨gas-(11+leading (packed xs)*5), by omega⟩
   obtain ⟨t, run, ctx, start⟩ := push (b := opcode none) h init rfl rfl Frame.refl h.cur.val j
-  have sub := chain (ih ate.spaces) (fun u => ih (ate.spaces.trans u)) (.inner st none) ctx start base (by omega : budget + cost (spaces xs) ≤ j)
+  have sub := chain ops (ih ate.spaces) (fun u => ih (ate.spaces.trans u)) (.inner st none) ctx start (by omega : reserve p + 240 ≤ budget + 20) (by omega : budget + 20 + cost (spaces xs) ≤ j)
   simp only [split_spaces, full_spaces] at sub
   rw [run, split_cons _ (by decide) (by decide) (by decide)]
   dsimp only
@@ -93,7 +93,7 @@ private theorem grouped (ih : Recur p stop (.char '(' :: xs))
   intro col g ys v a used after out fuel
   exact resumeClose after out (ate.spaces.trans used) (by omega : reserve p ≤ budget) (by omega) k
 
-private theorem invoke {dest : NumericType}
+private theorem invoke (ops : Operators) {dest : NumericType}
     (ih : Recur p stop (.keyword (function dest) :: xs))
     (h : Context s p stop st (.keyword (function dest) :: xs) m) (init : Init m)
     (code : m.get .X8 = width dest)
@@ -144,7 +144,7 @@ private theorem invoke {dest : NumericType}
     rw [get_put, ite_eq_left rfl, cmp.reg _ (by decide), op]
     cases dest <;> rfl
   obtain ⟨t, run, next, start⟩ := push (ctx.keep cmp) ((init.keep fr).keep cmp) rfl rfl staged ready u
-  have sub := chain (ih total) (fun u => ih (total.trans u)) (.inner st (some dest)) next start base (by omega : budget + cost (spaces ys) ≤ u)
+  have sub := chain ops (ih total) (fun u => ih (total.trans u)) (.inner st (some dest)) next start (by omega : reserve p + 240 ≤ budget + 20) (by omega : budget + 20 + cost (spaces ys) ≤ u)
   simp only [split_spaces, full_spaces] at sub
   rw [call _ _ args, more (step%L.conversionCall_12 _), run]
   intro finish k
@@ -153,7 +153,7 @@ private theorem invoke {dest : NumericType}
   intro col g rest v a used after out fuel
   exact resumeClose after out (total.trans used) (by omega : reserve p ≤ budget) (by omega) k
 
-private theorem unaryStep (impl : BaseCase) (ih : Recur p stop xs) : Unary s p stop xs := by
+private theorem unaryStep (ops : Operators) (impl : BaseCase) (ih : Recur p stop xs) : Unary s p stop xs := by
   intro st m gas budget h init base lo
   obtain ⟨j, rfl⟩ := splitGas gas 12
   obtain ⟨g, t, fuel, run, fr⟩ := unaryTest h.cur j
@@ -186,7 +186,7 @@ private theorem unaryStep (impl : BaseCase) (ih : Recur p stop xs) : Unary s p s
     by_cases group : x = .char '('
     · rw [ite_eq_left (Or.inr group)]
       subst x
-      exact grouped ih ctx start base (by omega)
+      exact grouped ops ih ctx start base (by omega)
     rw [ite_eq_right (not_or.mpr ⟨minus, group⟩)]
     obtain ⟨u, rfl⟩ := splitGas g 9
     obtain ⟨l, a, remaining, branch, kept, value⟩ := selectCall ctx.cur u
@@ -196,13 +196,13 @@ private theorem unaryStep (impl : BaseCase) (ih : Recur p stop xs) : Unary s p s
     | some dest =>
       have eq := converted c
       subst x
-      exact invoke ih (ctx.keep kept) (start.keep kept) (value _ c) base (by omega)
+      exact invoke ops ih (ctx.keep kept) (start.keep kept) (value _ c) base (by omega)
 
-theorem unary (impl : BaseCase) (s : Spec.State) (p : Spec.Cursor) (stop : Nat) (xs : Code) :
+theorem unary (ops : Operators) (impl : BaseCase) (s : Spec.State) (p : Spec.Cursor) (stop : Nat) (xs : Code) :
     Unary s p stop xs := by
-  apply unaryStep impl
+  apply unaryStep ops impl
   intro ys used state
-  exact unary impl state p stop ys
+  exact unary ops impl state p stop ys
 termination_by weight xs
 decreasing_by exact used.weight
 

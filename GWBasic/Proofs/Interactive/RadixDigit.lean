@@ -6,7 +6,7 @@ open GWBasic.Core GWBasic.AArch64
 open Kraken.AArch64 (XReg)
 open Reader (chars tokens)
 
-variable {w : Spec.Workspace} {n i gas : Nat} {xs out : List UInt8}
+variable {w : Environment} {n i gas : Nat} {xs out : List UInt8}
   {target : Bool} {s : CPU.State} {b : UInt8}
 
 theorem branch {d : Decision} (ok : d.Valid) (h : Tape w n i xs out target s)
@@ -28,7 +28,7 @@ theorem Tape.advance (h : Tape w n i (b :: xs) out target s) :
   have bound := h.bound
   have space := h.space
   rw [List.length_cons] at bound space
-  refine ⟨h.toContext.keep rfl ?_,
+  refine ⟨h.toBase.keep rfl ?_,
     ⟨by omega, fun c hc => h.legal.printable c (List.mem_cons_of_mem _ hc)⟩,
     by omega, by omega, (bytesAt.cons.mp h.input).2, h.staged, ?_, ?_, ?_⟩
   · intro r hr

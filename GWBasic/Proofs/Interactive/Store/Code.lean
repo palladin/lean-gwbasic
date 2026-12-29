@@ -1,4 +1,4 @@
-import GWBasic.Proofs.Interactive.Tokenizer
+import GWBasic.Proofs.Interactive.FinishScan
 
 /-! Printable source characters occupy a disjoint range from all the
 token tags. Numeric payloads may contain any byte, including zero. -/
@@ -182,6 +182,7 @@ private theorem word_ok (h : Text (c :: xs)) :
   · exact ⟨(code_keyword _).mpr rest.tokens, text_nil⟩
   · have ⟨fields, tail⟩ := data_ok rest false
     exact ⟨(code_keyword _).mpr fields.tokens, tail⟩
+  · exact ⟨by simp [CodeOK, Printable], rest⟩
   · exact ⟨by simp, rest⟩
   · split
     · rename_i eq

@@ -40,6 +40,22 @@ private def checkFile (exe : System.FilePath) (flags : Array String) : IO Unit :
       unless r.exitCode == 0 && r.stdout == output && r.stderr == err do
         throw <| IO.userError s!"{exe} failed to run {repr source}, received {repr r.stdout}, {repr r.stderr}"
 
+/-- An answer is read from stdin while the program comes from disk.
+A short budget can expire after typing a digit, before pressing Enter. -/
+private def checkInput (exe : System.FilePath) (flags : Array String) : IO Unit :=
+  IO.FS.withTempDir fun dir => do
+    let path := dir / "factors.bas"
+    IO.FS.writeFile path (include_str "examples/factors.bas")
+    let run ← IO.Process.output { cmd := exe.toString, args := flags.push path.toString } (some "bad\r\n28\r\n")
+    let want := "Number? bad\n?Redo from start\nNumber? 28\n1\n2\n4\n7\n14\n28\n"
+    unless run.exitCode == 0 && run.stderr.isEmpty && run.stdout == want do
+      throw <| IO.userError s!"{exe} failed INPUT, received {repr run.stdout}, {repr run.stderr}"
+    let args := flags ++ #["--steps", "2", path.toString]
+    let cut ← IO.Process.output { cmd := exe.toString, args } (some "28\n")
+    unless cut.exitCode == 0 && cut.stdout == "Number? 2" &&
+        cut.stderr == "Reached the statement limit (2). Use --steps N to change it.\n" do
+      throw <| IO.userError s!"{exe} failed INPUT budget, received {repr cut.stdout}, {repr cut.stderr}"
+
 /-- Exercise the native buffered write and the following diagnostic.
 The printed text straddles the 2048-byte output boundary. -/
 private def checkBufferedOutput (exe : System.FilePath) : IO Unit := do
@@ -57,9 +73,12 @@ def main (args : List String) : IO Unit := do
     | ["--native", path] => pure (some (System.FilePath.mk path))
     | _ => throw <| IO.userError "Usage: lake exe compare_pcbasic [--native ./bin/gwbasic]"
   let exe := ((← IO.appDir) / "gwbasic").addExtension System.FilePath.exeExtension
+  checkInput exe #[]
+  checkInput exe #["--kraken"]
   checkFile exe #[]
   checkFile exe #["--kraken"]
   if let some bin := native then
+    checkInput bin #[]
     checkFile bin #[]
     checkBufferedOutput bin
   for test in cases do

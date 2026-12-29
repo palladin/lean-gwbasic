@@ -78,7 +78,7 @@ private theorem loop (fuel : Nat) (target : Bool) (cs : List Char) :
     | nil => exact ⟨Shape.empty, fun _ => rfl, by simp⟩
     | cons c cs =>
       let part := chunk target c cs
-      have rest := ih (nextMode target c part.1) part.2.1
+      have rest := ih (nextMode target c part.1 part.2.1) part.2.1
       refine ⟨chunkShape rest, by simp, ?_⟩
       intro zs eq
       cases eq

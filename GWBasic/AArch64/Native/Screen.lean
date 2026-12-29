@@ -33,8 +33,11 @@ setup_terminal:
   ldp x0, x1, [x26, #280]
   movz x2, #0x300
   bic x0, x0, x2
+  ldr x2, [x26, #16]
+  cbnz x2, keep_newlines
   mov x2, #2
   bic x1, x1, x2
+keep_newlines:
   stp x0, x1, [x26, #280]
   ldr x0, [x26, #304]
   movz x1, #0x108
@@ -56,6 +59,8 @@ setup_terminal:
   cbnz w0, terminal_done
   mov x0, #1
   str x0, [x26, #152]
+  ldr x0, [x26, #16]
+  cbnz x0, terminal_ok
   ldr x0, [x26, #168]
   cbz x0, terminal_ok
   str x0, [x26, #160]

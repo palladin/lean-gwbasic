@@ -10,7 +10,7 @@ open Kraken.AArch64 (XReg)
 open Reader (chars digit)
 open Spec.Tokenizer (coefficient)
 
-variable {w : Spec.Workspace} {n i gas : Nat} {xs out ds : List UInt8}
+variable {w : Environment} {n i gas : Nat} {xs out ds : List UInt8}
   {target : Bool} {s t : CPU.State} {b : UInt8} {p : Part}
 
 variable {negative : Bool} {width : Word} {es : List UInt8}

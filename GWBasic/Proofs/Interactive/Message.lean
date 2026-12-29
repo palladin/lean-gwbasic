@@ -22,6 +22,12 @@ inductive Message : Int64 → Int64 → List UInt8 → Prop where
       (more : Message (pc + 8) dst bs) :
       Message pc dst (b :: bs)
 
+theorem Message.append {a b c xs ys} (left : Message a b xs) (right : Message b c ys) :
+    Message a c (xs ++ ys) := by
+  induction left with
+  | done => exact right
+  | byte load bl _ ih => exact .byte load bl (ih right)
+
 theorem device_put (s : CPU.State) (gas : Nat) :
     exec (gas + 1) pc%L.device_put s =
       .impure (.writeByte (CPU.byte (s.get .X0))) fun _ =>

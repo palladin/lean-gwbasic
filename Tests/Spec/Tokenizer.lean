@@ -13,6 +13,13 @@ example : expand (tokenize "?\"a:?\":rem Hi ?") = "PRINT\"a:?\":REM Hi ?" := by 
 example : expand (tokenize "data \"a:b\",x:?x") = "DATA \"a:b\",x:PRINT X" := by rfl
 example : expand (tokenize "?1'keep ?a") = "PRINT 1'keep ?a" := by rfl
 
+-- ELSE has an implicit separator in storage. LIST preserves explicit ones.
+example : tokenize "ELSE 10" =
+    [.char ':', .keyword .otherwise, .char ' ', .char '1', .char '0'] := by decide +kernel
+example : expand (tokenize ":ELSE 10") = ":ELSE 10" := by decide +kernel
+example : tokenize "THEN ?42" =
+    [.keyword .thenDo, .char ' ', .keyword .print, .numeric (.integer 42)] := by decide +kernel
+
 -- LIST expands normalized numeric spellings.
 example : expand (tokenize "?&h000a;3.40;3.000") = "PRINT &HA;3.4;3!" := by
   decide +kernel

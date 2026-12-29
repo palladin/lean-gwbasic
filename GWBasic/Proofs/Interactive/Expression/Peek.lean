@@ -7,7 +7,7 @@ namespace GWBasic.Proofs.Interactive.Entry.Flow.Expression
 open GWBasic.Core GWBasic.AArch64
 open Kraken.AArch64 (XReg)
 open Spec (Code Token Keyword Expr Value Values NumericType Evaluation Diagnostic spaces BinaryOp)
-open Spec.Parser (operand factor expression primary rejectAfter trailingError)
+open Spec.Parser (operand expression primary rejectAfter)
 open Packed
 
 variable {s : Spec.State} {p : Spec.Cursor} {m t : CPU.State} {gas stop n : Nat}
@@ -16,17 +16,21 @@ variable {s : Spec.State} {p : Spec.Cursor} {m t : CPU.State} {gas stop n : Nat}
 
 variable {b : UInt8}
 
-verify_pc L.atomReady .. L.sumTest_16
+verify_pc L.atomReady .. L.noPending
 
 private theorem peekTop (top : m.get .X6 = .ofNat 64 (n+1)) (fit : n < 65536) (lo : 64000 ≤ n)
     (byte : m.read (.ofNat 64 n) = b) (gas : Nat) :
-    ∃ t, exec (gas+8) pc%L.atomReady m = exec gas (if b = 45 then pc%L.popOperator else pc%L.atomReady_32) t ∧
+    ∃ t, exec (gas+9) pc%L.atomReady m = exec gas (if b = 45 then pc%L.popOperator else pc%L.atomReady_36) t ∧
       Frame m t [.X0,.X27,.X8] ∧ t.get .X8 = CPU.widen b := by
   execute_pc L.atomReady .. L.atomReady_8
   have ne : m.get .X6 ≠ 64000#64 := by
     rw [top, ne_eq, ← BitVec.toNat_inj]; simp; omega
+  have ge : 64000#64 ≤ m.get .X6 := by
+    rw [top, BitVec.le_def, BitVec.toNat_ofNat]; simp; omega
+  rw [ite_eq_right (by simp [compared_ge, get_put, ge])]
+  execute_pc L.atomReady_12 .. L.atomReady_12
   rw [ite_eq_right (by simp [compared_eq, get_put, ne])]
-  execute_pc L.atomReady_12 .. L.atomReady_28
+  execute_pc L.atomReady_16 .. L.atomReady_32
   have dec : m.get .X6 - 1 = .ofNat 64 n := by
     rw [top, BitVec.ofNat_add]; exact BitVec.add_sub_cancel _ _
   have test : (CPU.widen b == 45) = true ↔ b = 45 := beq_iff_eq.trans (Scan.byte_eq (v := 45))
@@ -37,8 +41,8 @@ private theorem peekTop (top : m.get .X6 = .ofNat 64 (n+1)) (fit : n < 65536) (l
   all_goals simp [get_compared, get_put]
 
 private theorem peek (h : Context s p stop (st.push b) xs m) (val : Holds m v) (gas : Nat) :
-    ∃ t, exec (gas+8) pc%L.atomReady m = exec gas
-        (if b = 45 then pc%L.popOperator else pc%L.atomReady_32) t ∧
+    ∃ t, exec (gas+9) pc%L.atomReady m = exec gas
+        (if b = 45 then pc%L.popOperator else pc%L.atomReady_36) t ∧
       Context s p stop (st.push b) xs t ∧ Holds t v ∧ t.get .X8 = CPU.widen b := by
   have room := h.room
   simp only [Stack.push, List.length_append, List.length_singleton, capacity] at room
@@ -49,88 +53,76 @@ private theorem peek (h : Context s p stop (st.push b) xs m) (val : Holds m v) (
   exact ⟨t,run,h.keep fr,val.frame fr,op⟩
 
 theorem peekMinus (h : Context s p stop (st.push 45) xs m) (val : Holds m v) (gas : Nat) :
-    ∃ t, exec (gas+8) pc%L.atomReady m = exec gas pc%L.popOperator t ∧
+    ∃ t, exec (gas+9) pc%L.atomReady m = exec gas pc%L.popOperator t ∧
       Context s p stop (st.push 45) xs t ∧ Holds t v := by
   obtain ⟨t,run,ctx,out,_⟩ := peek h val gas
   exact ⟨t,run,ctx,out⟩
 
+inductive OuterStack : Stack → Prop
+  | outer (dst back initial) : OuterStack ⟨[],dst,back,initial⟩
+  | inner (st : Stack) (kind : Option NumericType) : OuterStack (st.push (opcode kind))
+
+private theorem noPending (h : Context s p stop st xs m) (val : Holds m v)
+    (gas : Nat) :
+    ∃ t, exec (gas+1) pc%L.noPending m = exec gas pc%L.incoming t ∧
+      Context s p stop st xs t ∧ Holds t v ∧ t.get .X8 = 37 := by
+  rw [more (step%L.noPending _)]
+  have fr : Frame m (m.put .X8 37) [.X8] := Frame.refl.put (by decide)
+  exact ⟨_, rfl, h.keep fr, val.frame fr, by simp [get_put]⟩
+
 private theorem checkTag (h : Context s p stop (st.push b) xs m) (val : Holds m v)
     (ne : b ≠ 45) (gas : Nat) :
-    ∃ t, exec (gas+10) pc%L.atomReady m =
-        exec gas (if b = 0 then pc%L.pendingOp else pc%L.productTest) t ∧
-      Context s p stop (st.push b) xs t ∧ Holds t v := by
-  obtain ⟨t,run,ctx,out,op⟩ := peek h val (gas+2)
+    ∃ g t, gas ≤ g ∧ exec (gas+13) pc%L.atomReady m =
+        exec g (if 32 ≤ b.toNat ∧ b.toNat < 37 then pc%L.incoming else pc%L.noPending) t ∧
+      Context s p stop (st.push b) xs t ∧ Holds t v ∧ t.get .X8 = CPU.widen b := by
+  obtain ⟨t,run,ctx,out,op⟩ := peek h val (gas+4)
   rw [run,ite_eq_right ne]
-  execute_pc L.atomReady_32 .. L.atomReady_36
-  have eq : (CPU.widen b == 0) = true ↔ b = 0 := beq_iff_eq.trans (Scan.byte_eq (v := 0))
-  simp only [compared_eq,op,eq]
-  have fr : Frame t (compared t .X8 0) [] := Frame.refl.cmp
-  exact ⟨_,rfl,ctx.keep fr,out.frame fr⟩
+  have atLeast (v : UInt8) : CPU.widen v ≤ CPU.widen b ↔ v.toNat ≤ b.toNat := by
+    simp [CPU.widen, BitVec.le_def]
+  have lo : 32 ≤ t.get .X8 ↔ 32 ≤ b.toNat := by rw [op]; exact atLeast 32
+  have hi : 37 ≤ t.get .X8 ↔ 37 ≤ b.toNat := by rw [op]; exact atLeast 37
+  execute_pc L.atomReady_36 .. L.atomReady_40
+  by_cases lt : b.toNat < 32
+  · rw [ite_eq_left (by simp only [compared_ge, Bool.not_eq_true', decide_eq_false_iff_not, lo, Nat.not_le.mpr lt, not_false_eq_true]), ite_eq_right (by omega)]
+    have fr : Frame t (compared t .X8 32) [] := Frame.refl.cmp
+    exact ⟨gas+2,_,by omega,rfl,ctx.keep fr,out.frame fr,op⟩
+  rw [ite_eq_right (by simp only [compared_ge, Bool.not_eq_true', decide_eq_false_iff_not, lo]; exact not_not_intro (Nat.le_of_not_gt lt))]
+  execute_pc L.atomReady_44 .. L.atomReady_48
+  have fr : Frame t (compared (compared t .X8 32) .X8 37) [] := Frame.refl.cmp.cmp
+  simp only [compared_ge, get_compared, hi, Bool.not_eq_true', decide_eq_false_iff_not,
+    Nat.not_le, Nat.le_of_not_gt lt, true_and]
+  exact ⟨gas,_,Nat.le_refl _,rfl,ctx.keep fr,out.frame fr,op⟩
 
-theorem peekSum (h : Context s p stop (st.push 0) xs m) (val : Holds m v) (gas : Nat) :
-    ∃ t, exec (gas+10) pc%L.atomReady m = exec gas pc%L.pendingOp t ∧
-      Context s p stop (st.push 0) xs t ∧ Holds t v :=
-  checkTag h val (by decide) gas
-
-inductive OuterStack : Stack → Prop
-  | outer (dst back) : OuterStack ⟨[],dst,back⟩
-  | inner (st : Stack) (kind : Option NumericType) : OuterStack (st.push (opcode kind))
+theorem peekInfix (h : Context s p stop (st.push b) xs m) (val : Holds m v)
+    (pr : 32 ≤ b.toNat ∧ b.toNat < 37) (gas : Nat) :
+    ∃ g t, gas ≤ g ∧ exec (gas+13) pc%L.atomReady m = exec g pc%L.incoming t ∧
+      Context s p stop (st.push b) xs t ∧ Holds t v ∧ t.get .X8 = CPU.widen b := by
+  have ne : b ≠ 45 := by intro e; subst b; exact (by decide : ¬ (45 : UInt8).toNat < 37) pr.2
+  simpa only [ite_eq_left pr] using checkTag h val ne gas
 
 theorem peekBoundary (h : Context s p stop st xs m) (val : Holds m v)
     (atEnd : OuterStack st) (gas : Nat) :
-    ∃ g t, gas ≤ g ∧ exec (gas+10) pc%L.atomReady m = exec g pc%L.productTest t ∧
-      Context s p stop st xs t ∧ Holds t v := by
+    ∃ g t, gas ≤ g ∧ exec (gas+14) pc%L.atomReady m = exec g pc%L.incoming t ∧
+      Context s p stop st xs t ∧ Holds t v ∧ t.get .X8 = 37 := by
   cases atEnd with
-  | outer dst back =>
+  | outer dst back initial =>
     execute_pc L.atomReady .. L.atomReady_8
+    rw [ite_eq_right (by simp [compared_ge,get_put,h.saved.top])]
+    execute_pc L.atomReady_12 .. L.atomReady_12
     rw [ite_eq_left (by simp [compared_eq,get_put,h.saved.top])]
     simp only [get_put,ite_true,BitVec.shiftLeft_zero]
     have fr : Frame m (compared (m.put .X0 64000) .X6 64000) [.X0] := (Frame.refl.put (by decide)).cmp
-    exact ⟨_,_,by omega,rfl,h.keep fr,val.frame fr⟩
+    obtain ⟨t,run,ctx,out,tag⟩ := noPending (h.keep fr) (val.frame fr) (gas+9)
+    exact ⟨gas+9,t,by omega,run,ctx,out,tag⟩
   | inner base kind =>
-    have ne : opcode kind ≠ 45 ∧ opcode kind ≠ 0 := by
+    have ne : opcode kind ≠ 45 ∧ ¬ (32 ≤ (opcode kind).toNat ∧ (opcode kind).toNat < 37) := by
       cases kind with
       | none => decide
       | some k => cases k <;> decide
-    obtain ⟨t,run,ctx,out⟩ := checkTag h val ne.1 gas
+    obtain ⟨g,t,left,run,ctx,out,_⟩ := checkTag h val ne.1 (gas+1)
     rw [ite_eq_right ne.2] at run
-    exact ⟨_,t,Nat.le_refl _,run,ctx,out⟩
-
-theorem testProduct (h : Context s p stop st xs m) (val : Holds m v)
-    (boundary : OuterStack st) (gas : Nat) :
-    ∃ g t, gas ≤ g ∧ exec (gas+12) pc%L.atomReady m =
-        exec g (if head xs = 42 then pc%L.sumPush else pc%L.sumTest) t ∧
-      Context s p stop st xs t ∧ Holds t v := by
-  obtain ⟨g,u,fuel,run,ctx,out⟩ := peekBoundary h val boundary (gas+2)
-  obtain ⟨i,rfl⟩ := splitGas g 2
-  rw [run]
-  execute_pc L.productTest .. L.productTest_4
-  have test : (u.get .X1 == 42) = true ↔ head xs = 42 := by
-    rw [ctx.cur.val, beq_iff_eq]; exact Scan.byte_eq (v := 42)
-  simp only [compared_eq, test]
-  have fr : Frame u (compared u .X1 42) [] := Frame.refl.cmp
-  exact ⟨i,_,by omega,rfl,ctx.keep fr,out.frame fr⟩
-
-private def tests : List Test.Case := [⟨.eq,43,pc%L.sumPush⟩,⟨.eq,45,pc%L.sumPush⟩]
-
-private theorem branches : Test.Chain .X1 pc%L.sumTest_16 pc%L.sumTest tests := by
-  test_chain L.sumTest to L.sumTest_16
-
-private theorem target : ∀ b : UInt8, Test.select pc%L.sumTest_16 (CPU.widen b) tests =
-    if b = 43 ∨ b = 45 then pc%L.sumPush else pc%L.sumTest_16 := by decide +kernel
-
-theorem testSum (h : Context s p stop st xs m) (val : Holds m v) (gas : Nat) :
-    ∃ g t, gas ≤ g ∧ exec (gas+5) pc%L.sumTest m =
-        exec g (if head xs = 43 ∨ head xs = 45 then pc%L.sumPush else pc%L.popOperator) t ∧
-      Context s p stop st xs t ∧ Holds t v := by
-  obtain ⟨g,t,fuel,run,fr,_⟩ := h.cur.tests branches (gas+1)
-  rw [target] at run
-  have step : exec (gas+5) pc%L.sumTest m = _ := run
-  rw [step]
-  split
-  · exact ⟨g,t,by omega,rfl,h.keep fr,val.frame fr⟩
-  · obtain ⟨j,rfl⟩ := splitGas g 1
-    rw [more (step%L.sumTest_16 _)]
-    exact ⟨j,t,by omega,rfl,h.keep fr,val.frame fr⟩
+    obtain ⟨k,rfl⟩ := splitGas g 1
+    obtain ⟨u,last,ctx',out',tag⟩ := noPending ctx out k
+    exact ⟨k,u,by omega,run.trans last,ctx',out',tag⟩
 
 end GWBasic.Proofs.Interactive.Entry.Flow.Expression

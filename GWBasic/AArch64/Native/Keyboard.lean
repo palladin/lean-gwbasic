@@ -16,6 +16,12 @@ set_option maxHeartbeats 1500000
 Return 256 on EOF. The editor owns the line, including an EDIT prefill. -/
 def keyboard : Kraken.AArch64.Program := ⸨prog|
 _read_key:
+  ldr x27, [x26, #80]
+  cbz x27, read_key_start
+  mov x28, x30
+  bl host_tick
+  mov x30, x28
+read_key_start:
   sub sp, sp, #32
   stp x23, x24, [sp]
   stp x29, x30, [sp, #16]

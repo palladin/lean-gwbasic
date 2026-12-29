@@ -57,7 +57,7 @@ local macro "keyword_checks" : term => do
   return result
 
 set_option maxRecDepth 8192 in
-set_option maxHeartbeats 8000000 in
+set_option maxHeartbeats 16000000 in
 theorem table : Table pc%L.matchKeyword_4 Spec.Keyword.all := keyword_checks
 
 end GWBasic.Proofs.Interactive.Entry.Scan.Names

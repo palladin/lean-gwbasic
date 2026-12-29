@@ -1,4 +1,5 @@
 import GWBasic.Spec.Numeric.Arithmetic
+import GWBasic.Spec.Source
 
 /-! The syntax of one executable statement. A numbered line stays in
 token form until the interpreter reaches it, even after an edit. -/
@@ -7,6 +8,7 @@ namespace GWBasic.Spec
 
 inductive Diagnostic where
   | syntaxError | missing | undefinedLine | illegal | typeMismatch | memory | overflow | stopped | file
+  | returnWithoutGoSub | forWithoutNext | nextWithoutFor
   deriving Repr, DecidableEq
 
 /-- A bare variable and its ! spelling select the same single-precision slot. -/
@@ -15,11 +17,20 @@ structure Variable where
   kind : NumericType := .single
   deriving Repr, DecidableEq
 
+inductive Relation where
+  | lt | eq | gt | le | ge | ne
+  deriving Repr, DecidableEq
+
+inductive Op where
+  | plus | minus | times | divide | quotient | modulo
+  | test (relation : Relation)
+  deriving Repr, DecidableEq
+
 inductive Expr where
   | literal (value : Value)
   | variable (var : Variable)
   | negate (operand : Expr)
-  | binary (op : BinaryOp) (left right : Expr)
+  | binary (op : Op) (left right : Expr)
   | convert (dest : NumericType) (operand : Expr)
   /-- Finish evaluating the operand before reporting a malformed suffix. -/
   | invalidAfter (operand : Expr) (error : Diagnostic)
@@ -58,6 +69,13 @@ inductive Statement where
   | finish
   | stop
   | system
+  | input (args : Code)
+  | forLoop (args : Code)
+  | nextLoop (args : Code)
+  | branch (args : Code)
+  | otherwise
+  | goSub (args : Code)
+  | returnSub (args : Code)
   /-- Empty statements, comments and DATA fields have no effect when reached. -/
   | skip
   deriving Repr, DecidableEq

@@ -23,14 +23,7 @@ verify_pc L.storePacked .. L.storePacked_8
 private theorem select (dest : m.get .X2 = .ofNat 64 (slot i kind)) (gas : Nat) :
     ∃ g t, gas ≤ g ∧ exec (gas+7) pc%L.storeValue m = exec g pc%L.assignConvert t ∧
       Frame m t [.X8] ∧ t.get .X8 = width kind := by
-  have int : ¬564 ≤ m.get .X2 ↔ kind = .integer := by
-    rw [dest, BitVec.le_def, BitVec.toNat_ofNat]
-    change ¬564 ≤ slot i kind % 2^64 ↔ _
-    cases kind <;> simp [slot] <;> omega
-  have double : 668 ≤ m.get .X2 ↔ kind = .double := by
-    rw [dest, BitVec.le_def, BitVec.toNat_ofNat]
-    change 668 ≤ slot i kind % 2^64 ↔ _
-    cases kind <;> simp [slot] <;> omega
+  obtain ⟨int, double⟩ := banks dest
   execute_pc L.storeValue .. L.storeValue_8
   have test : (!(compared (m.put .X8 2) .X2 564).ge) = true ↔ kind = .integer := by
     rw [compared_ge, Bool.not_eq_true', decide_eq_false_iff_not, get_put, ite_eq_right (by decide), int]
@@ -54,14 +47,13 @@ private theorem select (dest : m.get .X2 = .ofNat 64 (slot i kind)) (gas : Nat) 
     · keep_registers
     · simp [get_put]; rfl
 
-variable {input : Value} {after : Values}
+variable {input : Value}
 
 private theorem store (h : Status s p stop m) (cur : Cursor stop xs m)
     (source : Reach tail) (edge : Boundary xs tail) (val : Holds m v)
     (dest : m.get .X2 = .ofNat 64 (slot i kind))
-    (assigned : outcome (Spec.assign s.work.vars (name i kind) input) = some after)
     (converted : outcome (input.coerceTo kind) = some v) (lo : 66083 ≤ gas) :
-    Sim (Spec.advance .terminal {s with work.vars := after} {p with body := tail})
+    Sim (Spec.advance .terminal (Spec.store s (name i kind) v) {p with body := tail})
       (exec gas pc%L.storePacked m) := by
   obtain ⟨j, rfl⟩ : ∃ j, gas = j+1+80+2 := ⟨gas-83, by omega⟩
   let a := (m.put .X19 (m.get .X2)).put .X30 pc%L.storePacked_8
@@ -69,9 +61,9 @@ private theorem store (h : Status s p stop m) (cur : Cursor stop xs m)
   have pos : a.get .X19 = .ofNat 64 (slot i kind) := by simp [a, get_put, dest]
   have fit : slot i kind + bytes v.kind ≤ 65536 := by
     rw [coerced_kind converted]; have := slotBound i kind; omega
-  obtain ⟨g, t, fuel, wr, run⟩ := writeValue (val.frame link) pos fit (j+1)
+  obtain ⟨g, t, fuel, wr, _, run⟩ := writeValue (val.frame link) pos fit (j+1)
   have write : Write m t i kind v := (wr.weaken (by decide)).before (link.weaken (by decide))
-  obtain ⟨status, next⟩ := preserve h cur assigned converted write
+  obtain ⟨status, next⟩ := preserve h cur converted write
   obtain ⟨u, rfl⟩ := splitGas g 1
   rw [show CPU.returnPC a .X30 = pc%L.storePacked_8 by simp [CPU.returnPC, a, get_put]; rfl] at run
   execute_pc L.storePacked .. L.storePacked_4
@@ -79,10 +71,8 @@ private theorem store (h : Status s p stop m) (cur : Cursor stop xs m)
   exact afterStatement status.active status.place source next edge (by omega)
 
 def action (s : Spec.State) (p : Spec.Cursor) (tail : Code) (x : Spec.Variable) : Expression.Action :=
-  fun col v => (Spec.assign s.work.vars x v).deliver col fun column result =>
-    match result with
-    | .error d => Spec.report .terminal {s with column} p.line d
-    | .ok vars => Spec.advance .terminal {s with column, work.vars := vars} {p with body := tail}
+  fun col v => Spec.evaluate .terminal {s with column := col} p.line (Spec.assign s.work.vars x v)
+    fun t vars => Spec.advance .terminal {t with work.vars := vars} {p with body := tail}
 
 theorem assignValue (h : Status s p stop m) (cur : Cursor stop xs m)
     (source : Reach tail) (edge : Boundary xs tail) (val : Holds m v)
@@ -103,7 +93,6 @@ theorem assignValue (h : Status s p stop m) (cur : Cursor stop xs m)
     rw [run]
     exact store (input := v) (ctx.keep ft) (next.keep ft) source edge out
       ((ft.reg _ (by decide)).trans pos)
-      (by rw [Spec.assign, show (name i kind).kind = kind from rfl, eq]; rfl)
       (by rw [eq]; rfl) (by omega)
   | error ft run =>
     rw [run]
@@ -115,7 +104,6 @@ theorem assignValue (h : Status s p stop m) (cur : Cursor stop xs m)
     apply Match.output
     exact store (input := v) after (next.keep ft) source edge out
       ((ft.reg _ (by decide)).trans pos)
-      (by rw [Spec.assign, show (name i kind).kind = kind from rfl, eq]; rfl)
       (by rw [eq]; rfl) (by omega)
 
 end GWBasic.Proofs.Interactive.Entry.Flow.Assignment

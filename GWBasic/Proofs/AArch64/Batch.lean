@@ -3,44 +3,48 @@ import GWBasic.Proofs.AArch64.Correctness
 
 namespace GWBasic.AArch64.Model
 
-open GWBasic.Core.Batch
+open Core
 
-def batchWith (gas : Nat) : Driver CPU.State where
-  initial := {}
-  submit := CPU.submit
-  step := advance (CPU.transition .file program)
-    (fun _ s => s) (fun _ s => s) (fun w => { w with pc := offset 1 }) gas none
+def submit : State → List UInt8 → State
+  | .input _ work, line | .running _ work, line => .running none (CPU.submit work line)
 
-def batch := batchWith fileSlice
+def batch : Batch.Driver State where
+  initial := boot
+  submit := submit
+  step := cycleWith program .file fileSlice
 
 end GWBasic.AArch64.Model
 
 namespace GWBasic.AArch64.File
 
-open GWBasic.Core GWBasic.Core.Batch GWBasic.Proofs
+open Core Proofs
 
-theorem step_spec (gas : Nat) (s t) (h : Workspace s t) :
-    Matches Workspace ((Model.batchWith gas).step s) ((batchWith gas).step t) :=
-  advance_spec .file Workspace (fun _ s => s) (fun _ t => t)
-    (fun _ s => s) (fun _ t => t) (fun _ {_ _} h => h) (fun _ {_ _} h => h) gas none h
+theorem step_spec (s t) (h : Represents s t) :
+    Matches Represents (Model.batch.step s) (batch.step t) :=
+  cycle_spec_for .file fileSlice s t h
 
-theorem load_correspond (rows : Rows) (f g : Nat) {s t} (h : Workspace s t) :
-    Correspond f g ((load Model.batch rows s).run f) ((load batch rows t).run g) := by
+theorem submitted {s t} (h : Represents s t) (row : List UInt8) :
+    Represents (Model.submit s row) (submit t row) := by
+  cases h with
+  | input _ work | running work => exact .running (work.submit row)
+
+theorem load_correspond (rows : Batch.Rows) (f g : Nat) {s t} (h : Represents s t) :
+    Correspond f g ((Batch.load Model.batch rows s).run f) ((Batch.load batch rows t).run g) := by
   induction rows generalizing s t with
   | nil =>
-    rw [load, load]
-    exact Matches.resume (step_spec fileSlice _ _ (h.submit _))
-      (fun _ _ w => loop_correspond (step_spec fileSlice) w f g)
+    rw [Batch.load, Batch.load]
+    exact Matches.resume (step_spec _ _ (submitted h _))
+      (fun _ _ w => loop_correspond step_spec w f g)
   | cons row rest ih =>
-    rw [load, load]
-    exact Matches.resume (step_spec fileSlice _ _ (h.submit row)) (fun _ _ w => ih w)
+    rw [Batch.load, Batch.load]
+    exact Matches.resume (step_spec _ _ (submitted h _)) (fun _ _ w => ih w)
 
-theorem model_file_correct (rows : Rows) :
-    Agree (run Model.batch rows).run (run batch rows).run :=
-  agree_of_correspond (fun f g => load_correspond rows f g Workspace.initial)
+theorem model_file_correct (rows : Batch.Rows) :
+    Agree (Batch.run Model.batch rows).run (Batch.run batch rows).run :=
+  agree_of_correspond (fun f g => load_correspond rows f g initial_represents)
 
-theorem runKraken_eq_model (rows : Rows) (fuel : Nat) :
-    (run batch rows).run fuel = (run Model.batch rows).run fuel :=
-  ((load_correspond rows fuel fuel Workspace.initial).same rfl).symm
+theorem runKraken_eq_model (rows : Batch.Rows) (fuel : Nat) :
+    (Batch.run batch rows).run fuel = (Batch.run Model.batch rows).run fuel :=
+  ((load_correspond rows fuel fuel initial_represents).same rfl).symm
 
 end GWBasic.AArch64.File

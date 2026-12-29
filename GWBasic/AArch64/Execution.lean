@@ -44,8 +44,9 @@ def Machine.transition (device : Device) (image : Image) : Transition MachineSta
   return (observe device image s.pc s.data.regs.X0.toUInt8, t)
 
 /-- Long internal operations yield cooperatively. A slice boundary always
-resumes at the saved PC. It does not impose a program execution limit. -/
-def slice : Nat := 3 * 1024 * 1024
+resumes at the saved PC. The bound includes a full search of program
+memory for a matching NEXT in the same statement. It does not impose a program execution limit. -/
+def slice : Nat := 5 * 1024 * 1024
 
 /-- Only EDIT output goes back into the keyboard buffer. The array gives
 constant-time capacity checks and survives a slice boundary. -/

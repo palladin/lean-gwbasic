@@ -7,13 +7,6 @@ open GWBasic.Core GWBasic.AArch64
 open Spec (Code spaces)
 open Spec.Parser (skipSeparators)
 
-/-- What the machine sees at the end of a parsed statement and
-what the parser returns as input to the next statement. -/
-inductive Boundary : Code → Code → Prop
-  | eol : Boundary [] []
-  | comment {xs} : Boundary (.char '\'' :: xs) (.char '\'' :: xs)
-  | colon {xs} : Boundary (.char ':' :: xs) (skipSeparators xs)
-
 variable {s : Spec.State} {loc : Option Nat} {m : CPU.State} {gas stop : Nat}
   {xs rest : Code} {ls : List Spec.Line}
 
@@ -27,7 +20,7 @@ theorem clean (xs : Code) : spaces (skipSeparators xs) = skipSeparators xs := by
     · rename_i h
       rw [spaces, List.dropWhile_cons, ite_eq_right (by simp at h; simp [h.1])]
 
-private theorem separated (h : Active s loc m) (place : Place s.work m stop loc ls)
+theorem separated (h : Active s loc m) (place : Place s.work m stop loc ls)
     (source : Reach rest) (cur : Cursor stop rest m)
     (free : spaces rest = rest) (enough : 40000 ≤ gas) :
     Sim (Spec.advance .terminal s ⟨loc, rest, ls⟩) (exec gas (donePC false (head rest)) m) := by

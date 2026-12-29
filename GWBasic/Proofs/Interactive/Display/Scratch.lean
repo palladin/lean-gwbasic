@@ -38,14 +38,12 @@ theorem weaken {lower : Nat} (h : Scratch base s t keep) (lo : lower ≤ base) (
 
 theorem buffer {stop xs} (h : Scratch base s t keep) (bound : 64000 ≤ base)
     (buf : Flow.Buffer stop xs s) : Flow.Buffer stop xs t := by
-  refine ⟨buf.ok, buf.bound, buf.lo, buf.hi, h.low buf.bytes ?_⟩
-  rw [List.length_append, List.length_singleton, ← Nat.add_assoc, buf.endAt]
-  exact Nat.le_trans buf.hi bound
+  exact buf.preserve fun b _ high => h.low b (by omega)
 
 theorem stored {w} (h : Scratch base s t keep) (bound : 64000 ≤ base)
     (mem : Stored w s) (current : XReg.X9 ∈ keep := by decide) (limit : XReg.X11 ∈ keep := by decide) :
     Stored w t := by
-  refine ⟨mem.capacity, (h.reg _ current).trans mem.current, ?_, h.low mem.listing ?_, mem.typed, ?_⟩
+  refine ⟨mem.capacity, (h.reg _ current).trans mem.current, ?_, h.low mem.listing ?_, h.low mem.idle (by simp; omega), mem.typed, ?_⟩
   · rw [h.reg _ limit]; exact mem.limit
   · have := mem.capacity; rw [program_size]; omega
   · intro i k

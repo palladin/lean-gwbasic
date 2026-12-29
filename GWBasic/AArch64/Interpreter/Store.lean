@@ -317,6 +317,13 @@ listToken:⸩ ++ listKeywords
 
 /-- Separate adjacent tokens on output. EDIT stops with the input buffer prefilled. -/
 def listTail : Kraken.AArch64.Program := ⸨prog|
+  cmp x1, #58
+  b.ne listChar
+  add x27, x25, w4, uxth
+  ldrb w0, [x27]
+  cmp x0, #161
+  b.eq listBody
+listChar:
   mov x0, x1
   bl device_put
   b listBody

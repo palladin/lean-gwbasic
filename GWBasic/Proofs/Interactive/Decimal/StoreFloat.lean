@@ -11,7 +11,7 @@ open Kraken.AArch64 (XReg)
 open Spec.MBF (Precision Magnitude)
 open Packed (Number Normal Storable)
 
-variable {w : Spec.Workspace} {n i gas reserve : Nat} {xs out : List UInt8}
+variable {w : Environment} {n i gas reserve : Nat} {xs out : List UInt8}
   {s t : CPU.State} {prec : Precision} {x : Magnitude}
 
 theorem float_payload (regs : Number prec x s) (ok : Storable prec x)
@@ -53,14 +53,14 @@ theorem float_tag (code : s.get .X15 = widthCode prec) (gas : Nat) :
 
 theorem store_float (h : Tape w n i xs out false s) (regs : Number prec x s)
     (ok : Storable prec x) (sign : s.get .X23 = 0)
-    (room : out.length + 9 + 9*xs.length ≤ 9*capacity)
+    (room : out.length + 9 + 9*xs.length ≤ 4095)
     (fuel : reserve + 4 + allowance xs + 90 ≤ gas) :
     Written w n out xs reserve (Spec.MBF.pack prec false x, false) (exec gas pc%L.storeLiteral s) := by
   obtain ⟨k, rfl⟩ := splitGas gas 4
   obtain ⟨g, t, enough, fr, byte, run⟩ := float_tag regs.code k
   obtain ⟨l, rfl⟩ := splitGas g 86
   have space : out.length + (tag prec :: valueBytes (Spec.MBF.pack prec false x)).length +
-      9*xs.length ≤ 9*capacity := by
+      9*xs.length ≤ 4095 := by
     rw [← Packed.encoded_float ok]
     cases prec <;> simp [Packed.encoded, Packed.lowCount, littleEndian] <;> omega
   have payload : Payload t (valueBytes (Spec.MBF.pack prec false x)) :=

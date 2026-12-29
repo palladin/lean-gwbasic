@@ -11,14 +11,14 @@ open Kraken.AArch64 (XReg)
 open Reader (chars digit)
 open Spec.Tokenizer (coefficient)
 
-variable {w : Spec.Workspace} {n i gas : Nat} {xs out ds : List UInt8}
+variable {w : Environment} {n i gas : Nat} {xs out ds : List UInt8}
   {target : Bool} {s t : CPU.State} {b : UInt8} {p : Part}
 
 open Spec.MBF (Precision)
 open Spec.Tokenizer (Suffix suffix)
 variable {reserve : Nat} {tail : List UInt8} {wide : Bool} {z : Int}
 
-def Written (w : Spec.Workspace) (n : Nat) (out tail : List UInt8) (reserve : Nat)
+def Written (w : Environment) (n : Nat) (out tail : List UInt8) (reserve : Nat)
     (answer : Spec.Value × Bool) (run : Cycle Model.State) : Prop :=
   ∃ rest, Reached w n tail (out ++ tokenBytes (.numeric answer.1)) false pc%L.scan
     (reserve + 4 + allowance tail) rest ∧ run = if answer.2 then warning rest else rest
@@ -38,7 +38,7 @@ def IntegerBuilder : Prop :=
   ∀ {w n i tail out staged s gas reserve num},
     Tape w n i tail (out ++ staged) false (reset s) →
     s.get .X23 = .ofNat 64 (61440 + out.length) → (s.get .X17).toNat = num → num < 32768 →
-    out.length + 9 + 9 * tail.length ≤ 9 * capacity →
+    out.length + 9 + 9 * tail.length ≤ 4095 →
     reserve + 4 + allowance tail + 1100 ≤ gas →
     Written w n out tail reserve (.integer num.toInt16, false) (exec gas pc%L.literalDefault_28 s)
 
@@ -49,7 +49,7 @@ def FloatBuilder : Prop :=
     Coefficient (s.get .X17) (s.get .X21) num →
     s.get .X8 = .ofNat 64 places → places ≤ 256 →
     s.get .X15 = widthCode prec → s.get .X16 = bias z →
-    out.length + 9 + 9 * tail.length ≤ 9 * capacity →
+    out.length + 9 + 9 * tail.length ≤ 4095 →
     reserve + 4 + allowance tail + conversionCost z (places-1) ≤ gas →
     Written w n out tail reserve (Spec.MBF.decimal prec num (z - (↑(places-1) : Int)))
       (exec gas pc%L.buildFloat s)
@@ -73,7 +73,7 @@ theorem saved_size (ready : Tape w n i xs out target (reset s)) : i ≤ 255 := b
 
 theorem auto_float (build : FloatBuilder) (h : Tape w n i tail (out ++ stage p ds) false (reset s))
     (fields : Registers i out p ds s) (code : s.get .X15 = widthCode (wideType wide))
-    (power : s.get .X16 = bias z) (room : out.length + 9 + 9*tail.length ≤ 9*capacity)
+    (power : s.get .X16 = bias z) (room : out.length + 9 + 9*tail.length ≤ 4095)
     (fuel : reserve + 4 + allowance tail + conversionCost z (fractional p ds) + 4 ≤ gas) :
     Written w n out tail reserve (Spec.MBF.decimal ((expType wide).getD (auto p ds))
       (magnitude p ds) (z - fractional p ds)) (exec gas pc%L.autoPrecision s) := by
@@ -95,7 +95,7 @@ theorem default_value (p : Part) (ds : List UInt8) : value p ds {} =
 theorem default_number (build : Builders)
     (h : Tape w n i tail (out ++ stage p ds) false (reset s)) (fields : Registers i out p ds s)
     (code : s.get .X15 = 4) (power : s.get .X16 = 1024)
-    (room : out.length + 9 + 9*tail.length ≤ 9*capacity)
+    (room : out.length + 9 + 9*tail.length ≤ 4095)
     (fuel : reserve + 4 + allowance tail + 1120 + 37*fractional p ds ≤ gas) :
     Written w n out tail reserve (value p ds {}) (exec gas pc%L.literalDefault s) := by
   obtain ⟨k, rfl⟩ := splitGas gas 7
@@ -123,7 +123,7 @@ theorem force_value (p : Part) (ds : List UInt8) (wide : Bool) :
 theorem force_number (build : FloatBuilder)
     (h : Tape w n i (b :: tail) (out ++ stage p ds) false s) (fields : Registers i out p ds s)
     (code : s.get .X15 = widthCode (wideType wide)) (power : s.get .X16 = 1024)
-    (room : out.length + 9 + 9*tail.length ≤ 9*capacity)
+    (room : out.length + 9 + 9*tail.length ≤ 4095)
     (fuel : reserve + 4 + allowance tail + 1120 + 37*fractional p ds ≤ gas) :
     Written w n out tail reserve (value p ds {force := some (wideType wide)}) (exec gas pc%L.forcePrecision s) := by
   obtain ⟨k, rfl⟩ := splitGas gas 2
@@ -150,7 +150,7 @@ theorem exponent_number (build : FloatBuilder)
       let (z, rest) := Spec.Tokenizer.exponent (chars tail)
       ({power := z, exp := true, force := expType wide}, rest))
     (len : tail.length ≤ xs.length)
-    (room : out.length + 9 + 9*tail.length ≤ 9*capacity)
+    (room : out.length + 9 + 9*tail.length ≤ 4095)
     (fuel : reserve + 4 + allowance tail + 5900 + 37*fractional p ds ≤ gas) :
     Emitted w n out xs.length reserve (literal p ds xs) (exec gas pc%L.exponentStart s) := by
   obtain ⟨after, j, g, t, z, size, source, enough, ready, regs, prec, power, run⟩ :=

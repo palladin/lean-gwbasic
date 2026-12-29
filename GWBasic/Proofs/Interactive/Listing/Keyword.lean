@@ -48,6 +48,28 @@ verify_pc L.list_after_CSNG .. L.list_after_CSNG_4
 verify_pc L.list_after_CSNG_40
 verify_pc L.list_after_CDBL .. L.list_after_CDBL_4
 verify_pc L.list_after_CDBL_56
+verify_pc L.list_after_SYSTEM .. L.list_after_SYSTEM_4
+verify_pc L.list_after_SYSTEM_32
+verify_pc L.list_after_FOR .. L.list_after_FOR_4
+verify_pc L.list_after_FOR_40
+verify_pc L.list_after_NEXT .. L.list_after_NEXT_4
+verify_pc L.list_after_NEXT_48
+verify_pc L.list_after_INPUT .. L.list_after_INPUT_4
+verify_pc L.list_after_INPUT_24
+verify_pc L.list_after_IF .. L.list_after_IF_4
+verify_pc L.list_after_IF_48
+verify_pc L.list_after_GOSUB .. L.list_after_GOSUB_4
+verify_pc L.list_after_GOSUB_56
+verify_pc L.list_after_RETURN .. L.list_after_RETURN_4
+verify_pc L.list_after_RETURN_40
+verify_pc L.list_after_ELSE .. L.list_after_ELSE_4
+verify_pc L.list_after_ELSE_24
+verify_pc L.list_after_TO .. L.list_after_TO_4
+verify_pc L.list_after_TO_40
+verify_pc L.list_after_THEN .. L.list_after_THEN_4
+verify_pc L.list_after_THEN_40
+verify_pc L.list_after_STEP .. L.list_after_STEP_4
+verify_pc L.list_after_STEP_32
 
 def keywords : List Test.Case := [
   ⟨.eq, 145, pc%L.listToken_8⟩,
@@ -65,10 +87,21 @@ def keywords : List Test.Case := [
   ⟨.eq, 216, pc%L.list_after_LET_8⟩,
   ⟨.eq, 217, pc%L.list_after_CINT_8⟩,
   ⟨.eq, 218, pc%L.list_after_CSNG_8⟩,
-  ⟨.eq, 254, pc%L.list_after_CDBL_8⟩]
+  ⟨.eq, 254, pc%L.list_after_CDBL_8⟩,
+  ⟨.eq, 130, pc%L.list_after_SYSTEM_8⟩,
+  ⟨.eq, 131, pc%L.list_after_FOR_8⟩,
+  ⟨.eq, 133, pc%L.list_after_NEXT_8⟩,
+  ⟨.eq, 139, pc%L.list_after_INPUT_8⟩,
+  ⟨.eq, 141, pc%L.list_after_IF_8⟩,
+  ⟨.eq, 142, pc%L.list_after_GOSUB_8⟩,
+  ⟨.eq, 161, pc%L.list_after_RETURN_8⟩,
+  ⟨.eq, 204, pc%L.list_after_ELSE_8⟩,
+  ⟨.eq, 205, pc%L.list_after_TO_8⟩,
+  ⟨.eq, 207, pc%L.list_after_THEN_8⟩,
+  ⟨.eq, 243, pc%L.list_after_STEP_8⟩]
 
-set_option maxHeartbeats 1500000 in
-theorem testNames : Test.Chain .X1 pc%L.list_after_SYSTEM pc%L.listToken keywords := by
+set_option maxHeartbeats 3500000 in
+theorem testNames : Test.Chain .X1 pc%L.list_after_MOD pc%L.listToken keywords := by
   check_skip step%L.listToken step%L.listToken_4 pc%L.list_after_PRINT
   check_skip step%L.list_after_PRINT step%L.list_after_PRINT_4 pc%L.list_after_GOTO
   check_skip step%L.list_after_GOTO step%L.list_after_GOTO_4 pc%L.list_after_RUN
@@ -85,6 +118,17 @@ theorem testNames : Test.Chain .X1 pc%L.list_after_SYSTEM pc%L.listToken keyword
   check_skip step%L.list_after_CINT step%L.list_after_CINT_4 pc%L.list_after_CSNG
   check_skip step%L.list_after_CSNG step%L.list_after_CSNG_4 pc%L.list_after_CDBL
   check_skip step%L.list_after_CDBL step%L.list_after_CDBL_4 pc%L.list_after_SYSTEM
+  check_skip step%L.list_after_SYSTEM step%L.list_after_SYSTEM_4 pc%L.list_after_FOR
+  check_skip step%L.list_after_FOR step%L.list_after_FOR_4 pc%L.list_after_NEXT
+  check_skip step%L.list_after_NEXT step%L.list_after_NEXT_4 pc%L.list_after_INPUT
+  check_skip step%L.list_after_INPUT step%L.list_after_INPUT_4 pc%L.list_after_IF
+  check_skip step%L.list_after_IF step%L.list_after_IF_4 pc%L.list_after_GOSUB
+  check_skip step%L.list_after_GOSUB step%L.list_after_GOSUB_4 pc%L.list_after_RETURN
+  check_skip step%L.list_after_RETURN step%L.list_after_RETURN_4 pc%L.list_after_ELSE
+  check_skip step%L.list_after_ELSE step%L.list_after_ELSE_4 pc%L.list_after_TO
+  check_skip step%L.list_after_TO step%L.list_after_TO_4 pc%L.list_after_THEN
+  check_skip step%L.list_after_THEN step%L.list_after_THEN_4 pc%L.list_after_STEP
+  check_skip step%L.list_after_STEP step%L.list_after_STEP_4 pc%L.list_after_MOD
   exact .nil
 
 def namePC : Keyword → Int64
@@ -104,20 +148,31 @@ def namePC : Keyword → Int64
   | .csng => pc%L.list_after_CINT_8
   | .cdbl => pc%L.list_after_CSNG_8
   | .system => pc%L.list_after_CDBL_8
+  | .forLoop => pc%L.list_after_SYSTEM_8
+  | .nextLoop => pc%L.list_after_FOR_8
+  | .input => pc%L.list_after_NEXT_8
+  | .branch => pc%L.list_after_INPUT_8
+  | .goSub => pc%L.list_after_IF_8
+  | .returnSub => pc%L.list_after_GOSUB_8
+  | .otherwise => pc%L.list_after_RETURN_8
+  | .to => pc%L.list_after_ELSE_8
+  | .thenDo => pc%L.list_after_TO_8
+  | .stride => pc%L.list_after_THEN_8
+  | .modulo => pc%L.list_after_STEP_8
 
 theorem keywordBytePC (k : Keyword) :
-    Test.select pc%L.list_after_SYSTEM (CPU.widen (keywordByte k)) keywords = namePC k := by
+    Test.select pc%L.list_after_MOD (CPU.widen (keywordByte k)) keywords = namePC k := by
   cases k <;> decide +kernel
 
 set_option maxHeartbeats 5000000 in
 theorem charPC : ∀ b : UInt8, b.toNat ≤ 126 →
-    Test.select pc%L.list_after_SYSTEM (CPU.widen b) keywords = pc%L.list_after_SYSTEM := by decide +kernel
+    Test.select pc%L.list_after_MOD (CPU.widen b) keywords = pc%L.list_after_MOD := by decide +kernel
 
 def Spells (k : Keyword) := ∃ pc, Message (namePC k) pc (encoded k.spelling) ∧
   ∀ gas s, segment (gas+1) pc s = segment gas pc%L.afterToken s
 
 set_option maxRecDepth 8192 in
-set_option maxHeartbeats 3000000 in
+set_option maxHeartbeats 5000000 in
 theorem spells (k : Keyword) : Spells k := by
   cases k with
   | print => exact ⟨pc%L.listToken_48, by emit_bytes, fun _ s => internal (step%L.listToken_48 s)⟩
@@ -136,6 +191,17 @@ theorem spells (k : Keyword) : Spells k := by
   | csng => exact ⟨pc%L.list_after_CINT_40, by emit_bytes, fun _ s => internal (step%L.list_after_CINT_40 s)⟩
   | cdbl => exact ⟨pc%L.list_after_CSNG_40, by emit_bytes, fun _ s => internal (step%L.list_after_CSNG_40 s)⟩
   | system => exact ⟨pc%L.list_after_CDBL_56, by emit_bytes, fun _ s => internal (step%L.list_after_CDBL_56 s)⟩
+  | forLoop => exact ⟨pc%L.list_after_SYSTEM_32, by emit_bytes, fun _ s => internal (step%L.list_after_SYSTEM_32 s)⟩
+  | nextLoop => exact ⟨pc%L.list_after_FOR_40, by emit_bytes, fun _ s => internal (step%L.list_after_FOR_40 s)⟩
+  | input => exact ⟨pc%L.list_after_NEXT_48, by emit_bytes, fun _ s => internal (step%L.list_after_NEXT_48 s)⟩
+  | branch => exact ⟨pc%L.list_after_INPUT_24, by emit_bytes, fun _ s => internal (step%L.list_after_INPUT_24 s)⟩
+  | goSub => exact ⟨pc%L.list_after_IF_48, by emit_bytes, fun _ s => internal (step%L.list_after_IF_48 s)⟩
+  | returnSub => exact ⟨pc%L.list_after_GOSUB_56, by emit_bytes, fun _ s => internal (step%L.list_after_GOSUB_56 s)⟩
+  | otherwise => exact ⟨pc%L.list_after_RETURN_40, by emit_bytes, fun _ s => internal (step%L.list_after_RETURN_40 s)⟩
+  | «to» => exact ⟨pc%L.list_after_ELSE_24, by emit_bytes, fun _ s => internal (step%L.list_after_ELSE_24 s)⟩
+  | thenDo => exact ⟨pc%L.list_after_TO_40, by emit_bytes, fun _ s => internal (step%L.list_after_TO_40 s)⟩
+  | stride => exact ⟨pc%L.list_after_THEN_40, by emit_bytes, fun _ s => internal (step%L.list_after_THEN_40 s)⟩
+  | modulo => exact ⟨pc%L.list_after_STEP_32, by emit_bytes, fun _ s => internal (step%L.list_after_STEP_32 s)⟩
 
 theorem spelling_size (k : Keyword) : (encoded k.spelling).length ≤ 6 := by
   cases k <;> decide +kernel
@@ -144,7 +210,7 @@ theorem spelling_ok (k : Keyword) : Printable (encoded k.spelling) := by
   cases k <;> unfold Printable <;> decide +kernel
 
 theorem writeName {s : CPU.State} {k : Keyword} (gas : Nat) (val : s.get .X1 = CPU.widen (keywordByte k)) :
-    ∃ g t, gas ≤ g ∧ segment (gas+51) pc%L.listToken s =
+    ∃ g t, gas ≤ g ∧ segment (gas+73) pc%L.listToken s =
       Trace.emit (encoded k.spelling) (segment g pc%L.afterToken t) ∧ Frame s t [.X0, .X30] := by
   obtain ⟨g, a, lo, fr, test⟩ := testNames.runSegment s (gas+19)
   rw [val, keywordBytePC] at test

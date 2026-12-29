@@ -33,9 +33,18 @@ run_cmd
 -- A placeholder or an unchecked computation anywhere in the proof
 -- would add a dependency beyond Lean's standard axioms.
 run_cmd
-  for dep in ← collectAxioms ``GWBasic.Proofs.interpreter_correct do
-    unless [``propext, ``Classical.choice, ``Quot.sound].contains dep do
-      throwError "interpreter_correct depends on the unexpected axiom {dep}"
+  for decl in [``GWBasic.Proofs.interpreter_correct,
+      ``GWBasic.Proofs.Interactive.Entry.Flow.Loop.forCorrect,
+      ``GWBasic.Proofs.Interactive.Entry.Flow.Loop.nextCorrect,
+      ``GWBasic.Proofs.Interactive.Entry.Flow.Input.pass,
+      ``GWBasic.Proofs.interpreter_correct_iff_no_counterexample,
+      ``GWBasic.Proofs.Interactive.Entry.Flow.Expression.operators,
+      ``GWBasic.Proofs.Interactive.Entry.Flow.Conditional.correct,
+      ``GWBasic.Proofs.session_correct,
+      ``GWBasic.Proofs.file_correct, ``GWBasic.AArch64.checkedProgram_ok] do
+    for dep in ← collectAxioms decl do
+      unless [``propext, ``Classical.choice, ``Quot.sound].contains dep do
+        throwError "{decl} depends on the unexpected axiom {dep}"
 
 -- Proof sites follow the linked labels, with byte offsets for local steps.
 open GWBasic.Proofs.Interactive.Entry

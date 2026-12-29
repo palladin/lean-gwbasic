@@ -15,6 +15,7 @@ def resolve (name xs : List UInt8) : Option Spec.Keyword → Spec.Code × List C
   | some .data =>
     let (text, rest) := Spec.Tokenizer.dataFields false (chars xs)
     (.keyword .data :: text.map Spec.Token.char, rest)
+  | some .otherwise => ([.char ':', .keyword .otherwise], chars xs)
   | some k => ([.keyword k], chars xs)
   | none =>
     match if name = [71,79] then spacedGoto (chars xs) else none with
@@ -106,16 +107,19 @@ theorem data_mode {xs rest text : List UInt8} {expected actual : Bool}
     subst b
     exact Or.inr (Or.inr rfl)
 
-theorem keyword_mode {b : UInt8} (start : char b ≠ '?') (target : Bool) (k : Spec.Keyword) :
-    nextMode target (char b) [.keyword k] = k.expectsLine := by
-  simp [nextMode, start]
+def destination (xs : List UInt8) :=
+  ((chars xs).dropWhile (· == ' ')).head?.any Char.isDigit
+
+theorem keyword_mode {b : UInt8} (start : char b ≠ '?') (target : Bool) (k : Spec.Keyword)
+    (xs : List UInt8) :
+    nextMode target (char b) [.keyword k] (chars xs) =
+      if k.mayJump then destination xs else k.expectsLine := by
+  simp [nextMode, start, destination]
 
 theorem name_mode {b : UInt8} {name : List UInt8} (start : char (upper b) ≠ ':')
-    (target : Bool) :
-    nextMode target (char b) (tokens (upper b :: name)) = target := by
-  change nextMode _ _ (.char (char (upper b)) :: tokens name) = _
-  unfold nextMode
-  rw [List.head?_cons]
-  split <;> simp_all
+    (target : Bool) (tail : List Char) :
+    nextMode target (char b) (tokens (upper b :: name)) tail = target := by
+  change nextMode _ _ (.char (char (upper b)) :: tokens name) tail = _
+  simp [nextMode, start]
 
 end GWBasic.Proofs.Interactive.Entry.Scan.Names

@@ -9,19 +9,13 @@ open GWBasic.Core GWBasic.AArch64
 set_option maxRecDepth 32000
 set_option maxHeartbeats 1500000
 
-private theorem append_message {a b c xs ys} (left : Message a b xs) (right : Message b c ys) :
-    Message a c (xs ++ ys) := by
-  induction left with
-  | done => exact right
-  | byte load bl _ ih => exact .byte load bl (ih right)
-
 variable {s : CPU.State} {n : Nat} {w : Spec.Workspace}
 
 verify_pc L.undefinedLine .. L.undefinedLine_4
 verify_pc L.undefinedLine_176
 
 theorem undefinedLine_message : Message pc%L.undefinedLine_8 pc%L.undefinedLine_176 "Undefined line number".toUTF8.data.toList := by
-  exact append_message (b := pc%L.undefinedLine_88) (xs := "Undefined ".toUTF8.data.toList) (ys := "line number".toUTF8.data.toList)
+  exact Message.append (b := pc%L.undefinedLine_88) (xs := "Undefined ".toUTF8.data.toList) (ys := "line number".toUTF8.data.toList)
     (by emit_bytes) (by emit_bytes)
 
 theorem undefinedLine (h : Context w n s) {g : Nat} (enough : 104 ≤ g) :
@@ -46,7 +40,7 @@ verify_pc L.memoryError .. L.memoryError_4
 verify_pc L.memoryError_112
 
 theorem memory_message : Message pc%L.memoryError_8 pc%L.memoryError_112 "Out of memory".toUTF8.data.toList := by
-  exact append_message (b := pc%L.memoryError_64) (xs := "Out of ".toUTF8.data.toList) (ys := "memory".toUTF8.data.toList)
+  exact Message.append (b := pc%L.memoryError_64) (xs := "Out of ".toUTF8.data.toList) (ys := "memory".toUTF8.data.toList)
     (by emit_bytes) (by emit_bytes)
 
 theorem memory (h : Context w n s) {g : Nat} (enough : 80 ≤ g) :

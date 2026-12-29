@@ -181,8 +181,7 @@ def budget := Reader.available - (16 * capacity + 11)
 theorem prepare (sc : Scanner w line) (ok : LineOK line) :
     ∃ (xs : List UInt8) (i : Nat) (t : CPU.State) (g : Nat),
       chars xs = Spec.Tokenizer.trim (chars sc.text) ∧ LineOK xs ∧
-      Stored w t ∧ t.get .X11 = .ofNat 64 (1024 + Spec.used w.lines) ∧
-      t.get .X24 = 0 ∧ t.get .X13 = 0 ∧ t.get .X7 = .ofNat 64 (sc.number.getD 65535) ∧
+      Context w (sc.number.getD 65535) t ∧
       i + xs.length ≤ capacity ∧ bytesAt t i (xs ++ [0]) ∧
       t.get .X2 = .ofNat 64 i ∧ t.get .X3 = 61440 ∧ t.get .X12 = 0 ∧
       budget ≤ g ∧ sc.run = exec g pc%L.scan t := by
@@ -231,7 +230,7 @@ theorem prepare (sc : Scanner w line) (ok : LineOK line) :
   rw [List.append_assoc, bytesAt.append, Nat.zero_add] at mem
   refine ⟨xs, left.length, t, k, same_chars _, ⟨by omega, fun b hb =>
     ok.printable b (sc.suffix.subset (sub.subset hb))⟩,
-    ready.stored, ready.limit, ready.direct, ready.column, ready.number,
+    ready.toContext,
     fits, mem.2, x2.trans cursor, x3, x12, by omega, ?_⟩
   rw [Scanner.run, steps, more (step%L.directInput _)]
   exact run.trans (run'.trans done)

@@ -127,7 +127,7 @@ theorem correct : Handler pc%L.basedPrefix := by
   refine ⟨base hex :: spelling ds, ys.drop ds.length, false, shorter, chunk_spec _ _, _,
     exec (k + 18) pc%L.basedPrefix s, Or.inl rfl, ?_, rfl⟩
   rw [run, List.flatMap_cons, marker_code, spelling_bytes,
-      show nextMode target (char 38) (base hex :: spelling ds) = target by cases hex <;> rfl]
+      show nextMode target (char 38) (base hex :: spelling ds) (chars (ys.drop ds.length)) = target by cases hex <;> rfl]
   simpa only [Stopped, List.append_assoc, List.singleton_append] using normalized
 
 end GWBasic.Proofs.Interactive.Entry.Scan.Radix

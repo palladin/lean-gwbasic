@@ -284,11 +284,7 @@ basedEnd:
 finishBased:
   b atomEnd⸩
 
-def atomEnd : Kraken.AArch64.Program := ⸨prog|
-atomEnd:
-  cmp x1, #47
-  b.eq trailingOperator
-  b atomReady
+def popOperator : Kraken.AArch64.Program := ⸨prog|
 popOperator:
   movz x0, #64000
   cmp x6, x0
@@ -318,16 +314,7 @@ negate:
   bl convert
   b atomEnd
 returnNumber:
-  ret x28
-trailingOperator:
-  bl nextChar
-  cmp x1, #0
-  b.eq missing
-  cmp x1, #39
-  b.eq missing
-  cmp x1, #58
-  b.eq missing
-  b syntax⸩
+  ret x28⸩
 
 /-- X2 holds the destination across evaluation. A failing conversion
 reaches the diagnostic without modifying any scalar byte. -/
@@ -373,5 +360,6 @@ zeroScalar:
   cmp x20, #876
   b.cc zeroScalar
   ret⸩
+
 
 end GWBasic.AArch64.Interpreter

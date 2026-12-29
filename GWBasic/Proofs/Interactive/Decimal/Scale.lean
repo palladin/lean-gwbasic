@@ -13,7 +13,7 @@ open Kraken.AArch64 (XReg)
 open Spec.MBF (Precision Magnitude)
 open Packed (Number Normal Storable)
 
-variable {w : Spec.Workspace} {n i gas reserve : Nat} {xs out : List UInt8}
+variable {w : Environment} {n i gas reserve : Nat} {xs out : List UInt8}
   {s t : CPU.State} {prec : Precision} {x : Magnitude}
 
 variable {up : Bool} {k j : Nat}

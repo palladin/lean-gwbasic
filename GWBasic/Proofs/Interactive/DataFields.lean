@@ -8,7 +8,7 @@ namespace GWBasic.Proofs.Interactive.Entry.Scan
 open GWBasic.Core GWBasic.AArch64
 open Reader (chars)
 
-variable {w : Spec.Workspace} {n i : Nat} {xs out : List UInt8}
+variable {w : Environment} {n i : Nat} {xs out : List UInt8}
   {target : Bool} {s : CPU.State} {b : UInt8}
 
 def dataPC (quoted : Bool) : Int64 := if quoted then pc%L.quotedData else pc%L.dataFields

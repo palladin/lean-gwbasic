@@ -27,7 +27,7 @@ stream contains a non-printing FFh marker on prompts and diagnostics. -/
 private def reference (exe input : String) : IO String :=
   IO.FS.withTempDir fun dir => do
     let out := dir / "screen.txt"
-    let keys := input.replace "\r\n" "\\r"
+    let keys := (input.replace "\\" "\\\\").replace "\r\n" "\\r"
     let r ← IO.Process.output {
       cmd := exe
       args := #["--interface=none", "--sound=none", "--preset=gwbasic",
@@ -53,6 +53,8 @@ private def fullWorkspace : Case :=
   ⟨"full workspace", fill ++ [edit last, cmd "340 PRINT 17" ["Out of memory"],
     cmd (last ++ "z") ["Out of memory"], cmd "LIST 339-" [last],
     edit "339", edit "340 PRINT 17", cmd "RUN 340" [" 17 "],
+    -- Finding NEXT must scan all 60,228 bytes of intervening records.
+    edit "10 FOR I%=2 TO 1", edit "340 NEXT I%:PRINT 17", cmd "RUN" [" 17 "],
     cmd "NEW", cmd "LIST"]⟩
 
 def main (args : List String) : IO Unit := do
@@ -68,7 +70,7 @@ def main (args : List String) : IO Unit := do
   let tested := if native.isSome then "Lean, Kraken and native arm64" else "Lean and Kraken"
   if flags == ["--capacity"] then
     compareAll fullWorkspace.name fullWorkspace.input fullWorkspace.transcript
-    IO.println s!"{tested} filled all 60300 bytes, rejected expansion and insertion, and reused freed space."
+    IO.println s!"{tested} filled all 60300 bytes, rejected expansion and insertion, reused freed space and found NEXT across 60228 bytes."
     return
   if let ["--pcbasic", path, "--numeric"] := flags then
     let suites := GWBasic.Tests.NumericInputs.suites

@@ -60,15 +60,33 @@ theorem quoted_parts (q : '"' ∉ cs) (close : Closing ys tail) :
     rw [ite_eq_left (by simp [ne]), take, drop, rest]
     exact ⟨rfl,rfl,Nat.le.step len,rfl⟩
 
+private theorem extent (q : '"' ∉ cs) (close : Closing ys tail) :
+    (chars cs ++ ys).length + (splitArgs tail).1.length =
+      tail.length + (quoted (chars cs ++ ys)).1.length := by
+  induction cs with
+  | nil =>
+    rcases close with ⟨rfl,rfl⟩ | rfl
+    · rfl
+    · have eq : quoted (.char '"' :: tail) = (.char '"' :: (splitArgs tail).1,(splitArgs tail).2) := by
+        rw [quoted,Spec.Parser.splitStatement.split]; rfl
+      simp [chars,eq]; omega
+  | cons c cs ih =>
+    have ne : c ≠ '"' := by intro e; exact q (by simp [e])
+    have step := ih (fun h => q (List.mem_cons_of_mem _ h))
+    simp only [chars,List.map_cons,List.cons_append,quoted_cons ne,List.length_cons] at step ⊢
+    omega
+
 theorem consumed (q : '"' ∉ cs) (close : Closing ys tail) :
     Expression.Consumed (.char '"' :: (chars cs ++ ys)) tail := by
   obtain ⟨_,_,len,rest⟩ := quoted_parts q close
   have sub := close.suffix.trans (List.suffix_append (chars cs) ys)
   have := weight_le sub
-  refine ⟨sub.trans (List.suffix_cons _ _), ?_, ?_, ?_⟩
+  refine ⟨sub.trans (List.suffix_cons _ _), ?_, ?_, ?_, ?_⟩
   · rw [weight_cons, show tokenWeight (.char '"') = 1 from rfl]; omega
   · rw [split_quote]; exact Nat.lt_succ_of_le len
   · rw [split_quote]; exact rest
+  · have := extent q close
+    rw [split_quote]; simp only [List.length_cons]; omega
 
 theorem quoted_render (s : Spec.State) (p : Spec.Cursor) (n : Nat) (suppress : Bool)
     (q : '"' ∉ cs) (close : Closing ys tail) :
@@ -97,7 +115,10 @@ theorem literal_bytes (ok : Store.CodeOK (chars cs)) :
     change encoded (Spec.expand (.char c :: chars cs)) = _ ∧
       (Spec.expand (.char c :: chars cs)).length = _ ∧ size (.char c :: chars cs) = _
     rw [show Spec.expand (.char c :: chars cs) = String.singleton c ++ Spec.expand (chars cs)
-      from Listing.expand _ _, encoded_append, hd, text, String.length_append,
+      by
+        rw [Listing.expand, Listing.text]
+        have ne : ((chars cs).head? == some (Token.keyword .otherwise)) = false := by cases cs <;> rfl
+        rw [ne, Bool.and_false, ite_eq_right (by decide)], encoded_append, hd, text, String.length_append,
       String.length_singleton, len, size_cons, count, List.length_cons]
     exact ⟨rfl, Nat.add_comm _ _, Nat.add_comm 1 _⟩
 

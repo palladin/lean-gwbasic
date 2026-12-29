@@ -9,20 +9,20 @@ namespace GWBasic.Proofs.Interactive.Entry.Scan.Names
 open GWBasic.Core GWBasic.AArch64
 open Kraken.AArch64 (XReg)
 
-verify_pc L.scan_after_SYSTEM .. L.scan_after_SYSTEM_48
-verify_pc L.scan_after_SYSTEM_52 .. L.goSpaces_20
+verify_pc L.scan_after_MOD .. L.scan_after_MOD_48
+verify_pc L.scan_after_MOD_52 .. L.goSpaces_20
 verify_pc L.foldT .. L.expectO_8
 verify_pc L.expectO_12 .. L.checkGotoSuffix_20
 verify_pc L.wideGoto .. L.wideGoto_20
 verify_pc L.scanTarget
 
-theorem compareGO : Compare pc%L.scan_after_SYSTEM pc%L.scan_after_SYSTEM_52 pc%L.scan [71, 79] := verify_compare L.scan_after_SYSTEM 2
+theorem compareGO : Compare pc%L.scan_after_MOD pc%L.scan_after_MOD_52 pc%L.scan [71, 79] := verify_compare L.scan_after_MOD 2
 
 namespace Go
 
 def raw (out : List UInt8) := out ++ [71, 79]
 
-structure Probe (w : Spec.Workspace) (n i : Nat) (xs out : List UInt8) (target : Bool)
+structure Probe (w : Environment) (n i : Nat) (xs out : List UInt8) (target : Bool)
     (k : Nat) (rest : List UInt8) (s : CPU.State) : Prop
     extends Tape w n i xs (raw out) target s where
   start : s.get .X14 = .ofNat 64 (61440 + out.length)
@@ -31,7 +31,7 @@ structure Probe (w : Spec.Workspace) (n i : Nat) (xs out : List UInt8) (target :
   len : k + rest.length = xs.length
   suffix : rest <:+ xs
 
-variable {w : Spec.Workspace} {n i k : Nat} {xs out rest : List UInt8} {b : UInt8}
+variable {w : Environment} {n i k : Nat} {xs out rest : List UInt8} {b : UInt8}
   {target : Bool} {s : CPU.State}
 
 theorem Probe.keep {t} (h : Probe w n i xs out target k rest s)
@@ -102,7 +102,7 @@ theorem spaces (count : Nat) (h : Probe w n i xs out target k (List.replicate co
 theorem firstByte (h : Candidate w n i xs out [71, 79] target s) (gas : Nat) :
     ∃ t, Tape w n i xs (raw out) target t ∧
       Probe w n i xs out target 0 xs (t.put .X20 (t.get .X2)) ∧
-      exec (gas + 4) pc%L.scan_after_SYSTEM_52 s = exec gas (if xs.headD 0 = 32 then pc%L.scan_after_SYSTEM_68 else pc%L.scan) t := by
+      exec (gas + 4) pc%L.scan_after_MOD_52 s = exec gas (if xs.headD 0 = 32 then pc%L.scan_after_MOD_68 else pc%L.scan) t := by
   let t := compared (loaded s) .X1 32
   have ready := h.toTape.load.cmp .X1 32
   refine ⟨t, ready, ⟨ready.put .X20 _, ?_, ?_, h.input, Nat.zero_add _, ⟨[], rfl⟩⟩, ?_⟩
@@ -111,10 +111,10 @@ theorem firstByte (h : Candidate w n i xs out [71, 79] target s) (gas : Nat) :
   · have test : t.equal = true ↔ xs.headD 0 = 32 := by
       change ((loaded s).get .X1 == 32) = true ↔ _
       rw [loaded_byte h.toTape, beq_iff_eq]; exact byte_eq (v := 32)
-    rw [more (step%L.scan_after_SYSTEM_52 _), more (step%L.scan_after_SYSTEM_56 _), get_put, ite_eq_left rfl, read_put]
-    change exec (gas+2) pc%L.scan_after_SYSTEM_60 (loaded s) = _
-    rw [more (step%L.scan_after_SYSTEM_60 _), more (step%L.scan_after_SYSTEM_64 _)]
-    change exec gas (if !t.equal then pc%L.scan else pc%L.scan_after_SYSTEM_68) t = _
+    rw [more (step%L.scan_after_MOD_52 _), more (step%L.scan_after_MOD_56 _), get_put, ite_eq_left rfl, read_put]
+    change exec (gas+2) pc%L.scan_after_MOD_60 (loaded s) = _
+    rw [more (step%L.scan_after_MOD_60 _), more (step%L.scan_after_MOD_64 _)]
+    change exec gas (if !t.equal then pc%L.scan else pc%L.scan_after_MOD_68) t = _
     simp only [Bool.not_eq_true', ← Bool.not_eq_true, test, ite_not]
 
 end Go

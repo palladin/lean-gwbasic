@@ -17,14 +17,15 @@ open Store (start)
 line reuses it. The direct buffer has no following records. -/
 inductive Place (w : Spec.Workspace) (m : CPU.State) (stop : Nat) :
     Option Nat → List Line → Prop where
-  | direct : Place w m stop none []
+  | direct (high : 61440 ≤ stop) : Place w m stop none []
   | stored {pre l post} (split : w.lines = pre ++ l :: post)
       (base : m.get .X10 = .ofNat 64 (start pre)) (endPtr : start pre + (record l).length = stop + 1) :
       Place w m stop (some l.number) post
 
 /-- The state shared by all handlers for one statement. -/
-structure Status (s : Spec.State) (p : Spec.Cursor) (stop : Nat) (m : CPU.State) : Prop where
-  active : Active s p.line m
+structure Status (s : Spec.State) (p : Spec.Cursor) (stop : Nat) (m : CPU.State)
+    (reservedSlots : Nat := 0) : Prop where
+  active : Active s p.line m reservedSlots
   place : Place s.work m stop p.line p.following
   source : Reach p.body
 
@@ -40,14 +41,39 @@ structure Row (s : Spec.State) (loc : Option Nat) (lines : List Line) (m : CPU.S
     l.number ≤ last ∧ last ≤ 65529 ∧ lines = l :: post.takeWhile (·.number ≤ last) ∧
     m.get .X10 = .ofNat 64 (start pre) ∧ m.get .X5 = .ofNat 64 l.number ∧ m.get .X8 = .ofNat 64 last
 
-inductive Paused : Running where
+inductive Suspended : Spec.State → Capture → CPU.State → Prop where
   | statement {s p stop m} (point : Point s p stop m) (pending : s.pending = .statement p)
-      (pc : m.pc = pc%L.nextStatement_4) : Paused s none m
+      (pc : m.pc = pc%L.nextStatement_4) : Suspended s none m
   | listing {s loc lines m} (row : Row s loc lines m) (pending : s.pending = .listing loc lines)
-      (pc : m.pc = pc%L.writeLine) : Paused s none m
+      (pc : m.pc = pc%L.writeLine) : Suspended s none m
   | interrupted {s loc m} (active : Active s loc m) (pending : s.pending = .interrupted loc)
-      (pc : m.pc = pc%L.Linterrupt) : Paused s none m
+      (pc : m.pc = pc%L.Linterrupt) : Suspended s none m
 
+/-- A pending INPUT preserves the original statement for retries and
+the first variable for both passes over the answer. Only the flag at
+876 changes between validation and handing control to the editor. -/
+def SavedInput (s : Spec.State) (req : Spec.Request) (holds : CPU.State → Prop) : Prop :=
+  ∃ (old : Spec.State) (a : CPU.State) (stop row : Nat) (xs ys : Code),
+    s = {old with column := 0, pending := .answer req} ∧
+    Active old req.resume.line a ∧
+    Stack.Origin old.work.lines stop req.resume.line req.resume.following row ∧
+    Buffer stop (.keyword .input :: xs) a ∧ Reach (.keyword .input :: xs) ∧
+    bytesAt a 890 (Stack.savedBytes (address stop (.keyword .input :: xs)) row
+      (req.resume.line.getD 0)) ∧
+    Spec.inputRequest (Spec.Parser.splitStatement.split false false (Spec.spaces xs)).1
+      req.resume = some req ∧
+    (Spec.Parser.splitStatement.split false false (Spec.spaces xs)).2 = req.resume.body ∧
+    Buffer stop ys a ∧ Reach ys ∧
+    bytesAt a 896 (Stack.word (address stop ys)) ∧
+    Spec.targets (Spec.Parser.splitStatement.split false false ys).1 = some req.names ∧
+    (Spec.Parser.splitStatement.split false false ys).2 = req.resume.body ∧
+    holds a
+
+def Waiting (s : Spec.State) (req : Spec.Request) (m : CPU.State) : Prop :=
+  SavedInput s req fun a =>
+    m.mem = (a.write 876 1).mem ∧ m.get .X9 = a.get .X9 ∧ m.get .X11 = a.get .X11
+
+abbrev Paused : Running := ⟨Suspended, Waiting⟩
 abbrev Sim := Match Paused
 
 variable {s : Spec.State} {loc : Option Nat} {m t : CPU.State} {p : Spec.Cursor} {stop : Nat}
@@ -56,11 +82,11 @@ variable {s : Spec.State} {loc : Option Nat} {m t : CPU.State} {p : Spec.Cursor}
 theorem Place.keep (h : Place w m stop loc lines) (base : t.get .X10 = m.get .X10)
     (same : v.lines = w.lines) : Place v t stop loc lines := by
   cases h with
-  | direct => exact .direct
+  | direct high => exact .direct high
   | stored split pos endPtr => exact .stored (same.trans split) (base.trans pos) endPtr
 
-theorem Status.keep (h : Status s p stop m) (fr : Frame m t rs)
-    (keep : ∀ q ∈ live ++ [.X10], q ∉ rs := by decide) : Status s p stop t :=
+theorem Status.keep {d} (h : Status s p stop m d) (fr : Frame m t rs)
+    (keep : ∀ q ∈ live ++ [.X10], q ∉ rs := by decide) : Status s p stop t d :=
   ⟨h.active.keep fr (fun q hq => keep q (List.mem_append_left _ hq)),
     h.place.keep (fr.reg _ (keep _ (by decide))) rfl, h.source⟩
 
@@ -97,9 +123,11 @@ theorem direct (run : Dispatch) {w line xs gas m} (valid : Store.Valid w) (sourc
   let s : Spec.State := { work := w, pending := .submit line }
   have active : Active s none m :=
     ⟨valid, ready.stored, by rw [Store.start, Store.records, program_size]; exact ready.limit,
-      by exact Nat.zero_le _, ready.column, ready.direct, by simp⟩
+      by exact Nat.zero_le _, ready.column, ready.direct, .empty ready.empty, by simp⟩
   have size : size xs ≤ 2295 := ready.size
-  have buf := Buffer.atStart (Store.source_ok source) size (by decide : 1024 ≤ 61440) (by omega) ready.buffer
+  have short : Flow.size xs ≤ 1275 :=
+    Nat.le_trans (packedWeight xs) (Nat.mul_le_mul_left 5 (sourceWeight source))
+  have buf := Buffer.atStart (Store.source_ok source) size (by decide : 1024 ≤ 61440) (by omega) ready.buffer (.inr rfl)
   have cursor : Cursor (61440+Flow.size xs) (Spec.spaces xs) m := by
     refine ⟨buf.spaces, ?_, ?_⟩
     · rw [← buf.spaceAddress, address, Nat.add_sub_cancel]
@@ -107,26 +135,26 @@ theorem direct (run : Dispatch) {w line xs gas m} (valid : Store.Valid w) (sourc
     · have eq := ready.first
       rw [space_bytes buf.ok] at eq
       exact eq
-  have point : Point s ⟨none, xs, []⟩ _ m := ⟨⟨active, .direct, .first source⟩, cursor⟩
-  apply run point
+  have point : Point s ⟨none, xs, []⟩ _ m := ⟨⟨active, .direct (by omega), .first source⟩, cursor⟩
+  refine run point ?_
   rw [show extra ⟨none, xs, []⟩ = 0 from rfl, Nat.add_zero]
   exact enough
 
-theorem resumePaused (run : Dispatch) (list : WriteRow) {s c m} (h : Paused s c m) :
+theorem resumePaused (run : Dispatch) (list : WriteRow) {s c m} (h : Suspended s c m) :
     Matches (Related Paused) (Spec.Session.execute s) (Model.execute c m) := by
   cases h with
   | interrupted active pending pc => exact interrupted active pending pc
   | statement point pending pc =>
     have machine : Model.execute none m = exec slice pc%L.nextStatement_4 m := by
-      unfold exec segment Model.execute
+      unfold exec segment Model.execute Model.executeWith
       rw [show located pc%L.nextStatement_4 m = m by unfold located; rw [← pc]]
-    rw [Spec.Session.execute, Spec.step, pending, machine, show slice = (slice-1)+1 from rfl, more (step%L.nextStatement_4 _)]
-    apply run point
+    rw [Spec.Session.execute, Spec.Session.executeWith, Spec.step, pending, machine, show slice = (slice-1)+1 from rfl, more (step%L.nextStatement_4 _)]
+    refine run point ?_
     unfold extra
     split <;> decide
   | listing row pending pc =>
     have machine : Model.execute none m = exec slice pc%L.writeLine m := by
-      unfold exec segment Model.execute
+      unfold exec segment Model.execute Model.executeWith
       rw [show located pc%L.writeLine m = m by unfold located; rw [← pc]]
     rw [machine]
     exact list row pending

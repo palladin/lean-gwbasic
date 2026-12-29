@@ -9,7 +9,7 @@ namespace GWBasic.Proofs.Interactive.Entry.Flow.Expression
 open GWBasic.Core GWBasic.AArch64
 open Kraken.AArch64 (XReg)
 open Spec (Code Token Keyword Expr Value Values NumericType Evaluation Diagnostic spaces)
-open Spec.Parser (operand expression primary rejectAfter trailingError)
+open Spec.Parser (operand expression primary rejectAfter)
 open Packed
 
 variable {s : Spec.State} {p : Spec.Cursor} {m t : CPU.State} {gas stop n : Nat}
@@ -66,27 +66,30 @@ theorem readVariable {c : Char} (h : Context s p stop st (.char c :: xs) m)
   rw [parsed _ parse, Expr.eval, Evaluation.bind]
   exact resolved (ctx.keep ft) held' used (by omega : reserve p ≤ budget) (by unfold cost; omega)
 
-private theorem loadNumber (h : Context s p stop st (.numeric v :: xs) m)
-    (fmt : m.get .X15 = width v.kind) (base : reserve p + 240 ≤ budget)
-    (lo : budget + cost (.numeric v :: xs) ≤ gas+41) :
-    Step s p stop st (.numeric v :: xs) budget (check (splitArgs (spaces xs)).1 v)
-      (exec gas pc%L.loadNumber m) := by
-  have ate := Consumed.one (.numeric v) xs (by simp) (by simp) (by simp)
-  have diff := ate.skip h.cur.ok.tail
+
+variable {cap : Nat}
+
+/-- The packed numeric and bare-point readers are shared by expressions
+and INPUT fields. Only the continuation after atomEnd differs. -/
+abbrev numberRegs : List XReg := [.X15,.X1,.X4,.X27,.X30] ++ Packed.loadRegs
+
+private theorem loadNumber (h : Cursor stop (.numeric v :: xs) m cap)
+    (fmt : m.get .X15 = width v.kind) (lo : budget+67+leading (packed xs)*5 ≤ gas) :
+    ∃ g t, budget ≤ g ∧ exec gas pc%L.loadNumber m = exec g pc%L.atomEnd t ∧
+      Frame m t numberRegs ∧ Cursor stop (spaces xs) t cap ∧ Holds t v := by
   obtain ⟨j, rfl⟩ : ∃ j, gas = j+57+2 := ⟨gas-59, by omega⟩
   let a := m.put .X19 (m.get .X4+1)
   have fa : Frame m a [.X19] := Frame.refl.put (by decide)
   have pos : a.get .X19 = .ofNat 64 (address stop (.numeric v :: xs)+1) := by
-    simp [a, get_put, h.cur.ptr, BitVec.ofNat_add]
-  obtain ⟨g, b, low, load, fb, ptr, held⟩ := (h.cur.toBuffer.keep fa.mem).readCall
+    simp [a, get_put, h.ptr, BitVec.ofNat_add]
+  obtain ⟨g, b, low, load, fb, ptr, held⟩ := (h.toBuffer.keep fa.mem).readCall
     ((fa.reg _ (by decide)).trans fmt) pos pc%L.loadNumber_8 j
   have call : exec (j+57) pc%L.readPacked (a.put .X30 pc%L.loadNumber_8) = _ := segment_exec load
   obtain ⟨u, rfl⟩ : ∃ u, g = u+1+5+leading (packed xs)*5+2 :=
     ⟨g-(8+leading (packed xs)*5), by omega⟩
   let c := (b.put .X4 (b.get .X19)).put .X30 pc%L.loadNumber_16
   have fc : Frame b c [.X4,.X30] := (Frame.refl.put (by decide)).put (by decide)
-  have ctx := (h.keep fa).keep fb
-  have buf := ctx.cur.toBuffer.tail.keep fc.mem
+  have buf := h.toBuffer.tail.keep (fc.mem.trans (fb.mem.trans fa.mem))
   obtain ⟨t, read, ft, cur⟩ := skip buf (by simp [c, get_put, ptr]) (u+1)
   rw [show CPU.returnPC c .X30 = pc%L.loadNumber_16 by simp [CPU.returnPC, c, get_put]; rfl] at read
   execute_pc L.loadNumber .. L.loadNumber_4
@@ -94,13 +97,53 @@ private theorem loadNumber (h : Context s p stop st (.numeric v :: xs) m)
   execute_pc L.loadNumber_8 .. L.loadNumber_12
   rw [read, more (step%L.loadNumber_16 _)]
   have f : Frame b t nextRegs := (fc.weaken (by decide)).trans (ft.weaken (by decide))
-  exact resolved (ctx.move f cur (h.shape.tail rfl).spaces (spaces_twice _) ate.spaces.suffix)
-    (held.frame f) ate.spaces (by omega : reserve p ≤ budget) (by omega)
+  exact ⟨u,t,by omega,rfl,((fa.weaken (by decide)).trans (fb.weaken (by decide))).trans
+    (f.weaken (by decide)),cur,held.frame f⟩
 
 def numericPC : NumericType → Int64
   | .integer => pc%L.loadNumber
   | .single => pc%L.singleToken
   | .double => pc%L.doubleToken
+
+theorem readNumber (h : Cursor stop (.numeric v :: xs) m cap) (init : Init m)
+    (lo : budget+69+leading (packed xs)*5 ≤ gas) :
+    ∃ g t, budget ≤ g ∧ exec gas (numericPC v.kind) m = exec g pc%L.atomEnd t ∧
+      Frame m t numberRegs ∧ Cursor stop (spaces xs) t cap ∧ Holds t v := by
+  cases v with
+  | integer z => exact loadNumber h init.kind (by omega)
+  | single f =>
+    obtain ⟨j, rfl⟩ := splitGas gas 2
+    rw [Value.kind, numericPC]
+    execute_pc L.singleToken .. L.singleToken_4
+    have fr : Frame m (m.put .X15 4) [.X15] := Frame.refl.put (by decide)
+    obtain ⟨g,t,left,run,ft,cur,val⟩ := loadNumber (h.keep fr) (by rw [get_put, ite_eq_left rfl]; rfl)
+      (by omega : budget+67+leading (packed xs)*5 ≤ j)
+    exact ⟨g,t,left,run,(fr.weaken (by decide)).trans ft,cur,val⟩
+  | double f =>
+    obtain ⟨j, rfl⟩ := splitGas gas 1
+    rw [Value.kind, numericPC, more (step%L.doubleToken _)]
+    have fr : Frame m (m.put .X15 8) [.X15] := Frame.refl.put (by decide)
+    obtain ⟨g,t,left,run,ft,cur,val⟩ := loadNumber (h.keep fr) (by rw [get_put, ite_eq_left rfl]; rfl)
+      (by omega : budget+67+leading (packed xs)*5 ≤ j)
+    exact ⟨g,t,left,run,(fr.weaken (by decide)).trans ft,cur,val⟩
+
+theorem readPoint (h : Cursor stop (.char '.' :: xs) m cap) (init : Init m)
+    (lo : budget+9+leading (packed xs)*5 ≤ gas) :
+    ∃ g t, budget ≤ g ∧ exec gas pc%L.barePoint m = exec g pc%L.atomEnd t ∧
+      Frame m t numberRegs ∧ Cursor stop (spaces xs) t cap ∧ Holds t (.single ⟨0⟩) := by
+  obtain ⟨u, rfl⟩ : ∃ u, gas = u+1+5+leading (packed xs)*5+3 :=
+    ⟨gas-(9+leading (packed xs)*5), by omega⟩
+  let a := m.put .X15 4
+  have fr : Frame m a [.X15] := Frame.refl.put (by decide)
+  have zero : Holds a (.single ⟨0⟩) := by
+    refine ⟨(fr.reg _ (by decide)).trans init.sign, ?_, (fr.reg _ (by decide)).trans init.exponent, ?_⟩
+    · simp [a, get_put]; rfl
+    · rw [fr.reg _ (by decide), init.value]; rfl
+  have ctx := h.keep fr
+  obtain ⟨t, read, ft, cur⟩ := nextCall ctx.toBuffer ctx.ptr rfl pc%L.barePoint_8 (u+1)
+  change exec (u+1+5+leading (packed xs)*5+1) pc%L.nextChar (a.put .X30 pc%L.barePoint_8) = _ at read
+  rw [more (step%L.barePoint _), more (step%L.barePoint_4 _), read, more (step%L.barePoint_8 _)]
+  exact ⟨u,t,by omega,rfl,(fr.weaken (by decide)).trans (ft.weaken (by decide)),cur,zero.frame ft⟩
 
 theorem numeric (h : Context s p stop st (.numeric v :: xs) m) (init : Init m)
     (base : reserve p + 240 ≤ budget) (lo : budget + cost (.numeric v :: xs) ≤ gas+39) :
@@ -112,19 +155,13 @@ theorem numeric (h : Context s p stop st (.numeric v :: xs) m) (init : Init m)
     dsimp only
     rw [operand] <;> first | rfl | simp
   rw [parsed _ parse, Expr.eval, Evaluation.bind]
-  cases v with
-  | integer z => exact loadNumber h init.kind base (by omega)
-  | single f =>
-    obtain ⟨j, rfl⟩ := splitGas gas 2
-    rw [Value.kind, numericPC]
-    execute_pc L.singleToken .. L.singleToken_4
-    have fr : Frame m (m.put .X15 4) [.X15] := Frame.refl.put (by decide)
-    exact loadNumber (h.keep fr) (by rw [get_put, ite_eq_left rfl]; rfl) base (by omega)
-  | double f =>
-    obtain ⟨j, rfl⟩ := splitGas gas 1
-    rw [Value.kind, numericPC, more (step%L.doubleToken _)]
-    have fr : Frame m (m.put .X15 8) [.X15] := Frame.refl.put (by decide)
-    exact loadNumber (h.keep fr) (by rw [get_put, ite_eq_left rfl]; rfl) base (by omega)
+  have ate := Consumed.one (.numeric v) xs (by simp) (by simp) (by simp)
+  have diff := ate.skip h.cur.ok.tail
+  obtain ⟨g,t,low,step,fr,cur,val⟩ := readNumber h.cur init
+    (by omega : budget+cost (spaces xs)+308+69+leading (packed xs)*5 ≤ gas)
+  rw [step]
+  exact resolved (h.move fr cur (h.shape.tail rfl).spaces (spaces_twice _) ate.spaces.suffix)
+    val ate.spaces (by omega : reserve p ≤ budget) low
 
 theorem barePoint (h : Context s p stop st (.char '.' :: xs) m) (init : Init m)
     (base : reserve p + 240 ≤ budget) (lo : budget + cost (.char '.' :: xs) ≤ gas+39) :
@@ -137,19 +174,10 @@ theorem barePoint (h : Context s p stop st (.char '.' :: xs) m) (init : Init m)
     rw [split_cons _ (by decide) (by decide) (by decide), split_spaces]
     dsimp only
     rw [operand] <;> first | rfl | simp
-  obtain ⟨u, rfl⟩ : ∃ u, gas = u+1+5+leading (packed xs)*5+3 :=
-    ⟨gas-(9+leading (packed xs)*5), by omega⟩
-  let a := m.put .X15 4
-  have fr : Frame m a [.X15] := Frame.refl.put (by decide)
-  have zero : Holds a (.single ⟨0⟩) := by
-    refine ⟨(fr.reg _ (by decide)).trans init.sign, ?_, (fr.reg _ (by decide)).trans init.exponent, ?_⟩
-    · simp [a, get_put]; rfl
-    · rw [fr.reg _ (by decide), init.value]; rfl
-  have ctx := h.keep fr
-  obtain ⟨t, read, ft, cur⟩ := nextCall ctx.cur.toBuffer ctx.cur.ptr rfl pc%L.barePoint_8 (u+1)
-  change exec (u+1+5+leading (packed xs)*5+1) pc%L.nextChar (a.put .X30 pc%L.barePoint_8) = _ at read
-  rw [parsed _ parse, Expr.eval, Evaluation.bind, more (step%L.barePoint _), more (step%L.barePoint_4 _), read, more (step%L.barePoint_8 _)]
-  exact resolved (ctx.move ft cur h.shape.tail.spaces (spaces_twice _) ate.spaces.suffix)
-    (zero.frame ft) ate.spaces (by omega : reserve p ≤ budget) (by omega)
+  obtain ⟨g,t,low,step,fr,cur,val⟩ := readPoint h.cur init
+    (by omega : budget+cost (spaces xs)+308+9+leading (packed xs)*5 ≤ gas)
+  rw [parsed _ parse, Expr.eval, Evaluation.bind, step]
+  exact resolved (h.move fr cur h.shape.tail.spaces (spaces_twice _) ate.spaces.suffix)
+    val ate.spaces (by omega : reserve p ≤ budget) low
 
 end GWBasic.Proofs.Interactive.Entry.Flow.Expression

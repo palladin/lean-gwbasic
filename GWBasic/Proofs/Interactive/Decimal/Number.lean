@@ -10,13 +10,13 @@ open Kraken.AArch64 (XReg)
 open Reader (chars digit)
 open Spec.Tokenizer (coefficient)
 
-variable {w : Spec.Workspace} {n i gas : Nat} {xs out ds : List UInt8}
+variable {w : Environment} {n i gas : Nat} {xs out ds : List UInt8}
   {target : Bool} {s t : CPU.State} {b : UInt8} {p : Part}
 
 variable {reserve : Nat} {whole input rest tail : List UInt8}
 open Spec.Tokenizer (chunk decimal digits)
 
-def Emitted (w : Spec.Workspace) (n : Nat) (out : List UInt8) (limit reserve : Nat)
+def Emitted (w : Environment) (n : Nat) (out : List UInt8) (limit reserve : Nat)
     (answer : Spec.Code × List Char × Bool) (run : Cycle Model.State) : Prop :=
   ∃ (v : Spec.Value) (tail : List UInt8) (overflow : Bool) (rest : Cycle Model.State),
     tail.length ≤ limit ∧ answer = ([.numeric v], chars tail, overflow) ∧
@@ -35,7 +35,7 @@ theorem Emitted.chunk {run : Cycle Model.State} {answer}
 def SuffixHandler : Prop :=
   ∀ {w n i xs out p ds s gas reserve},
     Gap w n i xs (out ++ stage p ds) false s → Registers i out p ds s →
-    out.length + 9 + 9 * xs.length ≤ 9 * capacity →
+    out.length + 9 + 9 * xs.length ≤ 4095 →
     reserve + 4 + allowance xs + 2900 + 64 * fractional p ds ≤ gas + 6 * leading xs →
     Emitted w n out xs.length reserve (literal p ds xs) (exec gas pc%L.literalSuffix s)
 
@@ -68,7 +68,7 @@ theorem fraction (finish : SuffixHandler)
     (source : chunk false (char b) (chars xs) = decimal false (chars (b :: xs)))
     (src : digits (chars (b :: xs)) = (chars whole, chars rest))
     (dot : afterSpaces rest = 46 :: tail) (len : tail.length ≤ xs.length)
-    (room : out.length + 9 + 9*tail.length ≤ 9*capacity)
+    (room : out.length + 9 + 9*tail.length ≤ 4095)
     (enough : reserve + 4 + allowance tail + 2920 ≤ gas) :
     Chunk w n b xs out false reserve (exec gas pc%L.literalPoint s) := by
   unfold allowance at enough
@@ -108,7 +108,7 @@ theorem after_whole (finish : SuffixHandler)
     (source : chunk false (char b) (chars xs) = decimal false (chars (b :: xs)))
     (src : digits (chars (b :: xs)) = (chars whole, chars rest))
     (len : rest.length ≤ xs.length)
-    (room : out.length + 9 + 9*rest.length ≤ 9*capacity)
+    (room : out.length + 9 + 9*rest.length ≤ 4095)
     (enough : reserve + 4 + allowance rest + 2910 ≤ gas + 6*leading rest) :
     Chunk w n b xs out false reserve (exec gas pc%L.literalTailCheck s) := by
   have bound := spaces_length rest
@@ -174,7 +174,7 @@ theorem scan_whole (finish : SuffixHandler) (h : Tape w n i (b :: xs) out target
     obtain ⟨a, rfl⟩ := splitGas l 14
     have spec := source.trans (reference_source src all (by simp))
     have done := line_reference (ds := b :: more) gap final (by omega) a
-    refine ⟨_, rest, false, by omega, spec, true, _, Or.inl (reference_mode all _).symm, ?_, rfl⟩
+    refine ⟨_, rest, false, by omega, spec, true, _, Or.inl (reference_mode all _ _).symm, ?_, rfl⟩
     rw [packed_chars]
     obtain ⟨j, g, t, ready, fuel, step⟩ := done
     exact ⟨j, g, t, ready, by unfold allowance; omega, step⟩

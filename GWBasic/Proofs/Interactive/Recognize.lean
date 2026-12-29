@@ -10,7 +10,7 @@ open GWBasic.Core GWBasic.AArch64
 open Kraken.AArch64 (XReg)
 open Reader (chars tokens)
 
-variable {w : Spec.Workspace} {n i gas : Nat} {xs out name : List UInt8}
+variable {w : Environment} {n i gas : Nat} {xs out name : List UInt8}
   {target : Bool} {s : CPU.State}
 
 theorem substitute (h : Tape w n i xs (out ++ name) target s)
@@ -18,7 +18,7 @@ theorem substitute (h : Tape w n i xs (out ++ name) target s)
     Tape w n i xs (out ++ [b]) target (substituted s b) := by
   let t := substituted s b
   have room : 61440 + out.length < 65536 := by have bound := h.room; rw [List.length_append] at bound; omega
-  have limit : t.get .X11 = .ofNat 64 (1024 + Spec.used w.lines) := by
+  have limit : t.get .X11 = .ofNat 64 (1024 + Spec.used w.work.lines) := by
     simp [t, substituted, get_put, get_write, h.limit]
   have work := h.stored.scratch room (.inr (by omega)) b
   have mem : t.mem = (s.write (.ofNat 64 (61440 + out.length)) b).mem := by
@@ -27,7 +27,8 @@ theorem substitute (h : Tape w n i xs (out ++ name) target s)
   unfold capacity at len
   have space := h.space
   rw [List.length_append] at space
-  refine ⟨⟨transfer work mem ?_ limit, limit, ?_, ?_, ?_⟩,
+  refine ⟨⟨transfer work mem ?_ limit, limit, ?_, ?_, ?_,
+    (h.protectedBytes.write (b := b) (Nat.le_trans w.low (by decide)) room (.inr (by have := w.low; omega))).same mem⟩,
     h.legal, h.bound, by simp only [List.length_append, List.length_singleton]; omega,
     (h.input.write (by simp; omega) room (.inr (by simp; omega))).same mem,
     ((bytesAt.append.mp h.staged).1.push room b).same mem, ?_, ?_, ?_⟩
@@ -56,10 +57,13 @@ theorem lookup_spec (name : List UInt8) :
       rw [spell_ok, eq, String.toList_ofList]
   rw [lookup, test]; rfl
 
-def Result (w : Spec.Workspace) (n i : Nat) (xs out name : List UInt8)
+def Result (w : Environment) (n i : Nat) (xs out name : List UInt8)
     (target : Bool) (reserve : Nat) (run : Cycle Model.State) : Option Spec.Keyword → Prop
-  | none => ∃ g t, reserve ≤ g ∧ Candidate w n i xs out name target t ∧ run = exec g pc%L.scan_after_SYSTEM t
-  | some k => Reached w n xs (out ++ [keywordByte k]) target (afterKeyword k) reserve run
+  | none => ∃ g t, reserve ≤ g ∧ Candidate w n i xs out name target t ∧ run = exec g pc%L.scan_after_MOD t
+  | some k => ∃ g t, Tape w n i xs (out ++ [keywordByte k]) target t ∧
+      t.get .X14 = .ofNat 64 (61440 + out.length) ∧ t.get .X1 = CPU.widen (keywordByte k) ∧
+      out.length + (spelling k).length + 9 * xs.length ≤ 4095 ∧
+      reserve ≤ g ∧ run = exec g (afterKeyword k) t
 
 theorem Table.run {pc ks} (code : Table pc ks) (h : Candidate w n i xs out name target s)
     (gas : Nat) : Result w n i xs out name target gas (exec (gas + ks.length * 38) pc s)
@@ -77,7 +81,10 @@ theorem Table.run {pc ks} (code : Table pc ks) (h : Candidate w n i xs out name 
     · rw [ite_eq_left same, beq_iff_eq.mpr same]
       obtain ⟨f, rfl⟩ := splitGas g 5
       rw [replace]
-      exact ⟨_, f, _, substitute ready.toTape ready.start (by rw [same]; exact length.1) _, by omega, rfl⟩
+      refine ⟨f, _, substitute ready.toTape ready.start (by rw [same]; exact length.1) _, ?_, ?_, ?_, by omega, rfl⟩
+      · simp [substituted, get_put, get_write, ready.start]
+      · simp [substituted, get_put, get_write]
+      · simpa only [List.length_append, same] using ready.space
     · rw [ite_eq_right same, beq_eq_false_iff_ne.mpr same]
       obtain ⟨f, rfl⟩ : ∃ f, g = f + ks.length * 38 := ⟨g - ks.length * 38, by omega⟩
       have tail := ih ready f
@@ -87,11 +94,11 @@ theorem Table.run {pc ks} (code : Table pc ks) (h : Candidate w n i xs out name 
       cases selected
       · obtain ⟨q, v, room, work, go⟩ := tail
         exact ⟨q, v, by omega, work, go⟩
-      · obtain ⟨j, q, v, work, room, go⟩ := tail
-        exact ⟨j, q, v, work, by omega, go⟩
+      · obtain ⟨q, v, work, start, val, cap, room, go⟩ := tail
+        exact ⟨q, v, work, start, val, cap, by omega, go⟩
 
 theorem recognize (h : Candidate w n i xs out name target s) (gas : Nat) :
-    Result w n i xs out name target gas (exec (gas + 608) pc%L.matchKeyword_4 s)
+    Result w n i xs out name target gas (exec (gas + 1026) pc%L.matchKeyword_4 s)
       (Spec.Keyword.read (String.ofList (chars name))) := by
   rw [← lookup_spec]
   exact table.run h gas

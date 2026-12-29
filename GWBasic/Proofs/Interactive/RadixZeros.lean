@@ -9,7 +9,7 @@ open GWBasic.Core GWBasic.AArch64
 open Kraken.AArch64 (XReg)
 open Reader (chars tokens)
 
-variable {w : Spec.Workspace} {n i gas reserve : Nat} {xs out : List UInt8}
+variable {w : Environment} {n i gas reserve : Nat} {xs out : List UInt8}
   {target : Bool} {s : CPU.State} {b : UInt8}
 
 def zeros (hex : Bool) (xs : List UInt8) : List UInt8 :=
@@ -92,7 +92,7 @@ theorem look (h : Tape w n i (48 :: xs) out target s) (hex : Bool)
   rw [tag'', byte, Prod.snd, look_spec] at test
   exact ⟨k, v, room, done, (keep .X8 (by decide)).trans tag'', run.trans (fold.trans test)⟩
 
-def Stopped (w : Spec.Workspace) (n : Nat) (xs out : List UInt8)
+def Stopped (w : Environment) (n : Nat) (xs out : List UInt8)
     (target hex : Bool) (reserve : Nat) (run : Cycle Model.State) : Prop :=
   let ds := xs.takeWhile (digit hex)
   let rest := xs.drop ds.length

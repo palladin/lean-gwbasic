@@ -1,3 +1,4 @@
+import GWBasic.Proofs.Interactive.Lexical.Capacity
 import GWBasic.Proofs.Interactive.Decimal
 import GWBasic.Proofs.Interactive.WordHandler
 
@@ -11,10 +12,10 @@ open GWBasic.Core GWBasic.AArch64
 open Reader (chars)
 open Spec.Tokenizer (scanLine)
 
-variable {w : Spec.Workspace} {n i gas reserve : Nat}
+variable {w : Environment} {n i gas reserve : Nat}
   {xs out : List UInt8} {target : Bool} {s : CPU.State}
 
-def Scanned (w : Spec.Workspace) (n : Nat) (out : List UInt8) (reserve : Nat)
+def Scanned (w : Environment) (n : Nat) (out : List UInt8) (reserve : Nat)
     (result : Spec.Code × Nat) (run : Cycle Model.State) : Prop :=
   ∃ (j g : Nat) (t : CPU.State) (mode : Bool),
     Tape w n j [] (out ++ result.1.flatMap tokenBytes) mode t ∧ reserve ≤ g ∧
@@ -65,10 +66,6 @@ theorem loop (fuel : Nat) (count : xs.length ≤ fuel) (h : Tape w n i xs out ta
       · rw [run, go, after]
         cases overflow <;> rfl
 
-/-- Enough gas for the rest of the same submission, including the
-largest possible skip over spaces in the packed token buffer. -/
-def remaining := Trim.budget - (4 + 3072 * capacity + 12 + 6 * (9 * capacity))
-
 def Packed (w : Spec.Workspace) (number : Option Nat) (result : Spec.Code × Nat)
     (run : Cycle Model.State) : Prop :=
   ∃ (g : Nat) (s : CPU.State), remaining ≤ g ∧
@@ -77,7 +74,7 @@ def Packed (w : Spec.Workspace) (number : Option Nat) (result : Spec.Code × Nat
 
 /-- For every line classified by the reader, the quotation stages exactly
 what the independent tokenizer specifies, including all warning events. -/
-theorem tokenize {line} (sc : Scanner w line) (ok : LineOK line) :
+theorem tokenize {w : Spec.Workspace} {line} (sc : Scanner w line) (ok : LineOK line) :
     Packed w sc.number (scanLine (chars sc.text)) sc.run := by
   obtain ⟨xs, i, t, g, src, ready, budget, init⟩ := begin_scan sc ok
   let reserve := Trim.budget - (4 + 3072 * capacity)
@@ -94,15 +91,16 @@ theorem tokenize {line} (sc : Scanner w line) (ok : LineOK line) :
     | none => exact Nat.le_refl _
     | some n => exact Nat.le_trans (sc.bound n hn) (by decide)
   have ample : ∀ bytes : List UInt8, bytes.length ≤ 9 * capacity →
-      remaining + 12 + leading bytes * 6 ≤ k := by
+      remaining + 15 + leading bytes * 6 ≤ k := by
     intro bs len
     have := leading_le bs
-    have fixed : remaining + 12 + 6 * (9 * capacity) ≤ reserve := by decide
+    have fixed : remaining + 15 + 6 * (9 * capacity) ≤ reserve := by decide
     omega
-  have size := staged.space
-  simp only [List.length_nil, Nat.mul_zero, Nat.add_zero] at size
-  have room := ample _ size
-  obtain ⟨left, v, used, packed, steps⟩ := finish staged bound (gas := k) (by omega)
+  have wt := Flow.Lexical.loop_size xs.length false (chars xs)
+  rw [show (chars xs).length = xs.length by simp [chars]] at wt
+  have size := Nat.le_trans (Flow.packedWeight _) (Nat.mul_le_mul_left 5 (Nat.le_trans wt length))
+  have room := ample _ (Nat.le_trans size (by decide))
+  obtain ⟨left, v, used, packed, steps⟩ := finish staged size bound (gas := k) (by omega)
   unfold scanLine
   simp only [← src, show (chars xs).length = xs.length by simp [chars]]
   refine ⟨left, v, by omega, packed, ?_⟩

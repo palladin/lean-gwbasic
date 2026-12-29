@@ -1,3 +1,4 @@
+import GWBasic.Proofs.Interactive.Tokenizer
 import GWBasic.Proofs.Interactive.Control.Resume
 
 /-! A submitted line can return immediately, run a direct statement or
@@ -45,7 +46,7 @@ private theorem staged (dispatch : Dispatch) {number : Option Nat}
 private theorem submitted (sc : Scanner w line) :
     Spec.Session.execute (Spec.submit {work := w} line) =
       process w line (Spec.Tokenizer.input (action sc.number) (chars sc.text)) := by
-  simp only [Spec.Session.execute, Spec.submit, Spec.step, sc.input]
+  simp only [Spec.Session.execute, Spec.Session.executeWith, Spec.submit, Spec.step, sc.input]
   rfl
 
 private theorem scanned (dispatch : Dispatch) (valid : Store.Valid w) (ok : LineOK line)

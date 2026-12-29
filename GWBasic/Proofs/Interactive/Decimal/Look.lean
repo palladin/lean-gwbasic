@@ -11,7 +11,7 @@ open Kraken.AArch64 (XReg)
 open Reader (chars digit)
 open Spec.Tokenizer (coefficient)
 
-variable {w : Spec.Workspace} {n i gas : Nat} {xs out ds : List UInt8}
+variable {w : Environment} {n i gas : Nat} {xs out ds : List UInt8}
   {target : Bool} {s t : CPU.State} {b : UInt8} {p : Part}
 
 variable {pc scan stop : Int64} {rest : List UInt8}
@@ -95,7 +95,7 @@ theorem Look.run (check : Look pc scan stop) (k : Nat)
 /-- Two legal readings of the same memory, selected by X2 and X4. -/
 def reset (s : CPU.State) := s.put .X2 (s.get .X4)
 
-structure Gap (w : Spec.Workspace) (n i : Nat) (xs out : List UInt8)
+structure Gap (w : Environment) (n i : Nat) (xs out : List UInt8)
     (target : Bool) (s : CPU.State) : Prop where
   saved : Tape w n i xs out target (reset s)
   look : Tape w n (i + leading xs) (afterSpaces xs) out target s

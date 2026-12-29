@@ -40,6 +40,18 @@ example : parse "?2+3*-4*5" = .ok (.print [.number
 example : parse "?(2+3)*4" = .ok (.print [.number
     (.binary .times (.binary .plus (literal 2) (literal 3)) (literal 4))], []) := by cbv
 
+-- The operators below cross all five levels of precedence.
+example : parse "?1+12/2\\3 MOD 2 < = 4" =
+    .ok (.print [.number (.binary (.test .le)
+      (.binary .plus (literal 1)
+        (.binary .modulo (.binary .quotient (.binary .divide (literal 12) (literal 2))
+          (literal 3)) (literal 2))) (literal 4))], []) := by cbv
+
+example : parse "INPUT A,B:PRINT A" =
+    .ok (.input (tokenize "A,B"), tokenize "PRINT A") := by cbv
+example : parse "IF A THEN ?1:?2 ELSE ?3" =
+    .ok (.branch (tokenize "A THEN ?1:?2 ELSE ?3"), []) := by cbv
+
 -- The failure is attached to the item that caused it.
 example : parse "?\"ok\";1+" =
     .ok (.print [.text "ok", .semicolon, .invalid .missing], []) := by cbv

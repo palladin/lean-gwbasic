@@ -130,7 +130,7 @@ theorem storedSyntax (render : Render) (h : Active s (some l.number) m)
   have mem := transfer active.stored (fr.mem.trans saved.mem)
     ((fr.reg .X9 (by decide)).trans (saved.reg _ (by decide))) (by rw [← program_size]; exact limit)
   have act : Active {s with column := 0} none t :=
-    ⟨h.valid, mem, limit, Nat.zero_le _, zero, direct, by simp⟩
+    ⟨h.valid, mem, limit, Nat.zero_le _, zero, direct, active.frames.same (fr.mem.trans saved.mem), by simp⟩
   have value := num.trans ((saved.reg _ (by decide)).trans (active.location _ rfl).2)
   have edit := editLine (ref := .number l.number) render act le value (by omega : 1153339 ≤ g)
   have prefill : Spec.editLine .terminal {s with column := 0} none (.number l.number) =
@@ -150,7 +150,7 @@ theorem correction (render : Render) : Correction := by
   obtain ⟨h, place, _⟩ := status
   dsimp only at h place ⊢
   cases place with
-  | direct => exact report (d := .syntaxError) h (.inr rfl) (by omega)
+  | direct _ => exact report (d := .syntaxError) h (.inr rfl) (by omega)
   | stored split _ _ => exact storedSyntax render h split enough
 
 end GWBasic.Proofs.Interactive.Entry.Flow

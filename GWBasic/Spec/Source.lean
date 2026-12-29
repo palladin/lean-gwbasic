@@ -8,6 +8,8 @@ namespace GWBasic.Spec
 inductive Keyword where
   | print | goTo | run | list | new | edit | cls | finish | rem | stop | data | letVar | system
   | cint | csng | cdbl
+  | forLoop | nextLoop | input | branch | goSub | returnSub | otherwise
+  | to | thenDo | stride | modulo
   deriving Repr, DecidableEq
 
 def Keyword.spelling : Keyword → String
@@ -27,6 +29,17 @@ def Keyword.spelling : Keyword → String
   | .cint => "CINT"
   | .csng => "CSNG"
   | .cdbl => "CDBL"
+  | .forLoop => "FOR"
+  | .nextLoop => "NEXT"
+  | .input => "INPUT"
+  | .branch => "IF"
+  | .goSub => "GOSUB"
+  | .returnSub => "RETURN"
+  | .otherwise => "ELSE"
+  | .to => "TO"
+  | .thenDo => "THEN"
+  | .stride => "STEP"
+  | .modulo => "MOD"
 
 inductive Token where
   | keyword (word : Keyword)
@@ -61,7 +74,7 @@ def expand : Code → String
   | [] => ""
   | t :: ts =>
     let head := match t with
-      | .char c => String.singleton c
+      | .char c => if c == ':' && ts.head? == some (.keyword .otherwise) then "" else String.singleton c
       | .keyword k => k.spelling ++ if ts.head?.any needsSpace then " " else ""
       | .numeric value => value.magnitudeText true
       | .hex => "&H"

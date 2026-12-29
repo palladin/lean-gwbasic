@@ -6,19 +6,23 @@ Enter. A successful edit has no response. Preserve all numeric padding.
 
 namespace GWBasic.Tests.Transcripts
 
-abbrev Exchange := String × List String
+structure Exchange where
+  line : String
+  rows : List String
+  prompt : String := ""
 
-def edit (line : String) : Exchange := (line, [])
-def cmd (line : String) (rows : List String := []) : Exchange := (line, rows ++ ["Ok"])
+def edit (line : String) : Exchange := { line, rows := [] }
+def cmd (line : String) (rows : List String := []) : Exchange := { line, rows := rows ++ ["Ok"] }
+def answer (prompt line : String) (rows : List String) : Exchange := { line, rows, prompt }
 
 structure Case where
   name : String
   lines : List Exchange
 
-def Case.input (c : Case) := String.join ((c.lines.map (·.1) ++ ["SYSTEM"]).map (· ++ "\r\n"))
+def Case.input (c : Case) := String.join ((c.lines.map (·.line) ++ ["SYSTEM"]).map (· ++ "\r\n"))
 
 def Case.transcript (c : Case) :=
-  let rows := ["Ok"] ++ (c.lines.flatMap fun (line, reply) => line :: reply) ++ ["SYSTEM"]
+  let rows := ["Ok"] ++ (c.lines.flatMap fun x => (x.prompt ++ x.line) :: x.rows) ++ ["SYSTEM"]
   String.join (rows.map (· ++ "\r\n"))
 
 private def expanded := ["10 A=7", "20 PRINT A;",
@@ -193,6 +197,64 @@ def cases : List Case := [
     cmd "?CINT(200*200)" ["Overflow"], cmd "?1+2*" ["Missing operand"],
     cmd "?1**2" ["Syntax error"], cmd "?1*" ["Missing operand"],
     cmd "?1*2+3*4" [" 14 "], cmd "?CDBL(1.234567!*7.654321!)" [" 9.449772834777832 "]]⟩,
+  ⟨"division and comparisons", [
+    cmd "?1/3;1#/3;5.5\\2.1;-7 MOD 3" [" .3333334  .3333333333333333  3 -1 "],
+    cmd "?1<2; 2>=2; -4>2; -1=1; 0<>1; 2=>2" ["-1 -1  0  0 -1 -1 "],
+    cmd "?7+2*3\\2 MOD 2" [" 8 "], cmd "?1/0" ["Division by zero", " 1.701412E+38 "],
+    cmd "?&H8000\\-1" ["Overflow"], cmd "?&H8000 MOD -1" [" 0 "],
+    cmd "?40000\\2" ["Overflow"], cmd "?1/" ["Missing operand"]]⟩,
+  ⟨"loop bounds and matching NEXT", [
+    cmd "FOR I%=1 TO 2:FOR J%=1 TO 2:?I%;J%:NEXT J%,I%" [" 1  1 ", " 1  2 ", " 2  1 ", " 2  2 "],
+    cmd "FOR I=3 TO 1 STEP -1: ?I:NEXT I" [" 3 ", " 2 ", " 1 "],
+    cmd "FOR I%=5 TO 1:?I%:NEXT I%:?I%" [" 6 "],
+    cmd "FOR I=1 TO 2 STEP .5:?I:NEXT I" [" 1 ", " 1.5 ", " 2 "],
+    cmd "FOR I=1 TO 2:?I" ["FOR without NEXT"],
+    cmd "FOR I=1 TO 2:FOR J=1 TO 2:NEXT J ' ,i" ["FOR without NEXT"],
+    cmd "FOR I=1 TO 2:FOR J=1 TO 2:NEXT J \"x,i\"" ["FOR without NEXT"],
+    cmd "FOR I=1 TO 2:FOR J=1 TO 2:NEXT J REM ,I" ["FOR without NEXT"],
+    cmd "NEXT" ["NEXT without FOR"], cmd "RETURN" ["RETURN without GOSUB"],
+    cmd "FOR I%=32767 TO 32767:NEXT" ["Overflow"]]⟩,
+  ⟨"stack diagnostics and prompt recovery", [
+    edit "10 PRINT \"x\";:RETURN", cmd "RUN" ["x", "RETURN without GOSUB in 10"],
+    edit "10 FOR I=1 TO 2", cmd "RUN" ["FOR without NEXT in 10"],
+    edit "20 NEXT J", cmd "RUN" ["NEXT without FOR in 20"],
+    cmd "?7" [" 7 "]]⟩,
+  ⟨"nested branches and subroutines", [
+    cmd "IF 0 THEN ?0 ELSE ?1:?2" [" 1 ", " 2 "],
+    cmd "IF 1 THEN ?1:?2 ELSE ?0" [" 1 ", " 2 "],
+    cmd "IF 1 THEN IF 0 THEN ?1 ELSE ?2 ELSE ?3" [" 2 "],
+    cmd "IF 0 THEN IF 1 THEN ?1 ELSE ?2 ELSE ?3" [" 3 "],
+    edit "10 GOSUB 100:PRINT 9:END", edit "100 GOSUB 200:PRINT 2:RETURN",
+    edit "200 PRINT 1:RETURN", cmd "RUN" [" 1 ", " 2 ", " 9 "],
+    cmd "GOSUB 200:PRINT 3" [" 1 ", " 3 "],
+    cmd "GOSUB 200 \"x:y\":PRINT 4" [" 1 ", " 4 "],
+    cmd "GOSUB 200 \"x'y\":PRINT 5" [" 1 ", " 5 "],
+    cmd "GOSUB 200 \"unfinished:PRINT 6" [" 1 "],
+    cmd "GOSUB 200 REM :PRINT 7" [" 1 "],
+    cmd "GOSUB 200 DATA x'y:PRINT 8" [" 1 ", " 8 "], cmd "NEW",
+    edit "10 IF 1 THEN 30 ELSE 40", edit "20 PRINT 2", edit "30 PRINT 3:END", edit "40 PRINT 4",
+    cmd "RUN" [" 3 "], cmd "NEW"]⟩,
+  ⟨"INPUT validates the row and resumes direct mode", [
+    edit "INPUT \"Pair\";X%,Y#:?X%;Y#", answer "Pair? " "1" ["?Redo from start"],
+    answer "Pair? " "1,2" [" 1  2 ", "Ok"],
+    edit "INPUT \"Radius\",R:PRINT R*R", answer "Radius" "3" [" 9 ", "Ok"],
+    edit "INPUT X:PRINT X", answer "? " "5+2" ["?Redo from start"], answer "? " "5" [" 5 ", "Ok"],
+    edit "INPUT A%,B%,C#", answer "? " "-2.5,,1D30" ["Ok"], cmd "?A%;B%;C#" ["-3  0  1D+30 "],
+    edit "INPUT N:PRINT N", answer "? " "&HFF" [" 255 ", "Ok"],
+    edit "INPUT A%:PRINT A%", answer "? " "40000" ["Overflow", "Ok"]]⟩,
+  ⟨"numeric input and loop conversion boundaries", [
+    edit "INPUT X", answer "? " "1.7014118D38" ["Overflow", "Ok"], cmd "?X" [" 1.701412E+38 "],
+    edit "INPUT X", answer "? " "&H10000" ["?Redo from start"], answer "? " "6" ["Ok"], cmd "?X" [" 6 "],
+    edit "INPUT X", answer "? " "-&H1" ["?Redo from start"], answer "? " "+&H1" ["?Redo from start"],
+    answer "? " "&HFFFF" ["Ok"], cmd "?X" ["-1 "],
+    edit "INPUT X", answer "? " "1.2.3" ["Ok"], cmd "?X" [" 1.23 "],
+    edit "INPUT X", answer "? " "42%" ["?Redo from start"], answer "? " "3" ["Ok"], cmd "?X" [" 3 "],
+    cmd "FOR X=1.7014118D38 TO 1 STEP -1: ?X:END:NEXT" ["Overflow", " 1.701412E+38 "]]⟩,
+  ⟨"factor listing", [
+    edit "10 INPUT \"Number\";N%", edit "20 FOR I%=1 TO N%",
+    edit "30 IF N% MOD I%=0 THEN GOSUB 100", edit "40 NEXT I%", edit "50 END",
+    edit "100 PRINT I%", edit "110 RETURN", edit "RUN",
+    answer "Number? " "28" [" 1 ", " 2 ", " 4 ", " 7 ", " 14 ", " 28 ", "Ok"]]⟩,
   margins]
 
 end GWBasic.Tests.Transcripts

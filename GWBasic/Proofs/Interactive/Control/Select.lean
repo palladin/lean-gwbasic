@@ -9,7 +9,7 @@ open GWBasic.Core GWBasic.AArch64
 open Spec (Keyword Token Code)
 open Store (CodeOK tag)
 
-verify_pc L.dispatchToken .. L.dispatchToken_144
+verify_pc L.dispatchToken .. L.dispatchToken_232
 
 def keywordPC : Keyword → Int64
   | .print => pc%L.print
@@ -28,6 +28,17 @@ def keywordPC : Keyword → Int64
   | .csng => pc%L.syntax
   | .cdbl => pc%L.syntax
   | .system => pc%L.system
+  | .forLoop => pc%L.forLoop
+  | .nextLoop => pc%L.nextLoop
+  | .input => pc%L.inputCmd
+  | .branch => pc%L.ifCmd
+  | .goSub => pc%L.goSub
+  | .returnSub => pc%L.returnSub
+  | .otherwise => pc%L.endLine
+  | .to => pc%L.syntax
+  | .thenDo => pc%L.syntax
+  | .stride => pc%L.syntax
+  | .modulo => pc%L.syntax
 
 def tokenPC : Token → Int64
   | .keyword k => keywordPC k
@@ -51,20 +62,31 @@ private def choices : List Test.Case :=
    ⟨.eq, 217, pc%L.syntax⟩,
    ⟨.eq, 218, pc%L.syntax⟩,
    ⟨.eq, 254, pc%L.system⟩,
+   ⟨.eq, 130, pc%L.forLoop⟩,
+   ⟨.eq, 131, pc%L.nextLoop⟩,
+   ⟨.eq, 133, pc%L.inputCmd⟩,
+   ⟨.eq, 139, pc%L.ifCmd⟩,
+   ⟨.eq, 141, pc%L.goSub⟩,
+   ⟨.eq, 142, pc%L.returnSub⟩,
+   ⟨.eq, 161, pc%L.endLine⟩,
+   ⟨.eq, 204, pc%L.syntax⟩,
+   ⟨.eq, 205, pc%L.syntax⟩,
+   ⟨.eq, 207, pc%L.syntax⟩,
+   ⟨.eq, 243, pc%L.syntax⟩,
    ⟨.lt, 65, pc%L.syntax⟩, ⟨.lt, 91, pc%L.assign⟩]
 
-private theorem branches : Test.Chain .X1 pc%L.dispatchToken_144 pc%L.dispatchToken choices := by
-  test_chain L.dispatchToken to L.dispatchToken_144
+private theorem branches : Test.Chain .X1 pc%L.dispatchToken_232 pc%L.dispatchToken choices := by
+  test_chain L.dispatchToken to L.dispatchToken_232
 
-private def selectByte (b : UInt8) := Test.select pc%L.dispatchToken_144 (CPU.widen b) choices
+private def selectByte (b : UInt8) := Test.select pc%L.dispatchToken_232 (CPU.widen b) choices
 
 set_option maxHeartbeats 4000000 in
 private theorem ordinary : ∀ b : UInt8, b.toNat ≤ 126 →
-    selectByte b = if b.toNat < 65 then pc%L.syntax else if b.toNat < 91 then pc%L.assign else pc%L.dispatchToken_144 := by
+    selectByte b = if b.toNat < 65 then pc%L.syntax else if b.toNat < 91 then pc%L.assign else pc%L.dispatchToken_232 := by
   decide +kernel
 
 theorem selectTag {x : Token} {xs : Code} (ok : CodeOK (x :: xs)) :
-    selectByte (tag x) = tokenPC x ∨ selectByte (tag x) = pc%L.dispatchToken_144 ∧ tokenPC x = pc%L.syntax := by
+    selectByte (tag x) = tokenPC x ∨ selectByte (tag x) = pc%L.dispatchToken_232 ∧ tokenPC x = pc%L.syntax := by
   cases x with
   | keyword k => left; cases k <;> decide +kernel
   | char c =>
@@ -85,16 +107,16 @@ theorem selectTag {x : Token} {xs : Code} (ok : CodeOK (x :: xs)) :
 
 theorem select {x : Token} {xs : Code} {stop : Nat} {m : CPU.State}
     (h : Cursor stop (x :: xs) m) (gas : Nat) :
-    ∃ g t, gas ≤ g ∧ exec (gas+37) pc%L.dispatchToken m = exec g (tokenPC x) t ∧
+    ∃ g t, gas ≤ g ∧ exec (gas+59) pc%L.dispatchToken m = exec g (tokenPC x) t ∧
       Frame m t [] ∧ Cursor stop (x :: xs) t := by
   obtain ⟨g, t, lo, run, fr, cur⟩ := h.tests branches (gas+1)
   rw [head_cons] at run
-  change exec (gas+37) pc%L.dispatchToken m = exec g (selectByte (tag x)) t at run
+  change exec (gas+59) pc%L.dispatchToken m = exec g (selectByte (tag x)) t at run
   rcases selectTag h.ok with same | ⟨last, err⟩
   · rw [same] at run
     exact ⟨g, t, by omega, run, fr, cur⟩
   · obtain ⟨u, rfl⟩ := splitGas g 1
-    rw [last, more (step%L.dispatchToken_144 _), ← err] at run
+    rw [last, more (step%L.dispatchToken_232 _), ← err] at run
     exact ⟨u, t, by omega, run, fr, cur⟩
 
 end GWBasic.Proofs.Interactive.Entry.Flow

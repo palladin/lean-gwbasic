@@ -9,7 +9,7 @@ namespace GWBasic.Proofs.Interactive.Entry.Scan.Names
 open GWBasic.Core GWBasic.AArch64
 open Kraken.AArch64 (XReg)
 
-variable {w : Spec.Workspace} {n i gas : Nat} {xs out name : List UInt8}
+variable {w : Environment} {n i gas : Nat} {xs out name : List UInt8}
   {target : Bool} {s : CPU.State}
 
 theorem Candidate.put (h : Candidate w n i xs out name target s) (r : XReg) (v : Word)

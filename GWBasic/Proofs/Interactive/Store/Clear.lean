@@ -60,9 +60,9 @@ theorem clearVariables (gas : Nat) (s : CPU.State) :
 theorem fresh {ls : List Spec.Line} {n : Nat}
     (fits : (records ls).length ≤ 60300) (current : s.get .X9 = .ofNat 64 n)
     (limit : s.get .X11 = .ofNat 64 (1024 + (records ls).length))
-    (listing : bytesAt s 1024 (records ls)) (vars : bytesAt s 512 zeros) :
+    (listing : bytesAt s 1024 (records ls)) (idle : bytesAt s 876 [0]) (vars : bytesAt s 512 zeros) :
     Stored {lines := ls, current := n} s := by
-  refine ⟨by rwa [← program_size], current, Or.inr (by rwa [← program_size]), listing,
+  refine ⟨by rwa [← program_size], current, Or.inr (by rwa [← program_size]), listing, idle,
     fun i k => by cases k <;> rfl, ?_⟩
   intro i k j hj
   have val (a : Nat) (lo : 512 ≤ a) (hi : a < 876) : s.read (.ofNat 64 a) = 0 := by

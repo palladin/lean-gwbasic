@@ -82,6 +82,17 @@ private def values : List (String × Int) := [
 
 def cases : List Case :=
   numeric ++ listings ++ [
+    program "10 IF 0 THEN PRINT 9:PRINT 8 ELSE PRINT 42" [42],
+    program "10 FOR I%=1 TO 5:IF I% MOD 2=1 THEN GOSUB 100\n20 NEXT I%:END\n100 PRINT I%:RETURN" [1,3,5],
+    program "10 GOSUB 100:PRINT 2\n20 END\n30 PRINT 42:END\n100 RETURN 30" [42],
+    program "10 FOR I%=3 TO 1 STEP -1:PRINT I%:NEXT I%" [3,2,1],
+    program "10 FOR I=1 TO 3:PRINT I" [] (some "FOR without NEXT in 10"),
+    program "10 FOR I=1 TO 2\n20 NEXT J" [] (some "NEXT without FOR in 20"),
+    program "10 NEXT" [] (some "NEXT without FOR in 10"),
+    program "10 RETURN" [] (some "RETURN without GOSUB in 10"),
+    program "10 PRINT &H8000\\-1" [] (some "Overflow in 10"),
+    ⟨"10 PRINT 1#/3;5\\2;-5 MOD 2", " .3333333333333333  2 -1 \n", none⟩,
+    ⟨"10 PRINT 1/0:PRINT 7", "Division by zero\n 1.701412E+38 \n7\n", none⟩,
     ⟨include_str "../examples/addition.bas", " 42  5  32768 \n 9  3.75  1 \n", none⟩,
     ⟨include_str "../examples/multiplication.bas", " 14  20  280 \n 9  65534 \n", none⟩,
     program "10 PRINT 1+2*3*4:PRINT -2*-3+4" [25, 10],
@@ -103,6 +114,6 @@ def cases : List Case :=
     program s!"10 PRINT {expr}" [value]
   ]
 
-#guard cases.length == 133
+#guard cases.length == 144
 
 end GWBasic.Tests.PCBasic

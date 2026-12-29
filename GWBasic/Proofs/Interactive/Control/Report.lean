@@ -7,11 +7,11 @@ open Kraken.AArch64 (XReg)
 open Diagnostic
 
 variable {s : Spec.State} {loc : Option Nat} {m : CPU.State} {gas : Nat}
-  {d : Spec.Diagnostic} {r : Running} {dst : Int64}
+  {d : Spec.Diagnostic} {r : Running} {dst : Int64} {slots : Nat}
 
-theorem ErrorText.run (code : ErrorText d dst) (h : Active s loc m)
+theorem ErrorText.run (code : ErrorText d dst) (h : Active s loc m slots)
     (gas : Nat) :
-    ∃ g t, gas ≤ g ∧ Active {s with column := 0} loc t ∧
+    ∃ g t, gas ≤ g ∧ Active {s with column := 0} loc t slots ∧
       exec (gas+14+3*d.text.toUTF8.data.toList.length) (errorPC d) m =
         output (Display.margin s.column) (output d.text.toUTF8.data.toList (exec g dst t)) := by
   let len := d.text.toUTF8.data.toList.length
@@ -52,7 +52,7 @@ theorem report_spec (s : Spec.State) (loc : Option Nat) (d : Spec.Diagnostic)
   simp only [msg, output_append, Spec.emit]
   rfl
 
-theorem report (h : Active s loc m) (plain : d ≠ .syntaxError ∨ loc = none)
+theorem report (h : Active s loc m slots) (plain : d ≠ .syntaxError ∨ loc = none)
     (enough : 211 ≤ gas) :
     Match r (Spec.report .terminal s loc d) (exec gas (errorPC d) m) := by
   have := textLength d
@@ -77,9 +77,9 @@ verify_pc L.Linterrupt
 
 theorem interrupted (h : Active s loc m) (pending : s.pending = .interrupted loc) (pc : m.pc = pc%L.Linterrupt) :
     Matches (Related r) (Spec.Session.execute s) (Model.execute none m) := by
-  rw [Spec.Session.execute, Spec.step, pending]
+  rw [Spec.Session.execute, Spec.Session.executeWith, Spec.step, pending]
   have machine : Model.execute none m = exec slice pc%L.Linterrupt m := by
-    unfold exec segment Model.execute
+    unfold exec segment Model.execute Model.executeWith
     rw [show located pc%L.Linterrupt m = m by unfold located; rw [← pc]]
   rw [machine, show slice = (slice-1)+1 from rfl, more (step%L.Linterrupt _)]
   exact report (d := .stopped) h (.inl (by decide)) (by decide)

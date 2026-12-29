@@ -43,7 +43,7 @@ private theorem branches : Test.Chain .X1 pc%L.item_24 pc%L.item tests := by
 private theorem select : ∀ b : UInt8, Test.select pc%L.item_24 (CPU.widen b) tests =
     if b = 59 then pc%L.separator else if b = 44 then pc%L.comma else if b = 34 then pc%L.printString else pc%L.item_24 := by decide +kernel
 
-private theorem item (ih : Loop n) (suppress : Bool) (h : Status s p stop m)
+private theorem item (ops : Expression.Operators) (ih : Loop n) (suppress : Bool) (h : Status s p stop m)
     (cur : Cursor stop xs m) (shape : Reach xs) (free : spaces xs = xs)
     (ne : (splitArgs xs).1 ≠ []) (length : (splitArgs xs).1.length ≤ n+1)
     (lo : budget p xs ≤ gas+7) :
@@ -71,9 +71,9 @@ private theorem item (ih : Loop n) (suppress : Bool) (h : Status s p stop m)
     obtain ⟨_,rfl⟩ := (head_char (b := 34) cur.ok (by decide) (by decide)).mp quote
     exact stringItem ih suppress ctx next shape length fuel
   rw [ite_eq_right quote]
-  exact numberItem ih suppress ctx next shape free ne semi sep quote length fuel
+  exact numberItem ops ih suppress ctx next shape free ne semi sep quote length fuel
 
-theorem loop (n : Nat) : Loop n := by
+theorem loop (ops : Expression.Operators) (n : Nat) : Loop n := by
   intro s p stop xs m gas suppress h cur shape free length lo
   have base : reserve p + 27 ≤ gas := by unfold budget at lo; omega
   obtain ⟨j, rfl⟩ := splitGas gas 7
@@ -85,7 +85,7 @@ theorem loop (n : Nat) : Loop n := by
   rw [ite_eq_right empty]
   cases n with
   | zero => exact (empty (List.length_eq_zero_iff.mp (by omega))).elim
-  | succ k => exact item (loop k) suppress (h.keep fr) next shape free empty length (by omega)
+  | succ k => exact item ops (loop ops k) suppress (h.keep fr) next shape free empty length (by omega)
 termination_by n
 
 end GWBasic.Proofs.Interactive.Entry.Flow.Printing

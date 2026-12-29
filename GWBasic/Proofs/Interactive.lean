@@ -1,8 +1,8 @@
 import GWBasic.Proofs.Interactive.Interpreter
 import GWBasic.Proofs.Interactive.Branch
 
-/-! Consequences of the boot theorem for scripted sessions.
-The key script fixes the input and leaves every break reply open. -/
+/-! Consequences of interactive agreement for scripted sessions.
+A script fixes the input and leaves every break reply open. -/
 
 namespace GWBasic.Proofs
 
@@ -13,7 +13,8 @@ theorem replay_correct (keys : List Key) :
           (fun g => replay keys ((AArch64.runKraken AArch64.initial).run g)) :=
   interpreter_correct_iff_all_sessions.mp interpreter_correct keys
 
-theorem no_counterexample (keys : List Key) (stops : List Bool) (n : Nat) :
+theorem no_counterexample
+    (keys : List Key) (stops : List Bool) (n : Nat) :
     differs keys stops n = false := by
   apply Bool.eq_false_iff.mpr
   intro found

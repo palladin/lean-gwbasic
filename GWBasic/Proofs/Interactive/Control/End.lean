@@ -25,7 +25,7 @@ theorem endLine (h : Active s loc m) (place : Place s.work m stop loc ls)
   have active := h.cmp .X24 0
   rw [more (step%L.endLine _), more (step%L.endLine_4 _), compared_eq, h.direct]
   cases place with
-  | direct =>
+  | direct _ =>
     rw [ite_eq_left (by decide)]
     exact prompt active (by omega)
   | @stored pre l post split _ endPtr =>

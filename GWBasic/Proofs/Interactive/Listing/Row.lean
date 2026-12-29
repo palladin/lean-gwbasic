@@ -23,7 +23,7 @@ theorem currentValid (h : Store.Valid w) (small : n ≤ 65529) :
 theorem currentStored (h : Stored w m) (val : t.get .X9 = .ofNat 64 n)
     (lim : t.get .X11 = .ofNat 64 (start w.lines)) (mem : t.mem = m.mem) :
     Stored {w with current := n} t := by
-  refine ⟨h.capacity, val, .inr ?_, ?_, h.typed, ?_⟩
+  refine ⟨h.capacity, val, .inr ?_, ?_, h.idle.same mem, h.typed, ?_⟩
   · rw [← program_size]; exact lim
   · exact h.listing.same mem
   · exact fun i k => (h.values i k).same mem
@@ -36,7 +36,7 @@ theorem Active.current (h : Active s loc m) (small : n ≤ 65529)
   exact ⟨currentValid h.valid small,
     currentStored h.stored (by simp [get_put, value]) lim rfl, lim,
     h.width, (fr.reg _ (by decide)).trans h.column, (fr.reg _ (by decide)).trans h.direct,
-    fun k eq => ⟨(h.location k eq).1, (fr.reg _ (by decide)).trans (h.location k eq).2⟩⟩
+    h.frames.same fr.mem, fun k eq => ⟨(h.location k eq).1, (fr.reg _ (by decide)).trans (h.location k eq).2⟩⟩
 
 abbrev rowSaved : List XReg := [.X8, .X11, .X12, .X13, .X24]
 
@@ -47,7 +47,8 @@ def Render : Prop := ∀ {w m pre l post gas}, Store.Valid w → Stored w m →
   ∃ g t, 80 ≤ g ∧ segment gas pc%L.writeLine m = Trace.emit (encoded l.text) (segment g pc%L.listEol t) ∧
     Stored {w with current := l.number} t ∧ (∀ r ∈ rowSaved, t.get r = m.get r) ∧
     t.get .X4 = .ofNat 64 (start pre + (record l).length) ∧
-    LineOK ((encoded l.text).take capacity)
+    LineOK ((encoded l.text).take capacity) ∧
+    ∀ {fs}, Stack.Represents w.lines fs m → Stack.Represents w.lines fs t
 
 verify_pc L.listEol .. L.listEol_48
 
@@ -127,11 +128,12 @@ theorem writeRow (render : Render) : WriteRow := by
   intro s loc lines m row pending
   obtain ⟨pre, l, post, last, split, _, hi, rfl, idx, num, top⟩ := row.interval
   have h := row.active
-  obtain ⟨g, t, left, run, mem, saved, pos, _⟩ :=
+  obtain ⟨g, t, left, run, mem, saved, pos, _, frames⟩ :=
     render h.valid h.stored split idx num h.limit (by decide : 490000 ≤ slice)
   have active : Active {s with work.current := l.number} loc t := by
     refine ⟨currentValid h.valid (h.recordAt split).1, mem, (saved _ (by decide)).trans h.limit,
-      h.width, (saved _ (by decide)).trans h.column, (saved _ (by decide)).trans h.direct, ?_⟩
+      h.width, (saved _ (by decide)).trans h.column, (saved _ (by decide)).trans h.direct,
+      frames h.frames, ?_⟩
     exact fun k eq => ⟨(h.location k eq).1, (saved _ (by decide)).trans (h.location k eq).2⟩
   have addr : start pre + (record l).length = start (pre ++ [l]) := by
     simp [start, records, Nat.add_assoc]
@@ -149,7 +151,7 @@ theorem editRow (render : Render) (valid : Store.Valid w) (stored : Stored w m)
     (lim : m.get .X11 = .ofNat 64 (start w.lines)) (flag : m.get .X24 = 3)
     (enough : 490000 ≤ gas) :
     Sim (Spec.prefill w l) (segment gas pc%L.writeLine m (some #[])) := by
-  obtain ⟨g, t, left, run, mem, saved, _, ok⟩ := render valid stored split idx num lim enough
+  obtain ⟨g, t, left, run, mem, saved, _, ok, _⟩ := render valid stored split idx num lim enough
   obtain ⟨k, rfl⟩ := splitGas g 4
   have small := valid.number l (by rw [split]; simp)
   have tag := (saved .X24 (by decide)).trans flag

@@ -69,21 +69,22 @@ structure Checked where
   image : Machine.Image
   valid : AArch64.valid image
 
-def checkedProgram : Except String Checked := do
-  let image ← Machine.indexCode Interpreter.code
+def checkCode (code : Kraken.AArch64.Program) : Except String Checked := do
+  let image ← Machine.indexCode code
   if h : valid image then return ⟨image, h⟩
-  for i in [:image.code.size] do
-    let some ins := image.code[i]? | throw "Invalid interpreter PC"
-    unless supported image i ins do
-      throw s!"Unsupported instruction at {offset i}: {Kraken.AArch64.print [.instr ins]}"
-  throw "Invalid interpreter size"
+  let failure := image.code.toList.zipIdx.find? fun (ins, i) => !supported image i ins
+  throw <| match failure with
+    | some (ins, i) => s!"Unsupported instruction at {offset i}: {Kraken.AArch64.print [.instr ins]}"
+    | none => "Invalid interpreter size"
 
-set_option maxHeartbeats 4000000 in
-set_option maxRecDepth 18000 in
+def checkedProgram := checkCode Interpreter.code
+
+set_option maxHeartbeats 11000000 in
+set_option maxRecDepth 36000 in
 /-- The actual quoted program loads and passes every instruction check. -/
 theorem checkedProgram_ok : checkedProgram.isOk = true := by decide +kernel
 
-private def verified : (x : Except String Checked) → x.isOk = true → {g // x = .ok g}
+def verified : (x : Except String Checked) → x.isOk = true → {g // x = .ok g}
   | .ok image, _ => ⟨image, rfl⟩
   | .error _, h => nomatch h
 
@@ -97,5 +98,19 @@ def interpreter : Checked := loaded.val
 theorem interpreter_loaded : checkedProgram = .ok interpreter := loaded.property
 
 def program := interpreter.image
+
+private theorem indexed_of_checked {code : Kraken.AArch64.Program} {i : Checked}
+    (ok : checkCode code = .ok i) : Machine.indexCode code = .ok i.image := by
+  unfold checkCode at ok
+  cases h : Machine.indexCode code with
+  | error msg => simp [h, bind, Except.bind] at ok
+  | ok image =>
+    simp only [h, bind, Except.bind] at ok
+    split at ok
+    · exact congrArg (fun g : Checked => Except.ok g.image) (Except.ok.inj ok)
+    · cases ok
+
+theorem indexed : Machine.indexCode Interpreter.code = .ok program :=
+  indexed_of_checked interpreter_loaded
 
 end GWBasic.AArch64

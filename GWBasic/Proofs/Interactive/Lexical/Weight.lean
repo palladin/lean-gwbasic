@@ -1,3 +1,4 @@
+import GWBasic.Proofs.Interactive.Decimal.Reference
 import GWBasic.Proofs.Interactive.Lexical.Scan
 
 /-! A floating token needs at least two source characters. Charging

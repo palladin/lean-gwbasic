@@ -1,7 +1,6 @@
 import App
 import GWBasic.Spec
 import GWBasic.AArch64.Batch
-import GWBasic.AArch64.Runner
 
 open GWBasic
 
@@ -29,7 +28,7 @@ private def usage := String.intercalate "\n" [
   "             Ctrl-C interrupts RUN. SYSTEM or Ctrl-D exits at the prompt.",
   "  FILE       Run a numbered BASIC listing from a file or - for stdin.",
   "  --kraken   Execute the AArch64 interpreter through Kraken.",
-  s!"  --steps N  Limit session cycles or file statements (file default {defaultSteps}).",
+  s!"  --steps N  Limit session cycles or file cycles (file default {defaultSteps}).",
   "  --trace    Show interpreter events.",
   "  --dump     Show the packed bytes of each stored line.",
   "  --tokens   Show the stored tokens of each line.",
@@ -76,29 +75,32 @@ private def parseArgs (args : List String) (file : Option String := none)
 
 /-- File presentation consumes the same display bytes as the terminal.
 Only a tagged integer row loses the spaces reserved for its sign and suffix. -/
-private def handle (trace : Bool) (tree : Core.Tree)
+private def handle (readKey : IO Core.Key) (trace : Bool) (tree : Core.Tree)
     (steps := 0) (integer := false) (diagnostic := false) : IO UInt32 := do
   match tree with
   | .impure .step k =>
     if trace then IO.println s!"step #{steps + 1}"
-    handle trace (k ()) (steps + 1) integer diagnostic
-  | .impure .checkBreak k => handle trace (k false) steps integer diagnostic
+    handle readKey trace (k ()) (steps + 1) integer diagnostic
+  | .impure .checkBreak k => handle readKey trace (k false) steps integer diagnostic
   | .impure (.notice .diagnostic) k =>
     (← IO.getStdout).flush
-    handle trace (k ()) steps false true
+    handle readKey trace (k ()) steps false true
   | .impure (.notice .integer) k =>
     if trace then IO.print "printInt "
-    handle trace (k ()) steps true diagnostic
+    handle readKey trace (k ()) steps true diagnostic
   | .impure (.writeByte b) k =>
     if b != 13 && !(integer && b == 32) then
       if diagnostic then IO.eprint (Char.ofNat b.toNat)
       else if trace && !integer then IO.println s!"writeByte {b}"
       else IO.print (Char.ofNat b.toNat)
-    handle trace (k ()) steps (integer && b != 10) diagnostic
+    handle readKey trace (k ()) steps (integer && b != 10) diagnostic
   | .impure .clearScreen k =>
     if trace then IO.println "clearScreen" else IO.print "\x0c"
-    handle trace (k ()) steps false diagnostic
-  | .impure .readKey _ => throw (IO.userError "Unexpected keyboard request in file mode")
+    handle readKey trace (k ()) steps false diagnostic
+  | .impure .readKey k =>
+    let key ← readKey
+    if trace then IO.println s!"readKey {repr key}"
+    handle readKey trace (k key) steps integer diagnostic
   | .pure (.done (.ok ())) =>
     if diagnostic then return 1
     if trace then IO.println "halted"
@@ -127,7 +129,8 @@ private def runFile (file : String) (command : Command) : IO UInt32 := do
     let execution := match backend with
       | .lean => Core.Batch.run Spec.batch rows
       | .kraken => Core.Batch.run AArch64.batch rows
-    handle trace (execution.run (steps.getD defaultSteps))
+    Core.Terminal.withInput fun readKey =>
+      handle readKey trace (execution.run (steps.getD defaultSteps))
 
 def main (args : List String) : IO UInt32 := do
   if args == ["--help"] then

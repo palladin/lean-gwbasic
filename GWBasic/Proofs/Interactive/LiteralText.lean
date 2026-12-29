@@ -8,10 +8,10 @@ namespace GWBasic.Proofs.Interactive.Entry.Scan
 open GWBasic.Core GWBasic.AArch64
 open Reader (chars tokens)
 
-variable {w : Spec.Workspace} {n i gas : Nat} {xs out : List UInt8}
+variable {w : Environment} {n i gas : Nat} {xs out : List UInt8}
   {target : Bool} {s : CPU.State}
 
-def Reached (w : Spec.Workspace) (n : Nat) (xs out : List UInt8)
+def Reached (w : Environment) (n : Nat) (xs out : List UInt8)
     (target : Bool) (pc : Int64) (reserve : Nat) (run : Cycle Model.State) : Prop :=
   ∃ (j g : Nat) (t : CPU.State), Tape w n j xs out target t ∧ reserve ≤ g ∧
     run = exec g pc t

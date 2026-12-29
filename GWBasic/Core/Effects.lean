@@ -31,7 +31,7 @@ inductive Effect : Type → Type where
 
 /-- The banner reports the program storage available at startup. -/
 def banner : List UInt8 :=
-  s!"GW-BASIC for Lean  0.1.0\r\n{programCapacity} Bytes free\r\n".toUTF8.data.toList
+  s!"GW-BASIC for Lean  0.2.0\r\n{programCapacity} Bytes free\r\n".toUTF8.data.toList
 
 inductive Fault where
   | cpu (message : String)

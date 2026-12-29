@@ -84,7 +84,7 @@ abbrev Saved (s t : CPU.State) := Scratch 64512 s t (.X9 :: rowSaved)
 
 def text (x : Token) (xs : Code) : String :=
   match x with
-  | .char c => String.singleton c
+  | .char c => if c == ':' && xs.head? == some (.keyword .otherwise) then "" else String.singleton c
   | .keyword k => k.spelling ++ extra xs
   | .numeric v => v.magnitudeText true
   | .hex => "&H"

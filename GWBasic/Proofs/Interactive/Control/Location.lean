@@ -19,7 +19,7 @@ def ending (w : Spec.Workspace) : Spec.Response := Spec.emit "\r\n" (Spec.emit "
 
 def whereAt (origin : Option Nat) : String := origin.elim "" (fun n => " in " ++ toString n)
 
-theorem endMessage (h : Active s loc m) (enough : 40 ≤ gas) :
+theorem endMessage {d} (h : Active s loc m d) (enough : 40 ≤ gas) :
     Match r (ending s.work) (exec gas pc%L.endMessage m) := by
   obtain ⟨k, rfl⟩ := splitGas gas 40
   obtain ⟨a, nl, keep, zero⟩ := Display.newline (m.put .X30 pc%L.ok) (k+30)
@@ -27,7 +27,7 @@ theorem endMessage (h : Active s loc m) (enough : 40 ≤ gas) :
   rw [more (step%L.endMessage _), nl, CPU.returnPC, get_put, ite_eq_left rfl]
   exact Match.output _ (prompt active (by omega : 30 ≤ k+30))
 
-private theorem number (h : Active s (some n) m) (enough : 118 ≤ gas) :
+private theorem number {d} (h : Active s (some n) m d) (enough : 118 ≤ gas) :
     Match r (Spec.emit (toString n) (ending s.work)) (exec gas pc%L.location_40 m) := by
   obtain ⟨k, rfl⟩ := splitGas gas 118
   have ⟨bound, val⟩ := h.location n rfl
@@ -41,7 +41,7 @@ private theorem number (h : Active s (some n) m) (enough : 118 ≤ gas) :
   rw [go]
   exact Match.output _ (endMessage active (by omega))
 
-theorem location (h : Active s loc m) (enough : 132 ≤ gas) :
+theorem location {d} (h : Active s loc m d) (enough : 132 ≤ gas) :
     Match r (Spec.emit (whereAt loc) (ending s.work)) (exec gas pc%L.location m) := by
   obtain ⟨k, rfl⟩ := splitGas gas 132
   rw [more (step%L.location _), more (step%L.location_4 _), compared_eq, h.direct]

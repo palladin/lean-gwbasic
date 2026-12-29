@@ -57,7 +57,21 @@ private def pairs : List String :=
     "1E30", "1D30", "16777216!", "1234567890123456#"]
   values.flatMap fun a => values.map fun b => s!"?{a}+{b};{a}-{b};{a}*{b}"
 
+private def division := [
+  "?2.938736E-39/1;2.938736E-39/2;-2.938736E-39/1",
+  "?2.938736E-39/1#;2.938736E-39/2#;-2.938736E-39/1#",
+  "?5/2;5\\2;5 MOD 2;-5\\2;-5 MOD 2;5\\-2;5 MOD -2",
+  "?1/3;CDBL(1/3);1#/3;1D-20/1D10;1E-38/10;1E30/1E-30",
+  "?5.5\\2.1;-5.5 MOD 2;1.5\\1.5", "?1\\0", "?-1 MOD 0", "?0/0", "?-1/0#",
+  "?&H8000\\-1", "?&H8000 MOD -1", "?40000\\2", "?8/4*2;9\\2*2;19 MOD 7\\2",
+  "?1+2*3=7;1=2=3;2=>2;4=<5;2><3;2 < = 2", "?2==2", "?1/"]
+
+private def comparisons :=
+  let values := ["0", "1", "&H8000", "-2", "1.25!", "1.25#", "-1E-30", "1D30"]
+  values.flatMap fun a => values.map fun b => s!"?{a}<{b};{a}={b};{a}>{b};{a}/{b}"
+
 def suites : List (String × List String) := [
+  ("division and MOD", division), ("mixed precision comparisons", comparisons),
   ("multiplication and precedence", products),
   ("addition and subtraction", additions),
   ("pairs of numeric types", pairs),

@@ -8,7 +8,7 @@ namespace GWBasic.Proofs.Interactive.Entry.Flow.Expression
 open GWBasic.Core GWBasic.AArch64
 open Kraken.AArch64 (XReg)
 open Spec (Code Token Keyword Expr Value Values NumericType Evaluation Diagnostic spaces)
-open Spec.Parser (operand expression primary rejectAfter trailingError)
+open Spec.Parser (operand expression primary rejectAfter)
 open Packed
 
 variable {s : Spec.State} {p : Spec.Cursor} {m t : CPU.State} {gas stop n : Nat}
@@ -60,12 +60,9 @@ theorem push (h : Context s p stop st (x :: xs) m) (init : Init m)
     exact (first.weaken (by decide)).trans (fr.weaken (by decide))
   have buf := h.cur.toBuffer
   have after : Buffer stop (x :: xs) w := by
-    refine ⟨buf.ok, buf.bound, buf.lo, buf.hi, buf.bytes.write ?_ fit (.inr ?_)⟩
-    all_goals
-      rw [List.length_append, List.length_singleton, ← Nat.add_assoc, buf.endAt]
-      have := buf.hi
-      unfold i at *
-      omega
+    apply buf.preserve
+    intro j ds mem low high
+    exact mem.write (by omega) fit (.inr (by unfold i at *; omega))
   obtain ⟨u, step, fu, cur⟩ := unaryNext (after.keep fa.mem)
     ((fa.reg _ (by decide)).trans h.cur.ptr) one gas
   have all : Frame w u [.X1,.X6,.X27,.X30,.X4] :=
@@ -73,12 +70,14 @@ theorem push (h : Context s p stop st (x :: xs) m) (init : Init m)
   have a0 := h.status.active
   have base : Status s p stop w :=
     ⟨⟨a0.valid, a0.stored.scratch fit (.inr (by unfold i; omega)) b, a0.limit, a0.width,
-      a0.column, a0.direct, a0.location⟩, h.status.place.keep rfl rfl, h.status.source⟩
+      a0.column, a0.direct, a0.frames.scratch (by unfold i; omega) fit b, a0.location⟩, h.status.place.keep rfl rfl, h.status.source⟩
   have before : Init w := ⟨init.sign, init.value, init.kind, init.exponent⟩
   refine ⟨u, run.trans step, ⟨base.keep all, cur, (h.shape.tail ordinary).spaces,
       spaces_twice _, ?_, ?_⟩, before.keep all⟩
-  · refine ⟨(h.saved.bytes.push fit b).same all.mem, ?_,
+  · refine ⟨(h.saved.bytes.push fit b).same all.mem, ?_, ?_,
       (all.reg _ (by decide)).trans h.saved.dest, (all.reg _ (by decide)).trans h.saved.back⟩
+    · intro j bs mem hi
+      exact ((h.saved.low mem hi).write (by omega) fit (.inr (by unfold i; omega)) (b := b)).same all.mem
     rw [fu.reg _ (by decide), top]
     simp [Stack.push, Nat.add_assoc]
   · have := weight_le (show spaces xs <:+ xs from List.dropWhile_suffix _)
@@ -112,19 +111,19 @@ theorem pop (h : Context s p stop (st.push b) xs m) (val : Holds m v) (gas : Nat
   obtain ⟨stored, byte⟩ := bytesAt.append.mp h.saved.bytes
   obtain ⟨t, run, fr, top, op⟩ := readOp ptr (by omega) (by omega) (bytesAt.cons.mp byte).1 gas
   refine ⟨t, run, ⟨h.status.keep fr, h.cur.keep fr, h.shape, h.free,
-    ⟨stored.same fr.mem, top, (fr.reg _ (by decide)).trans h.saved.dest,
+    ⟨stored.same fr.mem, Protected.keep h.saved.low fr, top, (fr.reg _ (by decide)).trans h.saved.dest,
       (fr.reg _ (by decide)).trans h.saved.back⟩, ?_⟩, val.frame fr, op⟩
   unfold capacity; omega
 
-theorem done {dst : Word} {back : Int64}
-    (h : Context s p stop ⟨[], dst, back⟩ xs m) (val : Holds m v) (gas : Nat) :
+theorem done {initial : CPU.State} {dst : Word} {back : Int64}
+    (h : Context s p stop ⟨[], dst, back, initial⟩ xs m) (val : Holds m v) (gas : Nat) :
     ∃ t, exec (gas+4) pc%L.popOperator m = exec gas back t ∧ Status s p stop t ∧ Cursor stop xs t ∧
-      Holds t v ∧ t.get .X2 = dst := by
+      Holds t v ∧ t.get .X2 = dst ∧ Protected initial t := by
   execute_pc L.popOperator .. L.popOperator_8
   rw [ite_eq_left (by simp [compared_eq, get_put, h.saved.top]), more (step%L.returnNumber _)]
   let a := compared (m.put .X0 64000) .X6 64000
   have fr : Frame m a [.X0] := (Frame.refl.put (by decide)).cmp
-  refine ⟨a, ?_, h.status.keep fr, h.cur.keep fr, val.frame fr, (fr.reg _ (by decide)).trans h.saved.dest⟩
+  refine ⟨a, ?_, h.status.keep fr, h.cur.keep fr, val.frame fr, (fr.reg _ (by decide)).trans h.saved.dest,Protected.keep h.saved.low fr⟩
   have link : CPU.returnPC a .X28 = back := by
     unfold CPU.returnPC
     rw [fr.reg _ (by decide), h.saved.back]

@@ -63,20 +63,26 @@ def rejectAfter (operand : Expr) (error : Diagnostic) : Except Diagnostic Expr :
   | .literal _ | .variable _ => .error error
   | _ => .ok (.invalidAfter operand error)
 
-def trailingError (rest : Code) : Diagnostic :=
-  match rest with
-  | .char '/' :: tail => if (spaces tail).isEmpty then .missing else .syntaxError
-  | _ => .syntaxError
-
-/-- The two supported levels of binary operator precedence. -/
-inductive Level where
-  | sum | product
-  deriving DecidableEq
-
-def operator? : Level → Code → Option (BinaryOp × Code)
-  | .sum, .char '+' :: tail => some (.plus, tail)
-  | .sum, .char '-' :: tail => some (.minus, tail)
-  | .product, .char '*' :: tail => some (.times, tail)
+/-- Level 0 is an operand. Each higher level folds the previous
+one from the left. Spaces may separate the two comparison signs. -/
+def operator? (level : Nat) (tokens : Code) : Option (Op × Code) :=
+  match level, tokens with
+  | 1, .char '*' :: tail => some (.times, tail)
+  | 1, .char '/' :: tail => some (.divide, tail)
+  | 2, .char '\\' :: tail => some (.quotient, tail)
+  | 3, .keyword .modulo :: tail => some (.modulo, tail)
+  | 4, .char '+' :: tail => some (.plus, tail)
+  | 4, .char '-' :: tail => some (.minus, tail)
+  | 5, .char c :: tail =>
+    let rest := spaces tail
+    match c, rest with
+    | '<', .char '=' :: more | '=', .char '<' :: more => some (.test .le, more)
+    | '>', .char '=' :: more | '=', .char '>' :: more => some (.test .ge, more)
+    | '<', .char '>' :: more | '>', .char '<' :: more => some (.test .ne, more)
+    | '<', _ => some (.test .lt, rest)
+    | '=', _ => some (.test .eq, rest)
+    | '>', _ => some (.test .gt, rest)
+    | _, _ => none
   | _, _ => none
 
 mutual
@@ -104,49 +110,33 @@ def operand : Code → Except Diagnostic (Expr × Code)
   | tokens => primary tokens
 termination_by xs => (xs.length, 0)
 
-def factor (tokens : Code) : Except Diagnostic (Expr × Code) := do
-  let (expr, rest) ← operand tokens
-  if let .char op :: _ := rest then
-    if op == '/' then
-      return (← rejectAfter expr (trailingError rest), [])
-  return (expr, rest)
-termination_by (tokens.length, 1)
-
-/-- A sum consumes whole products. A product consumes individual factors. -/
-def term (level : Level) (tokens : Code) : Except Diagnostic (Expr × Code) :=
-  match level with
-  | .product => factor tokens
-  | .sum => do
-    let (left, rest) ← factor tokens
-    more .product (spaces tokens).length left rest
-termination_by (tokens.length, 3)
+/-- Each precedence level consumes complete operands of the tighter
+level before folding its own operator chain from the left. -/
+def level (n : Nat) (tokens : Code) : Except Diagnostic (Expr × Code) :=
+  match n with
+  | 0 => operand tokens
+  | i+1 => do
+    let (a, rest) ← level i tokens
+    more i (spaces tokens).length a rest
+termination_by (tokens.length, 2*n+1)
 decreasing_by
   all_goals
-    have bound : (spaces tokens).length ≤ tokens.length := (List.dropWhile_suffix _).length_le
+    have h : (spaces tokens).length ≤ tokens.length := (List.dropWhile_suffix _).length_le
     simp_wf
-    grind
+    omega
 
-/-- Fold left so 10-3-2 parses as (10-3)-2. An invalid right operand
-must not discard a warning or failure from the left operand. -/
-def more (level : Level) (limit : Nat) (left : Expr) (rest : Code) : Except Diagnostic (Expr × Code) := do
-  let some (op, tail) := operator? level rest | return (left, rest)
+def more (n limit : Nat) (a : Expr) (rest : Code) : Except Diagnostic (Expr × Code) := do
+  let some (op, tail) := operator? (n+1) rest | return (a, rest)
   if _h : tail.length < limit then
-    match term level tail with
-    | .error d => return (← rejectAfter left d, [])
-    | .ok (right, next) => more level tail.length (.binary op left right) next
-  else return (← rejectAfter left .syntaxError, [])
-termination_by (limit, 2)
+    match level n tail with
+    | .error d => return (← rejectAfter a d, [])
+    | .ok (b, next) => more n tail.length (.binary op a b) next
+  else return (← rejectAfter a .syntaxError, [])
+termination_by (limit, 2*n+2)
 
-def expression (tokens : Code) : Except Diagnostic (Expr × Code) := do
-  let (left, rest) ← term .sum tokens
-  more .sum (spaces tokens).length left rest
-termination_by (tokens.length, 4)
-decreasing_by
-  all_goals
-    have bound : (spaces tokens).length ≤ tokens.length := (List.dropWhile_suffix _).length_le
-    simp_wf
-    grind
-
+def expression (tokens : Code) : Except Diagnostic (Expr × Code) :=
+  level 5 tokens
+termination_by (tokens.length, 12)
 end
 
 def singleExpression (tokens : Code) : Except Diagnostic Expr := do
@@ -242,17 +232,39 @@ def command (keyword : Keyword) (args : Code) : Except Diagnostic Statement := d
   | .stop => standalone .stop args
   | .system => standalone .system args
   | .rem | .data => return .skip
-  | .cint | .csng | .cdbl => throw .syntaxError
+  | .input => return .input args
+  | .forLoop => return .forLoop args
+  | .nextLoop => return .nextLoop args
+  | .branch => return .branch args
+  | .otherwise => return .otherwise
+  | .goSub => return .goSub args
+  | .returnSub => return .returnSub args
+  | .to | .thenDo | .stride | .modulo | .cint | .csng | .cdbl => throw .syntaxError
 
 def skipSeparators (xs : Code) :=
   xs.dropWhile (fun t => t == .char ' ' || t == .char ':')
 
+/-- GOSUB ignores text after the destination. A RETURN continues after
+the first separator outside strings and comments. An apostrophe in
+a DATA field is ordinary text. -/
+def returnPoint (inData quoted : Bool) : Code → Code
+  | [] => []
+  | t :: tail =>
+    if t == .keyword .rem then []
+    else if t == .keyword .data then returnPoint true false tail
+    else if t == .char '"' then returnPoint inData (!quoted) tail
+    else if !quoted && t == .char ':' then skipSeparators tail
+    else if !quoted && !inData && t == .char '\'' then t :: tail
+    else returnPoint inData quoted tail
+
 /-- A colon outside quotes ends the statement. An apostrophe starts a
-separate comment step, except inside DATA. REM takes the entire line. -/
+separate comment step, except inside DATA. IF needs both arms and NEXT needs its exact position. -/
 def splitStatement (tokens : Code) : Code × Code :=
   match tokens with
   | [] | .char '\'' :: _ => ([], [])
-  | .keyword .rem :: _ => (tokens, [])
+  | .keyword .rem :: _ | .keyword .branch :: _ | .keyword .nextLoop :: _ => (tokens, [])
+  | .keyword .goSub :: tail =>
+    (.keyword .goSub :: (split false false tail).1, returnPoint false false tail)
   | _ => split (tokens.head? == some (.keyword .data)) false tokens
 where
   split (inData quoted : Bool) : Code → Code × Code

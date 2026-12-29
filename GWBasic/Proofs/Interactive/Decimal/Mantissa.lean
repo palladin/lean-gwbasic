@@ -23,7 +23,7 @@ def places (p : Part) (ds : List UInt8) := if p.isSome then ds.length + 1 else 0
 def significant (p : Part) (ds : List UInt8) :=
   count p (if p.isSome then (strip ds.reverse).reverse else ds)
 
-variable {w : Spec.Workspace} {n i gas : Nat} {xs out ds : List UInt8}
+variable {w : Environment} {n i gas : Nat} {xs out ds : List UInt8}
   {target : Bool} {s t : CPU.State} {b : UInt8} {p : Part}
 
 theorem strip_snoc (ds : List UInt8) (b : UInt8) :

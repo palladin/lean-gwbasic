@@ -46,8 +46,7 @@ private def file (src : String) (fuel : Nat) (out : String) (tags : List Notice)
 private def wrongPrint : Bool := Id.run do
   let .ok image := AArch64.Machine.indexCode badPrintCode | return false
   let broken := { AArch64.batch with
-    step := AArch64.advance (AArch64.Machine.transition .file image)
-      (fun _ s => s) (fun _ s => s) (fun s => { s with pc := AArch64.offset 1 }) AArch64.fileSlice none }
+    step := AArch64.cycleWith image .file AArch64.fileSlice }
   let rows := ["10 PRINT 42".toUTF8.data.toList]
   let spec := transcript ((Batch.run Spec.batch rows).run 1)
   let machine := transcript ((Batch.run broken rows).run 1)

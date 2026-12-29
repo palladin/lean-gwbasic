@@ -98,7 +98,7 @@ theorem resize (h : Target w pre post l i s) (small : l.number ≤ 65529)
     rw [back]
     exact .error work
   · rename_i fits
-    have layout : Layout pre post l i t := ⟨h.old, by omega, staged.number, staged.direct,
+    have layout : Layout pre post l i t := ⟨staged.stored.idle, h.old, by omega, staged.number, staged.direct,
       staged.column, (fr.reg _ (by decide)).trans h.dest, (fr.reg _ (by decide)).trans h.len,
       (fr.reg _ (by decide)).trans h.src, dst, (fr.reg _ (by decide)).trans h.endPtr,
       last, h.front.same fr.mem, h.tail.same fr.mem, staged.size, staged.buffer, staged.finish⟩

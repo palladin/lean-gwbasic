@@ -16,6 +16,8 @@ def afterKeyword (k : Spec.Keyword) : Int64 :=
   match k with
   | .rem => pc%L.literalTail
   | .data => pc%L.dataFields
+  | .otherwise => pc%L.scanElse
+  | .goSub | .returnSub | .thenDo => pc%L.scanDestination
   | _ => if k.expectsLine then pc%L.scanTarget else pc%L.scanPlain
 
 def peek20 (s : CPU.State) (b : UInt8) :=
@@ -46,7 +48,7 @@ def Substitute (pc dst : Int64) (b : UInt8) : Prop :=
   ∀ gas s, exec (gas + 5) pc s = exec gas dst (substituted s b)
 
 inductive Table : Int64 → List Spec.Keyword → Prop where
-  | done : Table pc%L.scan_after_SYSTEM []
+  | done : Table pc%L.scan_after_MOD []
   | cons {pc hit miss k ks}
       (test : Compare pc hit miss (spelling k))
       (replace : Substitute hit (afterKeyword k) (keywordByte k))

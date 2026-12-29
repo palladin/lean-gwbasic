@@ -10,7 +10,7 @@ open Kraken.AArch64 (XReg)
 open Reader (chars digit)
 open Spec.Tokenizer (coefficient)
 
-variable {w : Spec.Workspace} {n i gas : Nat} {xs out ds : List UInt8}
+variable {w : Environment} {n i gas : Nat} {xs out ds : List UInt8}
   {target : Bool} {s t : CPU.State} {b : UInt8} {p : Part}
 
 variable {reserve : Nat} {tail : List UInt8}
@@ -20,7 +20,7 @@ private theorem plain (build : Builders)
     (h : Gap w n i xs (out ++ stage p ds) false s) (fields : Registers i out p ds s)
     (code : s.get .X15 = 4) (power : s.get .X16 = 1024)
     (src : suffix (chars xs) = ({}, chars xs))
-    (room : out.length + 9 + 9*xs.length ≤ 9*capacity)
+    (room : out.length + 9 + 9*xs.length ≤ 4095)
     (fuel : reserve + 4 + allowance xs + 2870 + 64*fractional p ds ≤ gas + 6*leading xs) :
     Emitted w n out xs.length reserve (literal p ds xs) (exec gas pc%L.literalDefault s) := by
   have cap := h.saved.legal.bound
@@ -33,14 +33,14 @@ private theorem with_marker (build : Builders)
     (h : Gap w n i xs (out ++ stage p ds) false s) (fields : Registers i out p ds s)
     (code : s.get .X15 = 4) (power : s.get .X16 = 1024)
     (parts : afterSpaces xs = b :: tail)
-    (room : out.length + 9 + 9*xs.length ≤ 9*capacity)
+    (room : out.length + 9 + 9*xs.length ≤ 4095)
     (fuel : reserve + 4 + allowance xs + 2884 + 64*fractional p ds ≤ gas + 6*leading xs) :
     Emitted w n out xs.length reserve (literal p ds xs) (exec gas (marker b).pc s) := by
   have src := marker_source parts
   have len := spaces_length xs
   rw [parts, List.length_cons] at len
   have bound : tail.length ≤ xs.length := by omega
-  have fit : out.length + 9 + 9*tail.length ≤ 9*capacity := by omega
+  have fit : out.length + 9 + 9*tail.length ≤ 4095 := by omega
   have input := h.look
   rw [parts] at input
   have regs := fields.keep (t := s) (Nat.le_add_right i (leading xs)) (fun _ _ => rfl)

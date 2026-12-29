@@ -8,7 +8,7 @@ namespace GWBasic.Proofs.Interactive.Entry.Flow.Expression
 open GWBasic.Core GWBasic.AArch64
 open Kraken.AArch64 (XReg)
 open Spec (Code Token Keyword Expr Value Values NumericType Evaluation Diagnostic spaces)
-open Spec.Parser (operand expression primary rejectAfter trailingError)
+open Spec.Parser (operand expression primary rejectAfter)
 open Packed
 
 variable {s : Spec.State} {p : Spec.Cursor} {m t : CPU.State} {gas stop n : Nat}
@@ -139,7 +139,7 @@ private theorem spec (s : Spec.State) (p : Spec.Cursor) (tail : Code) (ne : xs �
   rw [whole_spec, Spec.Parser.command, ite_eq_right (by simpa using ne)]
   cases Spec.Parser.singleExpression xs <;> rfl
 
-theorem correct : Handle (.keyword .cls) := by
+theorem correct (ops : Operators) : Handle (.keyword .cls) := by
   intro s p stop gas m xs h start _ cur lo
   obtain ⟨g, a, fuel, step, ha, after⟩ := argument space h cur lo
   have shape := h.tokens start
@@ -157,7 +157,7 @@ theorem correct : Handle (.keyword .cls) := by
   rw [ite_eq_right eq, spec _ _ _ eq]
   obtain ⟨j, rfl⟩ := splitGas u 1
   rw [more (step%L.clsArgument_24 _)]
-  apply singleCall (ha.keep fr) next shape.tail.spaces (spaces_twice _) endTest (by omega)
+  apply singleCall ops (ha.keep fr) next shape.tail.spaces (spaces_twice _) endTest (by omega)
   intro col g ys v t status cursor source edge held _ left
   exact clearScreen status cursor source edge held left
 

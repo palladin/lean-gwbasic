@@ -81,6 +81,8 @@ theorem words (alpha : c.isAlpha) (cont : Resume (word c cs).2 xs) :
         simp [wordChar, Char.isAlpha] at nonword
         exact nonword.1.1.2
     · exact ⟨⟨rfl, dataHead stop cont⟩, fields false cont⟩
+    · exact regular (c := ':') rfl (by decide) (by decide)
+        (keyword (k := .otherwise) (by decide) (by decide) cont.shape)
   | none =>
     dsimp only at cont ⊢
     generalize (if String.ofList (List.map Char.toUpper (c :: List.takeWhile wordChar cs)) == "GO" then spacedGoto (cs.dropWhile wordChar) else none) = go at cont ⊢

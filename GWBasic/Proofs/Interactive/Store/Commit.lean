@@ -27,42 +27,40 @@ theorem update_length (pre post : List Line) (l : Line) :
 
 theorem erased (fits : (records ls).length ≤ 60300) (current : s.get .X9 = .ofNat 64 n)
     (limit : s.get .X11 = .ofNat 64 (start ls)) (listing : bytesAt s 1024 (records ls))
-    (gas : Nat) :
+    (idle : bytesAt s 876 [0]) (gas : Nat) :
     ∃ t, exec (gas+1823) pc%L.clearVariables s = exec gas (CPU.returnPC s .X30) t ∧
-      Stored {lines := ls, current := n} t ∧ (∀ r : XReg, r ∉ clearRegs → t.get r = s.get r) := by
+      Stored {lines := ls, current := n} t ∧ Writes s t 512 zeros clearRegs := by
   obtain ⟨t, run, wr⟩ := clearVariables gas s
   have room : 512 + zeros.length ≤ 1024 := by rw [zeros, List.length_replicate]; decide
   refine ⟨t, run, fresh fits ((wr.reg _ (by decide)).trans current)
     ((wr.reg _ (by decide)).trans limit)
-    (wr.preserve (by omega) listing (by omega) (.inr room)) (wr.bytes (by omega)), wr.reg⟩
+    (wr.preserve (by omega) listing (by omega) (.inr room))
+    (wr.preserve (by omega) idle (by decide) (.inr (by rw [zeros, List.length_replicate]; decide))) (wr.bytes (by omega)), wr⟩
 
 private theorem done (enough : 1827 ≤ gas) (fits : (records ls).length ≤ 60300)
-    (current : s.get .X9 = .ofNat 64 n) (num : s.get .X7 = .ofNat 64 n)
+    (current : s.get .X9 = .ofNat 64 n) (_num : s.get .X7 = .ofNat 64 n)
     (limit : s.get .X11 = .ofNat 64 (start ls)) (listing : bytesAt s 1024 (records ls))
-    (mode : s.get .X24 = 0) (col : s.get .X13 = 0) :
+    (idle : bytesAt s 876 [0]) (_mode : s.get .X24 = 0) (_col : s.get .X13 = 0) :
     ∃ t, Stored {lines := ls, current := n} t ∧ exec gas pc%L.edited s = .pure (.next (Model.accept [] t)) := by
   obtain ⟨k, rfl⟩ := splitGas gas 1827
   let a := s.put .X30 pc%L.edited_4
   have fr : Frame s a [.X30] := Frame.refl.put (by decide)
   obtain ⟨u, clear, work, keep⟩ := erased (s := a) fits ((fr.reg _ (by decide)).trans current)
-    ((fr.reg _ (by decide)).trans limit) (listing.same fr.mem) (k+3)
+    ((fr.reg _ (by decide)).trans limit) (listing.same fr.mem) (idle.same fr.mem) (k+3)
   have link : CPU.returnPC a .X30 = pc%L.edited_4 := by
     unfold CPU.returnPC a
     rw [get_put, ite_eq_left rfl]; rfl
   rw [link] at clear
-  have ctx : Context {lines := ls, current := n} n u := by
-    refine ⟨work, ?_, ?_, ?_, ?_⟩
-    · rw [← program_size]
-      exact (keep _ (by decide)).trans ((fr.reg _ (by decide)).trans limit)
-    · exact (keep _ (by decide)).trans ((fr.reg _ (by decide)).trans mode)
-    · exact (keep _ (by decide)).trans ((fr.reg _ (by decide)).trans col)
-    · exact (keep _ (by decide)).trans ((fr.reg _ (by decide)).trans num)
-  obtain ⟨t, saved, back⟩ := accept_correct ctx k
+  have ptr : u.get .X11 = .ofNat 64 (1024 + Spec.used ls) := by
+    rw [← program_size]
+    exact (keep.reg _ (by decide)).trans ((fr.reg _ (by decide)).trans limit)
+  obtain ⟨t, saved, back⟩ := acceptStored work ptr k
   exact ⟨t, saved, (more (step%L.edited _)).trans (clear.trans ((more (step%L.edited_4 u)).trans back))⟩
 
 /-- At the shift branch X2 and X15 delimit the same suffix in
 the original and the proposed layout. -/
 structure Layout (pre post : List Line) (l : Line) (i : Nat) (s : CPU.State) : Prop where
+  idle : bytesAt s 876 [0]
   old : i + (records post).length ≤ 61324
   fits : (records (updated pre post l)).length ≤ 60300
   number : s.get .X7 = .ofNat 64 l.number
@@ -103,10 +101,13 @@ theorem commit (h : Layout pre post l i s) (small : l.number ≤ 65529)
     rw [packed_update, List.append_assoc, bytesAt.append, bytesAt.append]
     refine ⟨wr.preserve room before' (by unfold start at room; omega) (.inl (Nat.le_refl _)),
       wr.bytes room, wr.preserve room mv.bytes (by omega) (.inr (Nat.le_refl _))⟩
+  have lo : 877 ≤ start pre := by unfold start; omega
+  have early := mv.preserve h.idle (by decide) (.inl (by simp; omega))
+  have idle := wr.preserve room early (by decide) (.inl (by simp; omega))
   obtain ⟨t, saved, back⟩ := done spare h.fits
     (cur.trans ((mv.reg _ (by decide)).trans h.number))
     ((wr.reg _ (by decide)).trans ((mv.reg _ (by decide)).trans h.number))
-    (last.trans ((mv.reg _ (by decide)).trans h.endPtr)) listing
+    (last.trans ((mv.reg _ (by decide)).trans h.endPtr)) listing idle
     ((wr.reg _ (by decide)).trans ((mv.reg _ (by decide)).trans h.direct))
     ((wr.reg _ (by decide)).trans ((mv.reg _ (by decide)).trans h.column))
   exact ⟨t, saved, shift.trans (store.trans back)⟩

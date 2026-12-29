@@ -40,7 +40,7 @@ theorem boundary_select {xs : Code} (ok : Store.CodeOK xs) (dest fallback : Int6
 variable {m : CPU.State} {s : Spec.State} {p : Spec.Cursor} {stop gas : Nat}
 
 theorem argument {pc dst : Int64} {xs : Code} {k : Keyword} (drop : DropOne pc dst)
-    (h : Status s p stop m) (cur : Cursor stop (.keyword k :: xs) m) (enough : 2260000 + extra p ≤ gas) :
+    (h : Status s p stop m) (cur : Cursor stop (.keyword k :: xs) m) (enough : 4260000 + extra p ≤ gas) :
     ∃ g t, 2246000 + extra p ≤ g ∧ exec gas pc m = exec g dst t ∧
       Status s p stop t ∧ Cursor stop (spaces xs) t := by
   have le : size xs ≤ 2295 := Nat.le_trans (size_le (List.suffix_cons _ _)) cur.bound
@@ -51,7 +51,7 @@ theorem argument {pc dst : Int64} {xs : Code} {k : Keyword} (drop : DropOne pc d
   exact ⟨u, t, by omega, run, h.keep fr, out⟩
 
 private theorem isolated {k : Keyword} {st : Statement} {pc fail dst : Int64}
-    (syntaxError : Correction) (plain : k ≠ .rem ∧ k ≠ .data)
+    (syntaxError : Correction) (plain : k ≠ .rem ∧ k ≠ .data ∧ k ≠ .branch ∧ k ≠ .nextLoop ∧ k ≠ .goSub)
     (spec : ∀ args, command k args = standalone st args)
     (drop : DropOne (keywordPC k) pc)
     (test : Test.Chain .X1 fail pc (boundaryTests dst))
@@ -80,21 +80,17 @@ theorem eraseProgram (h : Active s loc m) (enough : 1857 ≤ gas) :
   let a := ((m.put .X11 1024).put .X9 0).put .X30 pc%L.eraseProgram_12
   have fr : Frame m a [.X11, .X9, .X30] := by unfold a; keep_registers
   obtain ⟨t, run, saved, keep⟩ := Store.erased (s := a) (n := 0) (ls := []) (by decide)
-    (by simp [a, get_put]) (by simp [a, get_put, Store.start, Store.records]) bytesAt.nil (k+31)
-  have active : Active {s with work := {}} loc t := by
-    refine ⟨Store.Valid.initial, saved, ?_, h.width, ?_, ?_, ?_⟩
-    · rw [keep _ (by decide)]; simp [a, get_put, Store.start, Store.records]
-    · exact (keep _ (by decide)).trans ((fr.reg _ (by decide)).trans h.column)
-    · exact (keep _ (by decide)).trans ((fr.reg _ (by decide)).trans h.direct)
-    · intro n eq
-      obtain ⟨le, val⟩ := h.location n eq
-      exact ⟨le, (keep _ (by decide)).trans ((fr.reg _ (by decide)).trans val)⟩
+    (by simp [a, get_put]) (by simp [a, get_put, Store.start, Store.records]) bytesAt.nil (h.stored.idle.same fr.mem) (k+31)
   rw [show CPU.returnPC a .X30 = pc%L.eraseProgram_12 by unfold CPU.returnPC a; rw [get_put, ite_eq_left rfl]; rfl] at run
   have code : exec (k+1857) pc%L.eraseProgram m = exec (k+30) pc%L.ok t :=
     (more (step%L.eraseProgram _)).trans ((more (step%L.eraseProgram_4 _)).trans
       ((more (step%L.eraseProgram_8 _)).trans (run.trans (more (step%L.eraseProgram_12 _)))))
   rw [code]
-  exact prompt active (by omega)
+  refine promptReady (s := {s with work := {}}) (loc := loc) Store.Valid.initial saved ?_
+    h.width ?_ ?_ (by omega)
+  · rw [keep.reg _ (by decide)]; simp [a, get_put, Store.start, Store.records]
+  · exact (keep.reg _ (by decide)).trans ((fr.reg _ (by decide)).trans h.column)
+  · exact (keep.reg _ (by decide)).trans ((fr.reg _ (by decide)).trans h.direct)
 
 theorem exitSystem (m : CPU.State) (gas : Nat) :
     Sim Spec.close (exec (gas+2) pc%L.exitSystem m) := by

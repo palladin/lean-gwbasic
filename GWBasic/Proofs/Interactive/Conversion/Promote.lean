@@ -17,7 +17,7 @@ variable {s t : CPU.State} {v : Value} {kind : NumericType} {p : Precision}
 
 verify_pc L.promoteInteger .. L.promoteInteger_8
 
-private theorem fromSmall (p : Precision) (bound : n ≤ 32768) :
+theorem fromSmall (p : Precision) (bound : n ≤ 32768) :
     Storable p (fromNat p n) ∧ (fromNat p n).m % 256 = 0 ∧
       ((fromNat p n).m = 0 → n = 0) := by
   by_cases zero : n = 0
