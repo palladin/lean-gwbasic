@@ -72,7 +72,7 @@ marker PC-BASIC emits after a line number in a diagnostic.
 ## Interactive text sessions
 
 Start with `lake exe gwbasic` or `lake exe gwbasic --kraken`. Both accept
-the same keys. See the [walkthrough](../README.md#interactive-session)
+the same keys. See the [walkthrough](guide.md#interactive-session)
 and the [sample session](../examples/session.txt). These are the reference
 behaviors behind the current commands.
 
@@ -105,11 +105,11 @@ The prompt supports literal paths and single commands. The command-line
 file reader also accepts unprotected tokenized programs.
 
 [CompareSession.lean](../CompareSession.lean) checks both CLI backends
-against [the same 25 transcripts](../Tests/Transcripts.lean). It preserves
+against [the 43 recorded transcripts](../Tests/Transcripts.lean). It preserves
 echoed input, prompt placement, CRLF and numeric spaces. It skips each
 implementation's startup branding and memory lines, the initial screen
 clear and the PC-BASIC prompt and diagnostic marker. The recorded cases
-cover 327 typed lines. An optional live run sends them to an installed
+cover 490 input lines. An optional live run sends them to an installed
 PC-BASIC executable with the GW-BASIC preset. The optional `--numeric`
 run compares [871 more commands](../Tests/NumericInputs.lean) against
 fresh reference output.
@@ -663,8 +663,8 @@ PC-BASIC output `"N? x\r\n?Redo from start\r\nN? 2.5\r\n 3 \r\n"`
    do not count toward the program's memory limit.
    [Execution](../GWBasic/Spec/Execute.lean) reads a statement when execution reaches it. The [file driver](../GWBasic/Core/Batch.lean)
    and the [native file reader](../GWBasic/AArch64/Native/Session.lean)
-   submit numbered lines and issue `RUN`. See the [executable subset](../README.md#supported-file-source).
-3. [Interactive agreement](../README.md#unrestricted-interactive-agreement)
+   submit numbered lines and issue `RUN`. See the [executable subset](guide.md#supported-file-source).
+3. [Interactive agreement](proof.md)
    covers the text-mode specification and the quoted Kraken interpreter
    from boot through every subsequent session state. The [simulation](../GWBasic/Proofs/Text/Simulation.lean)
    covers all keyboard, break, poll, `LOAD` and `SAVE` replies, including
