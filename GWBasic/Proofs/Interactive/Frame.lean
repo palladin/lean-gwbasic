@@ -27,6 +27,9 @@ theorem put (h : Frame s t rs) {r v} (changed : r ∈ rs) :
 theorem cmp (h : Frame s t rs) {r v} : Frame s (compared t r v) rs :=
   ⟨h.mem, fun r keep => h.reg r keep⟩
 
+theorem test (h : Frame s t rs) {r v} : Frame s (CPU.tested t r v) rs :=
+  ⟨h.mem, fun r keep => h.reg r keep⟩
+
 theorem trans (h : Frame s t rs) (after : Frame t u rs) : Frame s u rs :=
   ⟨after.mem.trans h.mem, fun r keep => (after.reg r keep).trans (h.reg r keep)⟩
 
@@ -39,12 +42,20 @@ macro "keep_registers" : tactic => `(tactic| (
   repeat' first
     | refine Frame.put ?_ (by decide)
     | refine Frame.cmp ?_
+    | refine Frame.test ?_
     | exact Frame.refl))
 
 theorem compared_eq (s : CPU.State) (r : XReg) (value : Word) :
     (compared s r value).equal = (s.get r == value) := rfl
 theorem compared_ge (s : CPU.State) (r : XReg) (value : Word) :
     (compared s r value).ge = decide (value ≤ s.get r) := rfl
+
+theorem compared_lt (s : CPU.State) (r : XReg) (value : Word) :
+    (compared s r value).signedLT = decide ((s.get r).toInt < value.toInt) := rfl
+theorem tested_eq (s : CPU.State) (r : XReg) (value : Word) :
+    (CPU.tested s r value).equal = ((s.get r &&& value) == 0) := rfl
+theorem get_tested (s : CPU.State) (r q : XReg) (v : Word) :
+    (CPU.tested s r v).get q = s.get q := rfl
 
 open Lean Parser.Tactic in
 macro "execute_pc " lo:num " .. " hi:num : tactic => do

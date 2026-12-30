@@ -43,6 +43,7 @@ structure Devices where
   integer : Directive
   accept : Directive
   close : Directive
+  inkey : Directive
 
 def report (label message : String) : Kraken.AArch64.Program :=
   ⸨prog|
@@ -50,7 +51,7 @@ def report (label message : String) : Kraken.AArch64.Program :=
     bl startLine
     bl device_diagnostic⸩ ++ text message ++ ⸨prog| b location ⸩
 
-def diagnostics : Kraken.AArch64.Program :=
+def diagnosticsFor (extended : Bool) : Kraken.AArch64.Program :=
   ⸨prog|
   syntax:
     bl startLine
@@ -75,7 +76,9 @@ def diagnostics : Kraken.AArch64.Program :=
     bl unsigned
   endMessage:
     bl newline
-  ok:
+  ok:⸩ ++ (if extended then ⸨prog|
+    ldr x0, [x26, #400]
+    mov sp, x0⸩ else []) ++ ⸨prog|
     bl startLine
     bl device_prompt⸩ ++ text "Ok\r\n" ++ ⸨prog|
     cmp x24, #2
@@ -86,6 +89,8 @@ def diagnostics : Kraken.AArch64.Program :=
   accept:
     bl device_accept
     b submit⸩
+
+def diagnostics := diagnosticsFor false
 
 def deviceHandlers (devices : Devices) : Kraken.AArch64.Program :=
   ⸨prog|
@@ -110,31 +115,73 @@ def deviceHandlers (devices : Devices) : Kraken.AArch64.Program :=
   device_close:
     ❰devices.close❱⸩
 
+/-- Statement and expression hooks in the shared interpreter. Empty hooks
+give the instruction profile covered by the universal simulation proof. -/
+structure Language where
+  extended : Bool := false
+  words : List Keyword := []
+  routines : Kraken.AArch64.Program := []
+
+def Language.hook (lang : Language) (code : Kraken.AArch64.Program) :=
+  if lang.extended then code else []
+
 /-- Two entry vectors, one shared interpreter and the device labels.
 Both builds execute the same BL instructions at every call site. -/
-def mkInterpreter (devices : Devices) : Kraken.AArch64.Program :=
-  submitLine ++ resetStack ++ lineReader ++ scanner ++
-  fields ++ goTo ++ radix ++
-  decimal ++ exponentPart ++ floatToken ++ finishScan ++
+def mkInterpreter (devices : Devices) (lang : Language := {}) : Kraken.AArch64.Program :=
+  let ext := lang.extended
+  submitLineFor ext ++ resetStack ++ lineReader ++ scanner ++
+  fields ++ recogniseFrom lang.words ++ goTo ++ radix ++
+  decimal ++ exponentPart ++ floatTokenFor ext ++ finishScan ++
   readLineNumber ++ destinations ++
-  dispatch ++ nextStatement ++
-  runCommand ++ seekLine ++ screenAndData ++ exits ++
-  editProgram ++ editCommand ++ listCommand ++ listRange ++ listProgram ++
-  listTail ++ newCommand ++
-  printDigits ++ beginItem ++ printCommand ++ printNumber ++ printString ++ separators ++
-  scalarIO ++ normalise ++ scaleDecimal ++ rounding ++
-  formatScale ++ formatDigits ++ formatScientific ++
-  scalar ++ conversion ++ atom ++ based ++ operators ++ popOperator ++
-  sumReduce ++ reduceOperator ++ addInteger ++ addFloat ++ divideFloat ++
+  dispatchFor ext ++ dispatchKeywordsFrom lang.words ++ nextStatement ++
+  runCommandFor ext ++ seekLine ++ screenAndDataFor ext ++ exits ++
+  editProgram ++ editCommand ++ listCommand ++ listRange ++ listProgram ++ listKeywordsFrom lang.words ++
+  listTail ++ lang.hook ⸨prog|
+  listName:
+    add x27, x25, w4, uxth
+    ldrb w1, [x27]
+    cmp x1, #11
+    b.eq listBody
+    cmp x1, #12
+    b.eq listBody
+    b afterToken⸩ ++ newCommand ++
+  printDigits ++ beginItemFor ext ++ printCommandFor ext ++ printNumber ++
+  (if ext then [] else printString) ++ separatorsFor ext ++
+  scalarIOFor ext ++ normalise ++ scaleDecimal ++ rounding ++
+  formatScaleWith (lang.hook ⸨prog|
+    cmp x7, #2
+    b.eq usingRounded⸩) ++ formatDigits ++ formatScientific ++
+  scalar ++ conversion ++ atomWith (lang.hook ⸨prog| b readPrimary ⸩) ext ++ basedFor ext ++
+  operatorsFor ext ++ popWith (lang.hook ⸨prog|
+    cbz x8, returnNumber
+    cmp x8, #43
+    b.eq atomEnd
+    cmp x15, #1
+    b.ne numericPop
+    cmp x8, #45
+    b.eq atomEnd
+    cmp x1, #41
+    b.ne syntax
+    cmp x8, #40
+    b.ne typeMismatch
+  numericPop:⸩) ++
+  sumReduce ++ lang.hook ⸨prog| b reduceTyped ⸩ ++ reduceOperatorFor ext ++ addInteger ++ addFloat ++ divideFloat ++
   sumFloatOp ++ addMantissas ++ addFinish ++ multiplyFloat ++ compareValues ++
-  assignment ++ clearRun ++ resetStack ++ clearVariables ++
-  skipToken ++ branches ++ frames ++ subroutines ++
-  forHeader ++ matchNext ++ nextLoop ++
+  assignmentWith (lang.hook ⸨prog| b storeNamed ⸩) ++ clearRun ++ resetStack ++
+  clearWith (lang.hook ⸨prog|
+    str xzr, [x26, #416]
+    str xzr, [x26, #440]
+    add x27, x25, #912
+    stp xzr, xzr, [x27]
+    stp xzr, xzr, [x27, #16]⸩) ++
+  skipToken ++ branchesFor ext ++ frames ++ subroutines ++
+  forHeaderFor ext ++ matchNextFor ext ++ nextLoop ++
   inputPrompt ++ answerLine ++ answerRadix ++ answerFields ++
   report "noSub" "RETURN without GOSUB" ++
   report "noNext" "FOR without NEXT" ++
   report "noFor" "NEXT without FOR" ++
-  diagnostics ++ deviceHandlers devices
+  diagnosticsFor ext ++ lang.routines ++ deviceHandlers devices ++
+  lang.hook ⸨prog| device_inkey: ❰devices.inkey❱ ⸩
 
 def markers : Devices := {
   put := ⸨dir| ret ⸩
@@ -147,6 +194,7 @@ def markers : Devices := {
   integer := ⸨dir| ret ⸩
   accept := ⸨dir| ret ⸩
   close := ⸨dir| ret ⸩
+  inkey := ⸨dir| ret ⸩
 }
 
 def nativeDevices : Devices := {
@@ -160,6 +208,7 @@ def nativeDevices : Devices := {
   integer := ⸨dir| b host_integer ⸩
   accept := ⸨dir| b Laccept ⸩
   close := ⸨dir| b Lclose ⸩
+  inkey := ⸨dir| b host_inkey ⸩
 }
 
 def code := mkInterpreter markers

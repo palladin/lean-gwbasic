@@ -12,18 +12,23 @@ def inspect (s : CPU.State) :=
   let p := mask (s.get .X4)
   compared ((s.put .X27 p).put .X1 (CPU.widen (s.read p))) .X1 32
 
-structure Spaces (pc dst : Int64) : Prop where
-  read : ∀ gas s, exec (gas + 4) pc s = exec gas (if !(inspect s).equal then dst else pc + 16) (inspect s)
-  next : ∀ gas s, exec (gas + 2) (pc + 16) s = exec gas pc (s.put .X4 (s.get .X4 + 1))
+structure SpaceLoop {α : Type _} (go : Nat → Int64 → CPU.State → α) (pc dst : Int64) : Prop where
+  read : ∀ gas s, go (gas + 4) pc s = go gas (if !(inspect s).equal then dst else pc + 16) (inspect s)
+  next : ∀ gas s, go (gas + 2) (pc + 16) s = go gas pc (s.put .X4 (s.get .X4 + 1))
 
-macro "space_loop " a:term:max b:term:max c:term:max d:term:max e:term:max f:term:max : tactic => `(tactic| (
+abbrev Spaces := SpaceLoop exec
+
+macro "space_steps " step:ident a:term:max b:term:max c:term:max d:term:max e:term:max f:term:max : tactic => `(tactic| (
   constructor
   · intro gas s
-    rw [more ($a _), more ($b _), get_put, ite_eq_left rfl,
-      read_put, more ($c _), more ($d _)]
+    rw [$step:ident ($a _), $step:ident ($b _), get_put, ite_eq_left rfl,
+      read_put, $step:ident ($c _), $step:ident ($d _)]
     rfl
   · intro gas s
-    exact (more (gas := gas + 1) ($e s)).trans (more ($f _))))
+    exact ($step:ident (gas := gas + 1) ($e s)).trans ($step:ident ($f _))))
+
+macro "space_loop " a:term:max b:term:max c:term:max d:term:max e:term:max f:term:max : tactic =>
+  `(tactic| space_steps more $a $b $c $d $e $f)
 
 def leading (xs : List UInt8) := (xs.takeWhile (· == 32)).length
 def afterSpaces (xs : List UInt8) := xs.dropWhile (· == 32)
@@ -42,12 +47,13 @@ private theorem read_head (fits : i + xs.length < 65536) (buf : bytesAt s i (xs 
   unfold inspect
   simp only [pos, small_mask (show i < 65536 by omega), b, get_compared, get_put, ite_true]
 
-theorem Spaces.run (loop : Spaces pc dst) (gas : Nat) (fits : i + xs.length < 65536)
+theorem SpaceLoop.run {α : Type _} {go : Nat → Int64 → CPU.State → α}
+    (loop : SpaceLoop go pc dst) (gas : Nat) (fits : i + xs.length < 65536)
     (buf : bytesAt s i (xs ++ [0])) (pos : s.get .X4 = .ofNat 64 i) :
     ∃ t : CPU.State, t.mem = s.mem ∧
       (∀ r : XReg, r ∉ [.X27, .X1, .X4] → t.get r = s.get r) ∧
       t.get .X4 = .ofNat 64 (i + leading xs) ∧ t.get .X1 = CPU.widen ((afterSpaces xs).headD 0) ∧
-      exec (gas + 4 + leading xs * 6) pc s = exec gas dst t := by
+      go (gas + 4 + leading xs * 6) pc s = go gas dst t := by
   induction xs generalizing s i with
   | nil =>
     have val := read_head fits buf pos
@@ -59,7 +65,7 @@ theorem Spaces.run (loop : Spaces pc dst) (gas : Nat) (fits : i + xs.length < 65
       simp only [List.mem_cons, List.not_mem_nil, or_false, not_or] at hr
       simp [inspect, get_compared, get_put, Ne.symm hr.1, Ne.symm hr.2.1]
     · simp [inspect, get_compared, get_put, pos, leading]
-    · change exec (gas + 4) _ _ = _
+    · change go (gas + 4) _ _ = _
       rw [loop.read, ite_eq_left ne]
   | cons b xs ih =>
     have val : (inspect s).get .X1 = CPU.widen b := read_head fits buf pos

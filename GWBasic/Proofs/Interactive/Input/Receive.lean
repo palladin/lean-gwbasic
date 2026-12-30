@@ -34,7 +34,7 @@ private theorem interpret (s : Spec.State) (req : Spec.Request) (xs : List UInt8
         Nat.repeat (Spec.emit "Overflow\r\n") (scanLine (chars ys)).2
           (finish s req (scanLine (chars ys)).1) := by
   have eq : {s with column := 0} = s := by rw [← col]
-  unfold Spec.receive
+  unfold Spec.receive Spec.receiveWith
   rw [eq]
   simp only [← show chars xs = xs.map (Char.ofNat ·.toNat) from rfl, normalized_spec]
   cases normalized .start xs <;> rfl

@@ -1,12 +1,26 @@
 import GWBasic.Proofs.Interactive.Comparison.Select
 import GWBasic.Proofs.Interactive.Addition.Promote
 
-namespace GWBasic.Proofs.Interactive.Entry.Arithmetic.Comparison
+namespace GWBasic.Proofs.Interactive.Entry
+
+local macro "triple " next:ident cmp:term:max less:term:max moreOp:term:max : tactic => `(tactic| (
+  intro gas s
+  rw [$next ($cmp _),$next ($less _),BitVec.shiftLeft_zero]
+  simp only [compared_ge,Bool.not_eq_true',decide_eq_false_iff_not]
+  split
+  · exact ⟨gas+1,_,by omega,Frame.refl.cmp,rfl⟩
+  rw [$next ($moreOp _)]
+  simp only [compared_eq,Bool.not_eq_true',beq_eq_false_iff_ne,ne_eq,ite_not]
+  exact ⟨gas,_,Nat.le_refl _,Frame.refl.cmp,rfl⟩))
+
+both_images_in Scan.Extended
+namespace Arithmetic.Comparison
 
 open GWBasic.Core GWBasic.AArch64
 open Kraken.AArch64 (XReg)
 open Spec (Relation)
-open Spec.MBF Packed
+open Spec.MBF
+open_packed
 
 variable {s t : CPU.State} {p : Precision} {gas n : Nat} {neg : Bool} {x y : Magnitude}
   {rel : Relation}
@@ -16,29 +30,19 @@ private def Triple (pc lt gt eq : Int64) (a b : XReg) : Prop :=
   ∀ gas s, ∃ g t, gas ≤ g ∧ Frame s t [] ∧ exec (gas+3) pc s =
     exec g (if ¬ s.get b ≤ s.get a then lt else if s.get a = s.get b then eq else gt) t
 
-local macro "triple " cmp:term:max less:term:max moreOp:term:max : tactic => `(tactic| (
-  intro gas s
-  rw [more ($cmp _),more ($less _),BitVec.shiftLeft_zero]
-  simp only [compared_ge,Bool.not_eq_true',decide_eq_false_iff_not]
-  split
-  · exact ⟨gas+1,_,by omega,Frame.refl.cmp,rfl⟩
-  rw [more ($moreOp _)]
-  simp only [compared_eq,Bool.not_eq_true',beq_eq_false_iff_ne,ne_eq,ite_not]
-  exact ⟨gas,_,Nat.le_refl _,Frame.refl.cmp,rfl⟩))
-
 private theorem signs :
     Triple pc%L.compareValues pc%L.greaterValue pc%L.lesserValue pc%L.compareValues_12 .X3 .X23 := by
-  triple step%L.compareValues step%L.compareValues_4 step%L.compareValues_8
+  triple more step%L.compareValues step%L.compareValues_4 step%L.compareValues_8
 
 private theorem exponents :
     Triple pc%L.compareValues_12 pc%L.smallerMagnitude pc%L.largerMagnitude pc%L.compareValues_24
       .X7 .X14 := by
-  triple step%L.compareValues_12 step%L.compareValues_16 step%L.compareValues_20
+  triple more step%L.compareValues_12 step%L.compareValues_16 step%L.compareValues_20
 
 private theorem mantissas :
     Triple pc%L.compareValues_24 pc%L.smallerMagnitude pc%L.largerMagnitude pc%L.compareValues_36
       .X16 .X17 := by
-  triple step%L.compareValues_24 step%L.compareValues_28 step%L.compareValues_32
+  triple more step%L.compareValues_24 step%L.compareValues_28 step%L.compareValues_32
 
 private def magPC : Ordering → Int64
   | .lt => pc%L.smallerMagnitude
@@ -101,12 +105,12 @@ private theorem direction (sg : s.get .X3 = signWord neg) (o : Ordering) (gas : 
   | eq => cases neg <;> exact ⟨s,Frame.refl,rfl⟩
   | lt =>
     rw [magPC]
-    execute_pc L.smallerMagnitude .. L.smallerMagnitude_4
+    scan_pc L.smallerMagnitude .. L.smallerMagnitude_4
     rw [compared_eq,sg]
     cases neg <;> exact ⟨_,Frame.refl.cmp,rfl⟩
   | gt =>
     rw [magPC]
-    execute_pc L.largerMagnitude .. L.largerMagnitude_4
+    scan_pc L.largerMagnitude .. L.largerMagnitude_4
     rw [compared_eq,sg]
     cases neg <;> exact ⟨_,Frame.refl.cmp,rfl⟩
 
@@ -160,4 +164,7 @@ theorem compareValues (lhs : Second s x neg) (rhs : Number p y s)
     Outcome s (exec gas pc%L.compareValues s) n (boolean (rel.holds o)) :=
   (compareRaw lhs ⟨rhs.exponent,rhs.mantissa⟩ sg (bounded a) (bounded b) tag lo).outcome
 
-end GWBasic.Proofs.Interactive.Entry.Arithmetic.Comparison
+end Arithmetic.Comparison
+end_images
+
+end GWBasic.Proofs.Interactive.Entry

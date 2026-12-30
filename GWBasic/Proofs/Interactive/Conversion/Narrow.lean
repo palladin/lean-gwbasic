@@ -5,13 +5,16 @@ import GWBasic.Proofs.Interactive.Conversion.Widen
 rounding. A carry past 255 survives until the caller prints the
 recoverable overflow warning. -/
 
-namespace GWBasic.Proofs.Interactive.Entry.Conversion
+namespace GWBasic.Proofs.Interactive.Entry
+
+both_images_in Scan.Extended
+namespace Conversion
 
 open GWBasic.AArch64
 open Kraken.AArch64 (XReg)
 open Spec (NumericType Value Evaluation)
 open Spec.MBF
-open Packed
+open_packed
 
 variable {s t : CPU.State} {v : Value} {kind : NumericType} {p : Precision}
   {x : Magnitude} {gas n : Nat} {neg : Bool} {rs : List XReg}
@@ -34,9 +37,9 @@ private theorem roundAligned (ok : Normal .single x.m) :
 private theorem reduce (regs : Number .double x s) (dest : s.get .X8 = 4) (gas : Nat) :
     ∃ t, exec (gas+8) pc%L.convert_24 s = exec gas pc%L.roundStorage t ∧
       Frame s t [.X0,.X15,.X17,.X20] ∧ Number .single (cut x) t := by
-  execute_pc L.convert_24 .. L.convert_36
+  scan_pc L.convert_24 .. L.convert_36
   rw [ite_eq_left (by simp [compared_eq, get_put, dest])]
-  execute_pc L.narrowSingle .. L.narrowSingle_12
+  scan_pc L.narrowSingle .. L.narrowSingle_12
   refine ⟨_, rfl, ?_, ?_, ?_, ?_⟩
   · keep_registers
   · simp [get_put, get_compared, dest, widthCode]
@@ -77,7 +80,7 @@ private theorem afterRound {f : Spec.MBF64} (s : CPU.State)
       · rw [zero]; decide
       · omega
     rw [ite_eq_right hi]
-    apply Stage.ordinary
+    apply GWBasic.Proofs.Interactive.Entry.Conversion.Stage.ordinary
     refine packHolds regs validZ ?_ ?_ sg
     · rcases valid with zero | ⟨ok, _⟩
       · change z.m % 256 = 0
@@ -109,4 +112,7 @@ theorem narrow {f : Spec.MBF64} (val : Holds s (.double f)) (dest : s.get .X8 = 
     (fr.weaken (by decide)).trans (ft.weaken (by decide)), afterRound _ next
       ((ft.reg _ (by decide)).trans ((fr.reg _ (by decide)).trans val.1))⟩
 
-end GWBasic.Proofs.Interactive.Entry.Conversion
+end Conversion
+end_images
+
+end GWBasic.Proofs.Interactive.Entry

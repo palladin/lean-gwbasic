@@ -15,7 +15,7 @@ private theorem nextStart (l : Line) (pre : List Line) :
     start (l::pre) = start pre + (record l).length := by
   simp [start,Store.records]; omega
 
-private theorem index (order : Ordered ls) (a : ls = pre ++ l::post)
+theorem index (order : Ordered ls) (a : ls = pre ++ l::post)
     (b : ls = other ++ r::rest) :
     start pre + (record l).length = start other + (record r).length ↔ l.number = r.number := by
   subst ls

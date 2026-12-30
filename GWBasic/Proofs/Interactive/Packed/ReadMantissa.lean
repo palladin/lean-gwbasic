@@ -3,7 +3,10 @@ import GWBasic.Proofs.Interactive.Packed.ReadInteger
 /-! Read the low bytes from high to low. At each step X17 already
 contains the part above the remaining bytes. -/
 
-namespace GWBasic.Proofs.Interactive.Entry.Packed
+namespace GWBasic.Proofs.Interactive.Entry
+
+both_images_in Scan.Extended
+namespace Packed
 
 open GWBasic.AArch64
 open Kraken.AArch64 (XReg)
@@ -34,7 +37,7 @@ private theorem readLow (fits : i+k < 65536) (pos : s.get .X20 = .ofNat 64 (i+(k
     ∃ t, segment (gas+4) pc%L.nextMantissaByte s = segment gas pc%L.nextMantissaByte_16 t ∧ Frame s t readLowRegs ∧
       t.get .X20 = .ofNat 64 (i+k) ∧ t.get .X17 = .ofNat 64 (n/256^k) := by
   have move : s.get .X20 - 1 = .ofNat 64 (i+k) := by rw [pos, ← Nat.add_assoc, previous]
-  segment_pc L.nextMantissaByte .. L.nextMantissaByte_12
+  scan_segment L.nextMantissaByte .. L.nextMantissaByte_12
   refine ⟨_, rfl, ?_, ?_, ?_⟩
   · keep_registers
   · simp only [get_put, ite_true, show XReg.X17 ≠ .X20 by decide, show XReg.X22 ≠ .X20 by decide,
@@ -73,4 +76,7 @@ theorem mantissa (fits : i+k < 65536) (pos : s.get .X20 = .ofNat 64 (i+(k+1)))
       obtain ⟨t, run, ft, done⟩ := ih k (by omega) (s := b) (by omega) idx low acc (bs.same keep.mem)
       exact ⟨t, run, keep.trans ft, done⟩
 
-end GWBasic.Proofs.Interactive.Entry.Packed
+end Packed
+end_images
+
+end GWBasic.Proofs.Interactive.Entry

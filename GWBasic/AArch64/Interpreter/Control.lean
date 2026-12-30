@@ -13,8 +13,9 @@ set_option maxRecDepth 8192
 set_option maxHeartbeats 2000000
 
 /-- Skip empty separators and dispatch the current token in X1. -/
-def dispatch : Kraken.AArch64.Program := ⸨prog|
-statement:
+def dispatchFor (extended : Bool) : Kraken.AArch64.Program := ⸨prog|
+statement:⸩ ++ (if extended then ⸨prog|
+  str xzr, [x26, #408]⸩ else []) ++ ⸨prog|
   cmp x1, #0
   b.eq endLine
   cmp x1, #39
@@ -30,6 +31,8 @@ statementSpace:
   add x4, x4, #1
   b statementSpace
 dispatchToken:⸩ ++ dispatchKeywords
+
+def dispatch := dispatchFor false
 
 /-- Advance to the next statement or stored line. Each statement polls once. -/
 def nextStatement : Kraken.AArch64.Program := ⸨prog|
@@ -110,7 +113,7 @@ storedSpace:
   b storedSpace⸩
 
 /-- RUN clears variables after checking its argument. GOTO preserves them. -/
-def runCommand : Kraken.AArch64.Program := ⸨prog|
+def runCommandFor (extended : Bool) : Kraken.AArch64.Program := ⸨prog|
 run:
   add x4, x4, #1
 runSpace:
@@ -126,9 +129,9 @@ runArgument:
   cmp x1, #39
   b.eq runAll
   cmp x1, #58
-  b.eq runAll
+  b.eq runAll⸩ ++ (if extended then [] else ⸨prog|
   cmp x1, #34
-  b.eq fileError
+  b.eq fileError⸩) ++ ⸨prog|
   cmp x1, #46
   b.eq syntax
   cmp x1, #48
@@ -136,8 +139,11 @@ runArgument:
   cmp x1, #58
   b.cc runFrom
 runType:
-  bl atom
-  b typeMismatch
+  bl atom⸩ ++ (if extended then ⸨prog|
+  bl stringPointer
+  ldrb w0, [x17]
+  cbz x0, badFileNumber
+  b fileError⸩ else ⸨prog| b typeMismatch ⸩) ++ ⸨prog|
 runFrom:
   bl readLineNumber
   bl clearRun
@@ -161,6 +167,8 @@ gotoArgument:
   cmp x1, #58
   b.cs syntax
   bl readLineNumber⸩
+
+def runCommand := runCommandFor false
 
 /-- Re-enter a self-loop at its current record. Otherwise search for the
 first record numbered at least X7. LIST, EDIT and insertion use this
@@ -219,7 +227,7 @@ foundRecord:
   ret⸩
 
 /-- Text mode CLS and DATA fields. -/
-def screenAndData : Kraken.AArch64.Program := ⸨prog|
+def screenAndDataFor (extended : Bool) : Kraken.AArch64.Program := ⸨prog|
 cls:
   add x4, x4, #1
 clsSpace:
@@ -235,7 +243,15 @@ clsArgument:
   cmp x1, #39
   b.eq clearText
   cmp x1, #58
-  b.eq clearText
+  b.eq clearText⸩ ++ (if extended then ⸨prog|
+  cmp x1, #44
+  b.ne clsValue
+  bl nextChar
+  b clearText
+clsValue:
+  bl atom
+  cmp x15, #1
+  b.eq typeMismatch⸩ else ⸨prog|
   bl atom
   cmp x1, #0
   b.eq clsMode
@@ -243,7 +259,7 @@ clsArgument:
   b.eq clsMode
   cmp x1, #58
   b.eq clsMode
-  b syntax
+  b syntax⸩) ++ ⸨prog|
 clsMode:
   movz x8, #2
   bl convert
@@ -251,10 +267,19 @@ clsMode:
   cmp x23, #0
   b.ne illegal
   cmp x17, #3
-  b.cs illegal
+  b.cs illegal⸩ ++ (if extended then ⸨prog|
+  cbz x1, clsApply
+  cmp x1, #39
+  b.eq clsApply
+  cmp x1, #58
+  b.eq clsApply
+  cmp x1, #44
+  b.ne illegal
+  bl nextChar
+clsApply:⸩ else []) ++ ⸨prog|
   cmp x17, #1
   b.eq afterStatement
-clearText:
+clearText:⸩ ++ (if extended then ⸨prog| b clearPage ⸩ else []) ++ ⸨prog|
   bl device_clear
   movz x13, #0
   b afterStatement
@@ -277,6 +302,8 @@ dataString:
   cmp x1, #34
   b.ne dataString
   b data⸩
+
+def screenAndData := screenAndDataFor false
 
 /-- END returns to the prompt, STOP reports a break and SYSTEM closes the session. -/
 def exits : Kraken.AArch64.Program := ⸨prog|

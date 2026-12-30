@@ -56,7 +56,7 @@ theorem loop (s : Spec.State) (p : Spec.Cursor) (stop : Nat) (st : Stack)
   | h xs ih =>
     intro m n gas budget ctx acc fit used base lo
     obtain ⟨j, rfl⟩ := splitGas gas 16
-    obtain ⟨g, t, fuel, run, fr, val⟩ := choose ctx.cur acc.ready j
+    obtain ⟨g, t, fuel, run, fr, val⟩ := choose ctx.cur.val acc.ready j
     rw [run]
     cases eq : decode r (head xs) with
     | none => exact finishDigits (ctx.keep fr) (acc.keep fr) fit eq used base (by omega)

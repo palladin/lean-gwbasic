@@ -3,7 +3,9 @@ import GWBasic.Proofs.Interactive.Decimal.ExponentDigits
 /-! Enter the exponent scanner. Only a plus or minus moves
 both input cursors past the sign. -/
 
-namespace GWBasic.Proofs.Interactive.Entry.Scan.Decimal
+namespace GWBasic.Proofs.Interactive.Entry.Scan
+
+decimal_images
 
 open GWBasic.AArch64 GWBasic.Core
 open Kraken.AArch64 (XReg)
@@ -39,7 +41,7 @@ theorem exponent_init (h : Tape w n i (b :: xs) (out ++ stage p ds) target s)
   · simp [t, u, advance, get_put, mode]
   · simp [t, u, advance, get_put]; rfl
   · rw [show t = u.put .X4 _ from rfl, get_put, ite_eq_left rfl]; exact ready.source
-  · execute_pc L.exponentStart .. L.exponentStart_12
+  · scan_pc L.exponentStart .. L.exponentStart_12
     rfl
 
 theorem Exponent.frame {rs : List XReg} (h : Exponent out p ds negative width i es s)
@@ -61,12 +63,12 @@ private theorem consume (h : Tape w n i (b :: xs) (out ++ stage p ds) target s)
   have fr : Frame s t [.X2, .X4] := (Frame.refl.put (by decide)).put (by decide)
   refine ⟨t, h.advance.put .X4 _, state.frame fr (Nat.le_succ _), ?_, ?_⟩
   · rw [show t = (advance s).put _ _ from rfl, get_put, ite_eq_left rfl]; exact h.advance.source
-  · execute_pc L.exponentSign .. L.exponentSign_4
+  · scan_pc L.exponentSign .. L.exponentSign_4
     rfl
 
 private theorem loaded_sign (s : CPU.State) (gas : Nat) :
     exec (gas+2) pc%L.exponentStart_16 s = exec gas pc%L.exponentStart_24 (loaded s) := by
-  execute_pc L.exponentStart_16 .. L.exponentStart_20
+  scan_pc L.exponentStart_16 .. L.exponentStart_20
   simp [get_put, read_put, loaded]
 
 theorem read_sign (h : Tape w n i xs (out ++ stage p ds) target s)
@@ -76,7 +78,7 @@ theorem read_sign (h : Tape w n i xs (out ++ stage p ds) target s)
       Exponent out p ds (sign xs) width j [] t ∧ t.get .X4 = .ofNat 64 j ∧
       exec (gas+9) pc%L.exponentStart_16 s = exec g pc%L.exponentChar t := by
   rw [loaded_sign]
-  execute_pc L.exponentStart_24 .. L.exponentStart_28
+  scan_pc L.exponentStart_24 .. L.exponentStart_28
   have fr : Frame s (compared (loaded s) .X1 43) [.X1, .X27] :=
     ((Frame.refl.put (by decide)).put (by decide)).cmp
   have ready := h.load.cmp .X1 43
@@ -93,7 +95,7 @@ theorem read_sign (h : Tape w n i xs (out ++ stage p ds) target s)
   · have ne : (loaded s).get .X1 ≠ 43#64 := by
       rw [loaded_byte h]; exact mt (byte_eq (v := 43)).mp plus
     rw [ite_eq_right (by simp [compared_eq, ne])]
-    execute_pc L.exponentStart_32 .. L.exponentStart_36
+    scan_pc L.exponentStart_32 .. L.exponentStart_36
     by_cases minus : xs.headD 0 = 45
     · have eq : (loaded s).get .X1 = 45 := by rw [loaded_byte h, minus]; rfl
       rw [ite_eq_right (by simp [compared_eq, get_compared, eq]), more (step%L.exponentStart_40 _)]
@@ -115,4 +117,6 @@ theorem read_sign (h : Tape w n i xs (out ++ stage p ds) target s)
       exact ⟨i, gas+3, _, by omega, ready.cmp .X1 45, state.frame fr.cmp (Nat.le_refl _),
         (fr.reg .X4 (by decide)).trans mark, rfl⟩
 
-end GWBasic.Proofs.Interactive.Entry.Scan.Decimal
+end_images
+
+end GWBasic.Proofs.Interactive.Entry.Scan

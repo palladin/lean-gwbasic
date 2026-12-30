@@ -7,7 +7,7 @@ namespace GWBasic.Proofs.Interactive.Image
 
 open Kraken.AArch64 (Instr)
 
-private theorem lookup {p : List (List Instr)} (ok : goodPages p) (i : Nat) :
+theorem lookup {p : List (List Instr)} (ok : goodPages p) (i : Nat) :
     p.flatten[i]? = p[i / 64]?.bind (fun page => page[i % 64]?) := by
   induction p generalizing i with
   | nil => simp

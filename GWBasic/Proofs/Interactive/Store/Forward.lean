@@ -6,6 +6,8 @@ or copy the staged body and terminator to the new record. -/
 
 namespace GWBasic.Proofs.Interactive.Entry.Store
 
+both_images
+
 open GWBasic.AArch64
 open Kraken.AArch64 (XReg)
 
@@ -27,9 +29,9 @@ structure Forward (pc : Int64) (dest stop : XReg) : Prop where
 
 theorem shiftLeft : Forward pc%L.shiftLeft .X15 .X11 := by
   refine ⟨by decide, ?_, ?_⟩
-  · intro gas s; change exec (gas+2) pc%L.moreLeft s = _; execute_pc L.moreLeft .. L.moreLeft_4; rw [BitVec.shiftLeft_zero]; rfl
+  · intro gas s; change exec (gas+2) pc%L.moreLeft s = _; store_pc L.moreLeft .. L.moreLeft_4; rw [BitVec.shiftLeft_zero]; rfl
   · intro i a s b gas hi ha src dest byte
-    execute_pc L.shiftLeft .. L.shiftLeft_20
+    store_pc L.shiftLeft .. L.shiftLeft_20
     simp [get_put, read_put, src, dest, byte, small_mask hi, small_mask ha, byte_widen, get_write]
     refine ⟨_, rfl, ?_, ?_, ?_⟩
     · refine Writes.after (Writes.before (Writes.byte (s :=
@@ -39,9 +41,9 @@ theorem shiftLeft : Forward pc%L.shiftLeft .X15 .X11 := by
 
 theorem copyRecord : Forward pc%L.copyRecord .X10 .X3 := by
   refine ⟨by decide, ?_, ?_⟩
-  · intro gas s; change exec (gas+2) pc%L.moreRecord s = _; execute_pc L.moreRecord .. L.moreRecord_4; rw [BitVec.shiftLeft_zero]; rfl
+  · intro gas s; change exec (gas+2) pc%L.moreRecord s = _; store_pc L.moreRecord .. L.moreRecord_4; rw [BitVec.shiftLeft_zero]; rfl
   · intro i a s b gas hi ha src dest byte
-    execute_pc L.copyRecord .. L.copyRecord_20
+    store_pc L.copyRecord .. L.copyRecord_20
     simp [get_put, read_put, src, dest, byte, small_mask hi, small_mask ha, byte_widen, get_write]
     refine ⟨_, rfl, ?_, ?_, ?_⟩
     · refine Writes.after (Writes.before (Writes.byte (s :=
@@ -77,5 +79,7 @@ theorem Forward.run {pc dest stop} (loop : Forward pc dest stop)
       (step.preserve (by simp; omega) tail (by omega) (by simp; omega))
     rw [Nat.mul_succ, ← Nat.add_assoc, loop.check, ite_eq_left test]
     exact ⟨t, copy.trans run, step.join writes⟩
+
+end_images
 
 end GWBasic.Proofs.Interactive.Entry.Store

@@ -1,6 +1,9 @@
 import GWBasic.Proofs.Interactive.RadixZeros
 
-namespace GWBasic.Proofs.Interactive.Entry.Scan.Radix
+namespace GWBasic.Proofs.Interactive.Entry.Scan
+
+both_images
+namespace Radix
 
 open GWBasic.Core GWBasic.AArch64
 open Kraken.AArch64 (XReg)
@@ -104,7 +107,7 @@ theorem consume_prefix (h : Tape w n i (38 :: xs) out target s) (gas : Nat) :
     simp [v, get_put, get_write, kept.limit]
   have frame : Tape w n j (body xs) (out ++ [b]) target v := by
     refine ⟨⟨transfer stored rfl ?_ limit, limit, ?_, ?_, ?_,
-      (kept.protectedBytes.write (b := b) (Nat.le_trans w.low (by decide)) kept.room (.inr (by have := w.low; omega))).same rfl⟩,
+      (kept.protectedBytes.write (b := b) (Nat.le_trans w.low (by decide)) kept.room (.inr (by have := w.low; omega))).same rfl, kept.notVal⟩,
       kept.legal, kept.bound, by simp only [List.length_append, List.length_singleton]; omega,
       kept.input.write (by simp; omega) kept.room (.inr (by simp; omega)),
       kept.staged.push kept.room b, ?_, ?_, ?_⟩
@@ -117,4 +120,7 @@ theorem consume_prefix (h : Tape w n i (38 :: xs) out target s) (gas : Nat) :
     get_put, ite_eq_left rfl, get_put, ite_eq_right (by decide), reg, eq,
     more (step%L.saveRadix_8 _), get_write, get_put, ite_eq_right (by decide)]
 
-end GWBasic.Proofs.Interactive.Entry.Scan.Radix
+end Radix
+end_images
+
+end GWBasic.Proofs.Interactive.Entry.Scan

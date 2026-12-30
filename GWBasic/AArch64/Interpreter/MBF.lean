@@ -18,8 +18,14 @@ absolute value. MBF significands include the leading bit and an extra
 low byte for rounding. X0 and X19 through X22 are volatile. -/
 
 /-- Load or store a packed scalar at X19 and advance past it. -/
-def scalarIO : Kraken.AArch64.Program := ⸨prog|
-readPacked:
+def scalarIOFor (extended : Bool) : Kraken.AArch64.Program := ⸨prog|
+readPacked:⸩ ++ (if extended then ⸨prog|
+  cmp x15, #1
+  b.ne readNumeric
+  ldrb w17, [x25, x19]
+  add x19, x19, #1
+  ret
+readNumeric:⸩ else []) ++ ⸨prog|
   movz x23, #0
   add x19, x19, x15
   sub x20, x19, #1
@@ -65,7 +71,13 @@ readInt16:
   add x17, x17, #1
 packedDone:
   ret
-writePacked:
+writePacked:⸩ ++ (if extended then ⸨prog|
+  cmp x15, #1
+  b.ne writeNumeric
+  strb w17, [x25, x19]
+  add x19, x19, #1
+  ret
+writeNumeric:⸩ else []) ++ ⸨prog|
   movz x0, #256
   cmp x15, #2
   b.eq writeInt16
@@ -100,6 +112,8 @@ writePair:
   strb w14, [x27]
   add x19, x19, #1
   ret⸩
+
+def scalarIO := scalarIOFor false
 
 /-- Normalize the unsigned coefficient X21:X17 to 24 or 56 bits. The
 scanner detects overflow of the high limb before entering this routine. -/

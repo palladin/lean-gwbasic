@@ -69,8 +69,8 @@ private theorem chunkShape {target : Bool} (cont : Resume (chunk target c cs).2.
     rw [ite_eq_right test] at cont
     exact read cont
 
-private theorem loop (fuel : Nat) (target : Bool) (cs : List Char) :
-    Resume cs (scanLine.loop fuel target cs).1 := by
+theorem loop (fuel : Nat) (target : Bool) (cs : List Char) (reserved : List String := []) :
+    Resume cs (scanLine.loop reserved fuel target cs).1 := by
   induction fuel generalizing cs target with
   | zero => exact ⟨Shape.empty, fun _ => rfl, fun _ _ => .inl rfl⟩
   | succ fuel ih =>
@@ -78,7 +78,7 @@ private theorem loop (fuel : Nat) (target : Bool) (cs : List Char) :
     | nil => exact ⟨Shape.empty, fun _ => rfl, by simp⟩
     | cons c cs =>
       let part := chunk target c cs
-      have rest := ih (nextMode target c part.1 part.2.1) part.2.1
+      have rest := ih (nextMode target c part.1 part.2.1 reserved) part.2.1
       refine ⟨chunkShape rest, by simp, ?_⟩
       intro zs eq
       cases eq

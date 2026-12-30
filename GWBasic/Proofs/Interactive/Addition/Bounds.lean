@@ -60,3 +60,7 @@ theorem sum_valid {b : Nat} {lost : Bool} (a : Storable p x) (bound : b ≤ x.m)
     split <;> split <;> simp_all <;> omega
 
 end GWBasic.Proofs.Interactive.Entry.Arithmetic
+
+namespace GWBasic.Proofs.Interactive.Entry.Scan.Extended.Arithmetic
+export GWBasic.Proofs.Interactive.Entry.Arithmetic (Larger limits align_bound sum_valid)
+end GWBasic.Proofs.Interactive.Entry.Scan.Extended.Arithmetic

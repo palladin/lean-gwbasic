@@ -59,13 +59,15 @@ theorem keepParams (h : Stack.Parameters c m i j kind) (fr : Frame m t rs) :
   ⟨h.name,h.narrow,h.boundKind,h.stepKind,h.width.same fr.mem,h.bound.same fr.mem,
     h.sign.same fr.mem,h.stride.same fr.mem⟩
 
-verify_pc L.loopTest .. L.loopTest_40
-
 abbrev operandsRegs : List XReg := [.X3,.X7,.X16] ++ scalarRegs
+
+both_images_in TestBranch.Operands
+
+verify_pc L.loopTest .. L.loopTest_40
 
 /-- Load the current value and limit using the same scalar width.
 An integer has no MBF exponent, so both exponent registers are reset. -/
-private theorem beforeTest (h : Holds m v) (kindEq : v.kind = w.kind)
+theorem beforeTest (h : Holds m v) (kindEq : v.kind = w.kind)
     (sg : m.get .X3 = signWord w.negative)
     (man : (m.get .X16).toNat = (raw w).m)
     (exp : w.kind ≠ .integer → m.get .X7 = .ofInt 64 (raw w).e) (gas : Nat) :
@@ -74,10 +76,10 @@ private theorem beforeTest (h : Holds m v) (kindEq : v.kind = w.kind)
       t.get .X23 = signWord v.negative := by
   have test : m.get .X15 = 2#64 ↔ w.kind = .integer := by
     rw [h.width_eq,kindEq]; cases w.kind <;> decide
-  execute_pc L.loopTest_28 .. L.loopTest_32
+  loop_pc L.loopTest_28 .. L.loopTest_32
   by_cases int : w.kind = .integer
   · rw [ite_eq_right (by simp [compared_eq,test,int])]
-    execute_pc L.loopTest_36 .. L.loopTest_40
+    loop_pc L.loopTest_36 .. L.loopTest_40
     have zero (u : Value) (z : u.kind = .integer) : (raw u).e = 0 := by
       cases u <;> first | rfl | contradiction
     refine ⟨_,_,by omega,rfl,?_,⟨?_,?_,?_⟩,⟨?_,?_⟩,?_⟩
@@ -86,6 +88,8 @@ private theorem beforeTest (h : Holds m v) (kindEq : v.kind = w.kind)
   rw [ite_eq_left (by simp [compared_eq,test,int])]
   refine ⟨_,_,by omega,rfl,Frame.refl.cmp,⟨sg,exp int,man⟩,
     ⟨heldExpo (m := m) h (by rwa [kindEq]),heldMan (m := m) h⟩,h.1⟩
+
+end_images
 
 theorem operands (st : Stored s.work m) (params : Stack.Parameters c m i j kind)
     (pos : m.get .X2 = .ofNat 64 (slot j kind)) (code : m.get .X15 = width kind)

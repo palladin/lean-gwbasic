@@ -3,7 +3,10 @@ import GWBasic.Proofs.Interactive.Packed.Pair
 /-! The writeMantissa loop stores all but the top two bytes.
 X21 counts the remaining iterations and X19 advances one byte at a time. -/
 
-namespace GWBasic.Proofs.Interactive.Entry.Packed
+namespace GWBasic.Proofs.Interactive.Entry
+
+both_images_in Scan.Extended
+namespace Packed
 
 open GWBasic.AArch64
 open Kraken.AArch64 (XReg)
@@ -30,7 +33,7 @@ theorem store_step (pos : s.get .X19 = .ofNat 64 a) (fits : a < 65536)
       t.get .X21 = .ofNat 64 k ∧
       exec (gas+7) pc%L.writeMantissa s = exec gas (if k = 0 then pc%L.writeMantissa_28 else pc%L.writeMantissa) t := by
   have save : exec (gas+7) pc%L.writeMantissa s = exec (gas+4) pc%L.writeMantissa_12 (store s .X17) := by
-    execute_pc L.writeMantissa .. L.writeMantissa_8
+    scan_pc L.writeMantissa .. L.writeMantissa_8
     simp [get_put, get_write, store]
   obtain ⟨write, next⟩ := store_byte pos fits .X17
   let t := store s .X17
@@ -50,7 +53,7 @@ theorem store_step (pos : s.get .X19 = .ofNat 64 a) (fits : a < 65536)
       rw [beq_iff_eq, count, ← BitVec.toNat_inj, BitVec.toNat_ofNat, Nat.mod_eq_of_lt (by omega)]
       rfl
     rw [save]
-    execute_pc L.writeMantissa_12 .. L.writeMantissa_24
+    scan_pc L.writeMantissa_12 .. L.writeMantissa_24
     change exec gas (if !v.equal then pc%L.writeMantissa else pc%L.writeMantissa_28) v = _
     simp only [Bool.not_eq_true', ← Bool.not_eq_true, eq, ite_not]
 
@@ -79,4 +82,7 @@ theorem store_low (pos : s.get .X19 = .ofNat 64 a) (fits : a+k ≤ 65536)
       rw [show a+(k+1) = a+1+k by omega]
       exact ⟨u, write.join writes, last, mag, done⟩
 
-end GWBasic.Proofs.Interactive.Entry.Packed
+end Packed
+end_images
+
+end GWBasic.Proofs.Interactive.Entry

@@ -3,12 +3,15 @@ import GWBasic.Proofs.Interactive.Format.Digit
 /-! Drop trailing zeroes in place. X21 points just past the retained
 digits on exit. A nonzero leading digit guarantees a nonempty result. -/
 
-namespace GWBasic.Proofs.Interactive.Entry.Format
+namespace GWBasic.Proofs.Interactive.Entry
+
+both_images_in Scan.Extended
+namespace Format
 
 open GWBasic.AArch64
 open Kraken.AArch64 (XReg)
 open Spec.MBF
-open Packed
+open_packed
 
 variable {p : Precision} {x : Magnitude} {s t : CPU.State} {gas reserve : Nat}
 
@@ -63,7 +66,7 @@ private theorem pop (pos : s.get .X21 = .ofNat 64 (i+k+1))
     rw [pos, BitVec.ofNat_add (i+k) 1]; exact BitVec.add_sub_cancel _ _
   have eq : BitVec.ofNat 64 (i+k) = .ofNat 64 i ↔ k = 0 := by
     rw [Store.ofNat_eq (by omega) (by omega)]; omega
-  segment_pc L.stripTrailing .. L.stripTrailing_8
+  scan_segment L.stripTrailing .. L.stripTrailing_8
   simp only [get_put, compared_eq, prev, start, ite_true, show XReg.X21 ≠ .X20 by decide,
     ite_false, BitVec.shiftLeft_zero, beq_iff_eq, eq]
   exact ⟨_, rfl, (Frame.refl.put (by decide)).cmp, by simp [get_compared, get_put]⟩
@@ -73,7 +76,7 @@ private theorem checkLast {c : Char} (d : c.isDigit = true)
     (b : s.read (.ofNat 64 i) = c.toNat.toUInt8) (gas : Nat) :
     ∃ t, segment (gas+4) pc%L.stripTrailing_12 s = segment gas (if c = '0' then pc%L.stripTrailing else pc%L.testExponent) t ∧
       Frame s t [.X0,.X27] := by
-  segment_pc L.stripTrailing_12 .. L.stripTrailing_24
+  scan_segment L.stripTrailing_12 .. L.stripTrailing_24
   simp only [get_put, read_put, compared_eq, pos, small_mask fit, b, ite_true, beq_iff_eq, checkZero d]
   exact ⟨_, rfl, ((Frame.refl.put (by decide)).put (by decide)).cmp⟩
 
@@ -126,4 +129,7 @@ theorem trim (digits : Digits cs) (nz : ∃ c ∈ cs, c ≠ '0')
       rw [List.length_append, List.length_singleton, ← Nat.add_assoc]
       exact ⟨gas+7*cs.length, t, by omega, pre.trans (step.trans done), fr.trans ft, last⟩
 
-end GWBasic.Proofs.Interactive.Entry.Format
+end Format
+end_images
+
+end GWBasic.Proofs.Interactive.Entry

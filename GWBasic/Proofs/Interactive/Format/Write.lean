@@ -2,12 +2,28 @@ import GWBasic.Proofs.Interactive.Format.Digits
 
 /-! Composition rules for consecutive writes to the output area. -/
 
-namespace GWBasic.Proofs.Interactive.Entry.Format
+namespace GWBasic.Proofs.Interactive.Entry
+
+open Lean Elab Tactic Parser.Tactic in
+elab "emit_one " x:term:max y:term:max z:term:max : tactic => do
+  let step := mkIdent `internal
+  let emit := mkIdent `Writes.after
+  evalTactic (← `(tactic| (
+    intro s a b pos fit val gas
+    rw [$step ($x _), $step ($y _), $step ($z _)]
+    simp [get_put, pos, small_mask fit, val, get_write]
+    refine ⟨_, rfl, ⟨?_, ?_⟩⟩
+    · refine $emit (Writes.before (Writes.byte (s := s.put .X27 (.ofNat 64 a)) b) ?_) ?_
+      all_goals keep_registers
+    · simp [get_put, get_write, BitVec.ofNat_add])))
+
+both_images_in Scan.Extended
+namespace Format
 
 open GWBasic.AArch64
 open Kraken.AArch64 (XReg)
 open Spec.MBF
-open Packed
+open_packed
 
 variable {p : Precision} {x : Magnitude} {s t : CPU.State} {gas reserve : Nat}
 
@@ -44,7 +60,7 @@ theorem nil (fr : Frame s t rs) (pos : t.get .X19 = .ofNat 64 a) :
 end Wrote
 
 theorem Input.written (h : Input i cs s) (wr : Wrote s t a bs rs)
-    (fit : a+bs.length ≤ 64700) (keep : ∀ r ∈ [XReg.X20,.X21], r ∉ rs := by decide) :
+    (fit : a+bs.length ≤ 65472) (keep : ∀ r ∈ [XReg.X20,.X21], r ∉ rs := by decide) :
     Input i cs t := by
   have := h.lo
   have bound := h.hi
@@ -54,7 +70,7 @@ theorem Input.written (h : Input i cs s) (wr : Wrote s t a bs rs)
     h.digits, h.lo, h.hi⟩
 
 theorem Input.tail {c : Char} (h : Input i (c :: cs) s)
-    (wr : Wrote s t a bs rs) (fit : a+bs.length ≤ 64700)
+    (wr : Wrote s t a bs rs) (fit : a+bs.length ≤ 65472)
     (start : t.get .X20 = .ofNat 64 (i+1)) (keep : XReg.X21 ∉ rs := by decide) :
     Input (i+1) cs t := by
   have := h.lo
@@ -70,15 +86,6 @@ def Emit (pc next : Int64) (r : XReg) : Prop :=
   ∀ {s : CPU.State} {a : Nat} {b : UInt8}, s.get .X19 = .ofNat 64 a → a < 65536 →
     CPU.byte (s.get r) = b → ∀ gas : Nat,
     ∃ t, segment (gas+3) pc s = segment gas next t ∧ Wrote s t a [b] byteRegs
-
-macro "emit_one " x:term:max y:term:max z:term:max : tactic => `(tactic| (
-  intro s a b pos fit val gas
-  rw [internal ($x _), internal ($y _), internal ($z _)]
-  simp [get_put, pos, small_mask fit, val, get_write]
-  refine ⟨_, rfl, ⟨?_, ?_⟩⟩
-  · refine Writes.after (Writes.before (Writes.byte (s := s.put .X27 (.ofNat 64 a)) b) ?_) ?_
-    all_goals keep_registers
-  · simp [get_put, get_write, BitVec.ofNat_add]))
 
 verify_pc L.fixedPad .. L.fixedPad_8
 theorem emit9120 : Emit pc%L.fixedPad pc%L.fixedPad_12 .X0 := by emit_one step%L.fixedPad step%L.fixedPad_4 step%L.fixedPad_8
@@ -110,4 +117,7 @@ theorem emit9404 : Emit pc%L.expSign pc%L.expSign_12 .X0 := by emit_one step%L.e
 verify_pc L.expSign_28 .. L.expSign_36
 theorem emit9432 : Emit pc%L.expSign_28 pc%L.expSign_40 .X22 := by emit_one step%L.expSign_28 step%L.expSign_32 step%L.expSign_36
 
-end GWBasic.Proofs.Interactive.Entry.Format
+end Format
+end_images
+
+end GWBasic.Proofs.Interactive.Entry

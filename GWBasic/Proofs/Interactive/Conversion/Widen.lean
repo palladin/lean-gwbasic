@@ -3,13 +3,16 @@ import GWBasic.Proofs.Interactive.Conversion.Promote
 /-! Widening a single preserves its sign and exponent, extending
 the significand with 32 zero bits. -/
 
-namespace GWBasic.Proofs.Interactive.Entry.Conversion
+namespace GWBasic.Proofs.Interactive.Entry
+
+both_images_in Scan.Extended
+namespace Conversion
 
 open GWBasic.AArch64
 open Kraken.AArch64 (XReg)
 open Spec (NumericType Value Evaluation)
 open Spec.MBF
-open Packed
+open_packed
 
 variable {s t : CPU.State} {v : Value} {kind : NumericType} {p : Precision}
   {x : Magnitude} {gas n : Nat} {neg : Bool} {rs : List XReg}
@@ -47,9 +50,9 @@ theorem widen {f : Spec.MBF32} (val : Holds s (.single f)) (dest : s.get .X8 = 8
   have shift : (s.get .X17 <<< (32 : Nat)).toNat =
       (unpack .double (f.bits.toUInt64 <<< 32).toNat).m := by
     rw [BitVec.toNat_shiftLeft, input.mantissa, Nat.shiftLeft_eq, mag, Nat.mod_eq_of_lt fits]
-  execute_pc L.convert_24 .. L.convert_36
+  scan_pc L.convert_24 .. L.convert_36
   rw [ite_eq_right (by simp [compared_eq, get_put, dest])]
-  execute_pc L.convert_40 .. L.convert_44
+  scan_pc L.convert_40 .. L.convert_44
   simp only [get_put, get_compared, CPU.returnPC, show XReg.X15 ≠ .X30 by decide,
     show XReg.X20 ≠ .X30 by decide, show XReg.X17 ≠ .X30 by decide, show XReg.X15 ≠ .X17 by decide,
     show XReg.X20 ≠ .X17 by decide, ite_true, ite_false]
@@ -66,4 +69,7 @@ theorem widen {f : Spec.MBF32} (val : Holds s (.single f)) (dest : s.get .X8 = 8
     change ((0 : Word) + (s.get .X17 <<< (32 : Nat))).toNat = _
     rw [show (0 : Word) = 0#64 from rfl, BitVec.zero_add, shift]
 
-end GWBasic.Proofs.Interactive.Entry.Conversion
+end Conversion
+end_images
+
+end GWBasic.Proofs.Interactive.Entry

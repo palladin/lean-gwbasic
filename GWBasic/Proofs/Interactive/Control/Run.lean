@@ -81,7 +81,7 @@ theorem clear (h : Active s loc m) (pc : Int64) (gas : Nat) :
       more (step%L.clearRun_8 _), more (step%L.clearRun_12 _), get_put,
       ite_eq_right (by decide), get_put, ite_eq_left rfl, get_put, ite_eq_left rfl]
     exact run
-  refine ⟨t, go, ⟨⟨h.valid.toListing, h.valid.size, h.valid.order, h.valid.current⟩, mem,
+  refine ⟨t, go, ⟨⟨h.valid.toListing, h.valid.size, h.valid.order, h.valid.current, h.valid.plain⟩, mem,
     (saved _ (by decide)).trans ((reg _ (by decide)).trans act.limit), h.width, (saved _ (by decide)).trans ((reg _ (by decide)).trans act.column),
     (saved _ (by decide)).trans ((reg _ (by decide)).trans act.direct), .empty flag, ?_⟩, (saved _ (by decide)).trans (keep.reg _ (by decide)),
     (saved _ (by decide)).trans (keep.reg _ (by decide))⟩

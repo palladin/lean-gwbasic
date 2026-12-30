@@ -2,7 +2,9 @@ import GWBasic.Proofs.Interactive.Decimal.Stage
 
 /-! Composition for one digit from literalDigit to literalSpaces. -/
 
-namespace GWBasic.Proofs.Interactive.Entry.Scan.Decimal
+namespace GWBasic.Proofs.Interactive.Entry.Scan
+
+decimal_images
 
 open GWBasic.AArch64 GWBasic.Core
 open Kraken.AArch64 (XReg)
@@ -12,7 +14,7 @@ open Spec.Tokenizer (coefficient)
 variable {w : Environment} {n i gas : Nat} {xs out ds : List UInt8}
   {target : Bool} {s t : CPU.State} {b : UInt8} {p : Part}
 
-def stable : List XReg := [.X9, .X11, .X24, .X13, .X7, .X2, .X3, .X12]
+def stable : List XReg := inputRegs
 
 theorem tape_frame {rs : List XReg} (h : Tape w n i xs out target s) (fr : Frame s t rs)
     (keep : ∀ r ∈ stable, r ∉ rs := by decide) : Tape w n i xs out target t :=
@@ -39,7 +41,7 @@ theorem Registers.cmp (h : Registers i out p ds s) (r v) :
 
 structure Pending (i : Nat) (out : List UInt8) (p : Part) (ds : List UInt8)
     (b : UInt8) (s : CPU.State) : Prop where
-  start : s.get .X23 = .ofNat 64 (61440 + out.length)
+  start : s.get .X23 = .ofNat 64 (stagingBase + out.length)
   digits : s.get .X5 = .ofNat 64 (count p (ds ++ [b]))
   zeros : s.get .X6 = .ofNat 64 (count p (ds ++ [b]) - significant p (ds ++ [b]))
   point : s.get .X8 = .ofNat 64 (places p (ds ++ [b]))
@@ -55,7 +57,7 @@ theorem prepare (h : Tape w n i (b :: xs) (out ++ stage p ds) target s)
   have bound := h.bound
   unfold capacity at bound
   have small : i ≤ 255 := by omega
-  execute_pc L.literalDigit .. L.literalDigit_4
+  scan_pc L.literalDigit .. L.literalDigit_4
   cases p with
   | none =>
     have zero : s.get .X8 = 0 := regs.point
@@ -121,7 +123,7 @@ theorem read_digit (h : Tape w n i (b :: xs) (out ++ stage p ds) target s)
       simp only [raw, List.length_append, List.length_singleton] at this ⊢
       omega
   rw [run, run']
-  execute_pc L.saveHighLimb_4 .. L.saveHighLimb_8
+  scan_pc L.saveHighLimb_4 .. L.saveHighLimb_8
   refine ⟨l, _, by omega, rfl, ready.put .X4 _, fields.keep (Nat.le_refl _) ?_, ?_⟩
   · intro r hr
     have a : XReg.X4 ≠ r := by rintro rfl; revert hr; decide
@@ -130,4 +132,6 @@ theorem read_digit (h : Tape w n i (b :: xs) (out ++ stage p ds) target s)
   · rw [get_put, ite_eq_left rfl]
     exact ready.source
 
-end GWBasic.Proofs.Interactive.Entry.Scan.Decimal
+end_images
+
+end GWBasic.Proofs.Interactive.Entry.Scan

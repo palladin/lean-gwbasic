@@ -3,7 +3,10 @@ import GWBasic.Proofs.Interactive.RadixPrefix
 /-! The two radix paths agree with the source token, its normalized
 digit spelling, and the remaining unconsumed characters. -/
 
-namespace GWBasic.Proofs.Interactive.Entry.Scan.Radix
+namespace GWBasic.Proofs.Interactive.Entry.Scan
+
+both_images
+namespace Radix
 
 open GWBasic.Core GWBasic.AArch64
 open Reader (chars tokens)
@@ -130,4 +133,7 @@ theorem correct : Handler pc%L.basedPrefix := by
       show nextMode target (char 38) (base hex :: spelling ds) (chars (ys.drop ds.length)) = target by cases hex <;> rfl]
   simpa only [Stopped, List.append_assoc, List.singleton_append] using normalized
 
-end GWBasic.Proofs.Interactive.Entry.Scan.Radix
+end Radix
+end_images
+
+end GWBasic.Proofs.Interactive.Entry.Scan

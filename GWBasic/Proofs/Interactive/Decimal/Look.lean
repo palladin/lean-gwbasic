@@ -4,7 +4,9 @@ import GWBasic.Proofs.Interactive.Decimal.ReadDigit
 X2 scans across spaces. X4 stays at the end of the last digit, so
 spaces that are not part of the number can be returned to LIST. -/
 
-namespace GWBasic.Proofs.Interactive.Entry.Scan.Decimal
+namespace GWBasic.Proofs.Interactive.Entry.Scan
+
+decimal_images
 
 open GWBasic.AArch64 GWBasic.Core
 open Kraken.AArch64 (XReg)
@@ -56,24 +58,24 @@ theorem literal_look : Look pc%L.literalSpaces pc%L.literalDigit pc%L.literalTai
   refine make_look (blank := pc%L.literalSpaces_16) (test := pc%L.literalNext) (last := pc%L.literalTailCheck)
     ⟨.lt, 48, pc%L.literalTailCheck⟩ ⟨.lt, 58, pc%L.literalDigit⟩ ?_ ?_ ?_ ?_
   · intro s gas
-    execute_pc L.literalSpaces .. L.literalSpaces_12
+    scan_pc L.literalSpaces .. L.literalSpaces_12
     simp [inspected, loaded, get_put, read_put, compared_eq]
   · intro s gas
-    execute_pc L.literalSpaces_16 .. L.literalSpaces_20
+    scan_pc L.literalSpaces_16 .. L.literalSpaces_20
     rfl
-  · test_chain L.literalNext to L.literalTailCheck
+  · scan_chain L.literalNext to L.literalTailCheck
   · decide +kernel
 
 theorem exponent_look : Look pc%L.exponentChar pc%L.exponentChar_32 pc%L.exponentEnd := by
   refine make_look (blank := pc%L.exponentBlank) (test := pc%L.exponentChar_16) (last := pc%L.exponentChar_32)
     ⟨.lt, 48, pc%L.exponentEnd⟩ ⟨.ge, 58, pc%L.exponentEnd⟩ ?_ ?_ ?_ ?_
   · intro s gas
-    execute_pc L.exponentChar .. L.exponentChar_12
+    scan_pc L.exponentChar .. L.exponentChar_12
     simp [inspected, loaded, get_put, read_put, compared_eq]
   · intro s gas
-    execute_pc L.exponentBlank .. L.exponentBlank_4
+    scan_pc L.exponentBlank .. L.exponentBlank_4
     rfl
-  · test_chain L.exponentChar_16 to L.exponentChar_32
+  · scan_chain L.exponentChar_16 to L.exponentChar_32
   · decide +kernel
 
 theorem Look.run (check : Look pc scan stop) (k : Nat)
@@ -129,4 +131,6 @@ theorem spaces_spec (k : Nat) (first : rest.headD 0 ≠ 32) :
     simp [List.replicate_succ, leading, afterSpaces] at ih ⊢
     exact ih
 
-end GWBasic.Proofs.Interactive.Entry.Scan.Decimal
+end_images
+
+end GWBasic.Proofs.Interactive.Entry.Scan

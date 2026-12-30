@@ -29,17 +29,34 @@ private theorem allKeys_sound {p : Key → Bool} (h : allKeys p = true) (key : K
     have hb := h.2 b.toNat (List.mem_range.mpr (by omega))
     simpa [print] using hb
 
+/-- A poll has two control replies as well as every possible byte.
+In particular, EOF, no key, and a NUL byte are different replies. -/
+private def allPolls (p : Poll → Bool) : Bool :=
+  p .idle && p .closed && (List.range 256).all fun n => p (.byte n.toUInt8)
+
+private theorem allPolls_sound {p : Poll → Bool} (h : allPolls p = true) (r : Poll) :
+    p r = true := by
+  simp only [allPolls, Bool.and_eq_true, List.all_eq_true] at h
+  cases r with
+  | idle => exact h.1.1
+  | closed => exact h.1.2
+  | byte b => simpa using h.2 b.toNat (List.mem_range.mpr b.toNat_lt)
+
 /-- Compare the operation and every possible reply. A fault cannot match. -/
 def checkCycle (next : S → T → Bool) : Cycle S → Cycle T → Bool
   | .pure (.next s), .pure (.next t) => next s t
   | .pure (.done (.ok ())), .pure (.done (.ok ())) => true
   | .impure .readKey k, .impure .readKey l => allKeys fun a => checkCycle next (k a) (l a)
+  | .impure .pollKey k, .impure .pollKey l => allPolls fun a => checkCycle next (k a) (l a)
   | .impure .step k, .impure .step l => checkCycle next (k ()) (l ())
   | .impure .clearScreen k, .impure .clearScreen l => checkCycle next (k ()) (l ())
   | .impure (.writeByte b) k, .impure (.writeByte c) l =>
     b == c && checkCycle next (k ()) (l ())
   | .impure (.notice b) k, .impure (.notice c) l =>
     b == c && checkCycle next (k ()) (l ())
+  | .impure (.saveText p s) k, .impure (.saveText q t) l =>
+    p == q && s == t && checkCycle next (k true) (l true) && checkCycle next (k false) (l false)
+  -- A LOAD can return any text. There is no finite enumeration of those replies.
   | .impure .checkBreak k, .impure .checkBreak l =>
     checkCycle next (k true) (l true) && checkCycle next (k false) (l false)
   | _, _ => false
@@ -94,6 +111,18 @@ theorem checkCycle_sound {next : S → T → Bool} {R : S → T → Prop}
         rw [Bool.and_eq_true, beq_iff_eq] at pass
         obtain ⟨rfl, h⟩ := pass
         exact .request _ fun _ => ih _ h
+      · apply Matches.request
+        exact fun a => ih _ (allPolls_sound (p := fun b => checkCycle next (k b) (l b)) pass a)
+
+      · rename_i p s q t
+        change (p == q && s == t && checkCycle next (k true) (l true) &&
+          checkCycle next (k false) (l false)) = true at pass
+        simp only [Bool.and_eq_true, beq_iff_eq] at pass
+        obtain ⟨⟨⟨rfl, rfl⟩, yes⟩, no⟩ := pass
+        exact .request _ fun b => by
+          cases b
+          · exact ih _ no
+          · exact ih _ yes
 
 /- A repeated pair closes a loop. The comparison uses full states,
 including the source workspace and all registers and memory in the model. -/

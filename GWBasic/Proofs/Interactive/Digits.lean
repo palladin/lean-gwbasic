@@ -3,7 +3,10 @@ import GWBasic.Proofs.Interactive.ReaderSteps
 /-! The shared line-number loop keeps two cursors. X4 walks over spaces,
 while X19 stays just after the last digit that was part of the number. -/
 
-namespace GWBasic.Proofs.Interactive.Entry.Reader
+namespace GWBasic.Proofs.Interactive.Entry
+
+both_images
+namespace Reader
 
 open GWBasic.Core GWBasic.AArch64
 open Kraken.AArch64 (XReg)
@@ -218,7 +221,7 @@ private theorem next_is_digit (xs : List UInt8) (first : xs.headD 0 ≠ 32) :
     split <;> simp_all
 
 def Read (w : Spec.Workspace) (line origin : List UInt8) (answer : Nat × Spec.Code)
-    (budget : Nat) (run : Cycle Model.State) : Prop :=
+    (budget : Nat) (run : Outcome) : Prop :=
   ∃ (value : Nat) (last : List UInt8) (t : CPU.State) (b : UInt8) (g : Nat),
     answer = (value, tokens last) ∧ value ≤ 65529 ∧ last <:+ origin ∧
     Reading w line t ∧ t.get .X17 = BitVec.ofNat 64 value ∧ t.get .X19 = pos line last ∧
@@ -326,4 +329,7 @@ theorem number (ok : LineOK line) (h : Prepared w line s) {b : UInt8}
   exact read_more ok sub xs xs tsub tsub rfl hu value (by unfold digit at d; omega)
     next saved budget (by omega)
 
-end GWBasic.Proofs.Interactive.Entry.Reader
+end Reader
+end_images
+
+end GWBasic.Proofs.Interactive.Entry

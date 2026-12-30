@@ -33,26 +33,27 @@ def eval (d : Decision) (x y : Word) : Int64 × Word :=
     if (Test.Case.mk op rhs yes.pc).holds (if second then y else x)
     then yes.eval x y else no.eval x y
 
-inductive Valid : Decision → Prop where
-  | stop {a} : Valid (.stop a)
+inductive Valid {α : Type _} (go : Nat → Int64 → CPU.State → α) : Decision → Prop where
+  | stop {a} : Valid go (.stop a)
   | sub {a rhs next}
-      (step : ∀ gas s, exec (gas + 1) a s =
-        exec gas next.pc (s.put .X1 (s.get .X1 - rhs)))
-      (tail : Valid next) : Valid (.sub a rhs next)
+      (step : ∀ gas s, go (gas + 1) a s =
+        go gas next.pc (s.put .X1 (s.get .X1 - rhs)))
+      (tail : Valid go next) : Valid go (.sub a rhs next)
   | test {a other op rhs yes no}
       (step : ∀ gas s, let r := if other then XReg.X8 else .X1
                        let c := Test.Case.mk op rhs yes.pc
-                       exec (gas + 2) a s =
-                         exec gas (if c.holds (s.get r) then yes.pc else no.pc) (compared s r rhs))
-      (left : Valid yes) (right : Valid no) : Valid (.test a other op rhs yes no)
+                       go (gas + 2) a s =
+                         go gas (if c.holds (s.get r) then yes.pc else no.pc) (compared s r rhs))
+      (left : Valid go yes) (right : Valid go no) : Valid go (.test a other op rhs yes no)
 
-def Result (s : CPU.State) (floor : Nat) (run : Cycle Model.State) (out : Int64 × Word) : Prop :=
+def Result {α : Type _} (go : Nat → Int64 → CPU.State → α) (s : CPU.State) (floor : Nat) (run : α) (out : Int64 × Word) : Prop :=
   ∃ (g : Nat) (t : CPU.State), floor ≤ g ∧ t.mem = s.mem ∧
-    (∀ r : XReg, r ≠ .X1 → t.get r = s.get r) ∧ t.get .X1 = out.2 ∧ run = exec g out.1 t
+    (∀ r : XReg, r ≠ .X1 → t.get r = s.get r) ∧ t.get .X1 = out.2 ∧ run = go g out.1 t
 
-theorem Valid.run {d : Decision} (ok : Valid d) (s : CPU.State) (gas floor : Nat)
+theorem Valid.run {α : Type _} {go : Nat → Int64 → CPU.State → α} {d : Decision}
+    (ok : Valid go d) (s : CPU.State) (gas floor : Nat)
     (room : floor + d.cost ≤ gas) :
-    Result s floor (exec gas d.pc s) (d.eval (s.get .X1) (s.get .X8)) := by
+    Result go s floor (go gas d.pc s) (d.eval (s.get .X1) (s.get .X8)) := by
   induction ok generalizing gas s with
   | stop => exact ⟨gas, s, room, rfl, fun _ _ => rfl, rfl, rfl⟩
   | @sub a rhs next step _ ih =>

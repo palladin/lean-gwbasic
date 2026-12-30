@@ -1,21 +1,19 @@
 import GWBasic.Proofs.Interactive.Expression.Accumulate
 
-namespace GWBasic.Proofs.Interactive.Entry.Flow.Expression
+namespace GWBasic.Proofs.Interactive.Entry
 
 open GWBasic.Core GWBasic.AArch64
 open Kraken.AArch64 (XReg)
-open Spec (Code Token Keyword Expr Value Values NumericType Evaluation Diagnostic spaces)
-open Spec.Parser (operand expression primary rejectAfter)
 open Packed
+open Spec (Value)
+open Flow.Expression.Radix
+open Flow.Expression.Radix renaming Base → DigitBase, decode → decodeByte
 
-namespace Radix
+both_images_in Scan.Extended
 
-open Spec.Parser (unsigned digit)
+namespace Flow.Expression.Radix
 
-variable {s : Spec.State} {p : Spec.Cursor} {m t : CPU.State} {gas stop n : Nat}
-  {xs ys tail : Code} {v : Value} {x : Token} {rs : List XReg}
-variable {st : Stack} {budget : Nat} {kind : Option NumericType} {finish : Finish}
-variable {r : Base} {b : UInt8} {d : Nat} {original : Code}
+variable {m t : CPU.State} {n : Nat} {r : DigitBase} {ch : UInt8} {d : Nat}
 
 verify_pc L.basedEnd .. L.finishBased
 
@@ -24,7 +22,7 @@ private theorem toInt (fit : n < 65536) :
   have eq : n.toInt16.toUInt16.toNat = n := Nat.mod_eq_of_lt fit
   rw [int16, eq]
 
-private theorem positive (a : Acc r n m) (small : n < 32768) :
+theorem positive (a : Acc r n m) (small : n < 32768) :
     Holds m (.integer n.toInt16) := by
   have conv := toInt (by omega : n < 65536)
   rw [ite_eq_left small] at conv
@@ -39,7 +37,7 @@ private theorem negative (a : Acc r n m) (fit : n < 65536) (high : 32768 ≤ n) 
   have conv := toInt fit
   rw [ite_eq_right (by omega)] at conv
   have neg : n.toInt16.toInt < 0 := by omega
-  execute_pc L.basedEnd_12 .. L.finishBased
+  scan_pc L.basedEnd_12 .. L.finishBased
   refine ⟨_, rfl, ?_, ?_, ?_, ?_⟩
   · keep_registers
   · have sign : (Value.integer n.toInt16).negative = true := decide_eq_true (Int16.lt_iff_toInt_lt.mpr neg)
@@ -59,7 +57,7 @@ theorem word (a : Acc r n m) (fit : n < 65536) (gas : Nat) :
     unfold b
     rw [compared_ge, decide_eq_true_eq, get_put, ite_eq_right (by decide), a.value]
     exact Store.ofNat_ge (by decide) (by omega)
-  execute_pc L.basedEnd .. L.basedEnd_8
+  scan_pc L.basedEnd .. L.basedEnd_8
   simp only [get_put, ite_true, BitVec.shiftLeft_zero]
   change ∃ g t, _ ∧ exec (gas+6) (if !b.ge then pc%L.finishBased else pc%L.basedEnd_12) b = _ ∧ _
   by_cases high : 32768 ≤ n
@@ -68,6 +66,29 @@ theorem word (a : Acc r n m) (fit : n < 65536) (gas : Nat) :
     exact ⟨gas, t, Nat.le_refl _, run, (fr.weaken (by decide)).trans (ft.weaken (by decide)), held⟩
   · rw [ite_eq_left (by simpa using mt test.mp high), more (step%L.finishBased _)]
     exact ⟨_, _, by omega, rfl, fr.weaken (by decide), positive (a.keep fr) (by omega)⟩
+
+end Flow.Expression.Radix
+
+end_images
+
+end GWBasic.Proofs.Interactive.Entry
+
+namespace GWBasic.Proofs.Interactive.Entry.Flow.Expression
+
+open GWBasic.Core GWBasic.AArch64
+open Kraken.AArch64 (XReg)
+open Spec (Code Token Keyword Expr Value Values NumericType Evaluation Diagnostic spaces)
+open Spec.Parser (operand expression primary rejectAfter)
+open Packed
+
+namespace Radix
+
+open Spec.Parser (unsigned digit)
+
+variable {s : Spec.State} {p : Spec.Cursor} {m t : CPU.State} {gas stop n : Nat}
+  {xs ys tail : Code} {v : Value} {x : Token} {rs : List XReg}
+variable {st : Stack} {budget : Nat} {kind : Option NumericType} {finish : Finish}
+variable {r : Base} {b : UInt8} {d : Nat} {original : Code}
 
 theorem finishDigits (h : Context s p stop st xs m) (a : Acc r n m) (fit : n < r.limit)
     (last : decode r (head xs) = none) (used : Consumed original xs)

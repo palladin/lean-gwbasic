@@ -5,7 +5,10 @@ import GWBasic.Proofs.Interactive.Packed.Format
 When the implicit bit is removed the lower bytes are unaffected.
 The two remaining bytes hold the sign and exponent. -/
 
-namespace GWBasic.Proofs.Interactive.Entry.Packed
+namespace GWBasic.Proofs.Interactive.Entry
+
+both_images_in Scan.Extended
+namespace Packed
 
 open GWBasic.AArch64
 open Kraken.AArch64 (XReg)
@@ -76,4 +79,7 @@ theorem encoded_float {prec : Precision} {x : Magnitude} (valid : Storable prec 
     valueBytes, lowCount]
   all_goals congr 1 <;> omega
 
-end GWBasic.Proofs.Interactive.Entry.Packed
+end Packed
+end_images
+
+end GWBasic.Proofs.Interactive.Entry

@@ -5,7 +5,10 @@ import GWBasic.Proofs.Interactive.KeywordSteps
 failed comparison jumps to the following entry. Only the successful
 path overwrites the first character and contracts the output. -/
 
-namespace GWBasic.Proofs.Interactive.Entry.Scan.Names
+namespace GWBasic.Proofs.Interactive.Entry.Scan
+
+both_images
+namespace Names
 
 open GWBasic.Core GWBasic.AArch64
 open Kraken.AArch64 (XReg)
@@ -47,11 +50,17 @@ def substituted (s : CPU.State) (b : UInt8) :=
 def Substitute (pc dst : Int64) (b : UInt8) : Prop :=
   ∀ gas s, exec (gas + 5) pc s = exec gas dst (substituted s b)
 
-inductive Table : Int64 → List Spec.Keyword → Prop where
-  | done : Table pc%L.scan_after_MOD []
+inductive Checks {α : Type} (stop : Int64) (key : α → List UInt8)
+    (byte : α → UInt8) (dest : α → Int64) : Int64 → List α → Prop where
+  | done : Checks stop key byte dest stop []
   | cons {pc hit miss k ks}
-      (test : Compare pc hit miss (spelling k))
-      (replace : Substitute hit (afterKeyword k) (keywordByte k))
-      (more : Table miss ks) : Table pc (k :: ks)
+      (test : Compare pc hit miss (key k))
+      (replace : Substitute hit (dest k) (byte k))
+      (more : Checks stop key byte dest miss ks) : Checks stop key byte dest pc (k :: ks)
 
-end GWBasic.Proofs.Interactive.Entry.Scan.Names
+abbrev Table := Checks pc%L.scan_after_MOD spelling keywordByte afterKeyword
+
+end Names
+end_images
+
+end GWBasic.Proofs.Interactive.Entry.Scan

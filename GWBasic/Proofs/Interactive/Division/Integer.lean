@@ -1,12 +1,17 @@
 import GWBasic.Proofs.Interactive.Division.Zero
 import GWBasic.Proofs.Interactive.Conversion.Integer
 
-namespace GWBasic.Proofs.Interactive.Entry.Arithmetic.IntDivision
+namespace GWBasic.Proofs.Interactive.Entry
+
+both_images_in Scan.Extended
+namespace Arithmetic.IntDivision
 
 open GWBasic.Core GWBasic.AArch64
 open Spec (Value)
-open Spec.MBF Packed
-open Conversion
+open Spec.MBF
+open_packed
+open GWBasic.Proofs.Interactive.Entry.Conversion
+open GWBasic.Proofs.Interactive.Entry.Scan.Extended.Conversion
 
 variable {s : CPU.State} {gas n : Nat} {neg : Bool} {l r : Value} {a b : Int16} {z : Nat}
 
@@ -56,16 +61,16 @@ private theorem canonicalZero (code : s.get .X15 = 2) (mag : s.get .X17 = 0)
     Outcome s (exec gas pc%L.quotientReady s) n (.ok (.integer 0)) := by
   obtain ⟨k,rfl⟩ := splitGas gas 13
   rw [more (step%L.quotientReady _)]
-  execute_pc L.checkValue .. L.checkValue_4
+  scan_pc L.checkValue .. L.checkValue_4
   rw [ite_eq_right (by simp [compared_eq,get_put,code])]
-  execute_pc L.checkValue_8 .. L.checkValue_20
+  scan_pc L.checkValue_8 .. L.checkValue_20
   have fits : ¬32768#64 + signWord neg ≤ 0 := by cases neg <;> decide
   rw [ite_eq_right (by simp only [compared_ge,get_put,get_compared,ite_true,reduceCtorEq,
     ite_false,mag,sg,BitVec.shiftLeft_zero,decide_eq_true_eq]; exact fits)]
   rw [more (step%L.checkValue_24 _)]
-  execute_pc L.checkZero .. L.checkZero_4
+  scan_pc L.checkZero .. L.checkZero_4
   rw [ite_eq_right (by simp [compared_eq,get_put,get_compared,mag])]
-  execute_pc L.checkZero_8 .. L.checkZero_12
+  scan_pc L.checkZero_8 .. L.checkZero_12
   simp only [CPU.returnPC,get_put,get_compared,ite_true,ite_false,reduceCtorEq]
   change Outcome s (exec (k+1) pc%L.quotientReady_4 _) _ _
   rw [more (step%L.quotientReady_4 _)]
@@ -84,7 +89,7 @@ theorem checked (code : s.get .X15 = 2) (mag : (s.get .X17).toNat = z)
   obtain ⟨k,rfl⟩ := splitGas gas 13
   let m := s.put .X30 pc%L.quotientReady_4
   have link : Frame s m [.X30] := Frame.refl.put (by decide)
-  have st := (Conversion.asInt code mag sg (by omega)).frame link
+  have st := (GWBasic.Proofs.Interactive.Entry.Conversion.asInt code mag sg (by omega)).frame link
   obtain ⟨g,t,left,run,fr,res⟩ := Conversion.checkValue st (k+1)
   have keep : Frame s t Arithmetic.regs := (link.weaken (by decide)).trans (fr.weaken (by decide))
   rw [show CPU.returnPC m .X30 = pc%L.quotientReady_4 by simp [m,CPU.returnPC,get_put]; rfl] at run
@@ -103,4 +108,7 @@ theorem checked (code : s.get .X15 = 2) (mag : (s.get .X17).toNat = z)
       exact .ok (g := i) (by omega) keep holds rfl
   exact .overflow (g := g) (by omega) keep rfl
 
-end GWBasic.Proofs.Interactive.Entry.Arithmetic.IntDivision
+end Arithmetic.IntDivision
+end_images
+
+end GWBasic.Proofs.Interactive.Entry

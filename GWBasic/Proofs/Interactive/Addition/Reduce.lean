@@ -3,12 +3,16 @@ import GWBasic.Proofs.Interactive.Addition.Float
 
 /-! Select the integer fast path or promote both operands. -/
 
-namespace GWBasic.Proofs.Interactive.Entry.Arithmetic
+namespace GWBasic.Proofs.Interactive.Entry
+
+both_images_in Scan.Extended
+namespace Arithmetic
 
 open GWBasic.Core GWBasic.AArch64
 open Kraken.AArch64 (XReg)
 open Spec (BinaryOp NumericType Value)
-open Spec.MBF Spec.MBF.Add Packed
+open Spec.MBF Spec.MBF.Add
+open_packed
 
 variable {s t : CPU.State} {p : Precision} {gas n : Nat} {neg : Bool} {x : Magnitude}
 
@@ -28,18 +32,18 @@ private theorem returnInt {z : Int} (fmt : s.get .X15 = 2)
     change 32768 ≤ _ ↔ _
     omega
   obtain ⟨j,rfl⟩ := splitGas gas 6
-  execute_pc L.sumIntFit_16 .. L.sumIntFit_20
+  scan_pc L.sumIntFit_16 .. L.sumIntFit_20
   rw [BitVec.shiftLeft_zero]
   by_cases neg : z < 0
   · rw [ite_eq_left (by simp [compared_ge,sign,neg])]
-    execute_pc L.sumIntNegative .. L.sumIntNegative_12
+    scan_pc L.sumIntNegative .. L.sumIntNegative_12
     refine .ok (g := j) (by omega) ?_ ⟨?_,?_,?_⟩ rfl
     · keep_registers
     · simp [get_put,signWord,Value.negative,Int16.lt_iff_toInt_lt,rep,neg]
     · simp [get_put,get_compared,fmt]
     · simp [get_put,get_compared,rep,value,BitVec.toNat_neg,BitVec.toNat_ofInt]; omega
   rw [ite_eq_right (by simp [compared_ge,sign,neg])]
-  execute_pc L.sumIntFit_24 .. L.sumIntFit_32
+  scan_pc L.sumIntFit_24 .. L.sumIntFit_32
   refine .ok (g := j+1) (by omega) ?_ ⟨?_,?_,?_⟩ rfl
   · keep_registers
   · simp [get_put,signWord,Value.negative,Int16.lt_iff_toInt_lt,rep,neg]
@@ -82,10 +86,10 @@ theorem reduce (left : Holds s l) (right : Other s r) (oper : s.get .X8 = opWord
     rw [answer]
     exact (floatRun (left.frame fr) (right.frame fr) ((fr.reg _ (by decide)).trans oper) enough).before fr
   obtain ⟨k,rfl⟩ := splitGas gas 4
-  execute_pc L.sumTypes .. L.sumTypes_4
+  scan_pc L.sumTypes .. L.sumTypes_4
   by_cases a : l.kind = .integer
   · rw [ite_eq_right (by simp [compared_eq,left.width_eq,integer,a])]
-    execute_pc L.sumTypes_8 .. L.sumTypes_12
+    scan_pc L.sumTypes_8 .. L.sumTypes_12
     by_cases b : r.kind = .integer
     · rw [ite_eq_right (by simp [compared_eq,get_compared,right.code,integer,b])]
       have fr : Frame s (compared (compared s .X15 2) .X5 2) [] := Frame.refl.cmp.cmp
@@ -96,4 +100,7 @@ theorem reduce (left : Holds s l) (right : Other s r) (oper : s.get .X8 = opWord
   rw [ite_eq_left (by simp [compared_eq,left.width_eq,integer,a])]
   exact fallback Frame.refl.cmp (.inl a) (by omega)
 
-end GWBasic.Proofs.Interactive.Entry.Arithmetic
+end Arithmetic
+end_images
+
+end GWBasic.Proofs.Interactive.Entry

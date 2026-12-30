@@ -5,7 +5,10 @@ import GWBasic.Proofs.Interactive.Frame
 /-! Correctness of accumulateDigit, including saturation of the
 unsigned high limb. The branch takes three extra instructions on wrap. -/
 
-namespace GWBasic.Proofs.Interactive.Entry.Scan.Decimal
+namespace GWBasic.Proofs.Interactive.Entry.Scan
+
+both_images
+namespace Decimal
 
 open GWBasic.AArch64
 open Kraken.AArch64 (XReg)
@@ -15,7 +18,7 @@ def arithmetic : List XReg := [.X0, .X1, .X17, .X19, .X20, .X21, .X22]
 private theorem setup (s : CPU.State) (gas : Nat) :
     ∃ t, exec (gas+5) pc%L.accumulateDigit s = exec gas pc%L.accumulateDigit_20 t ∧ Frame s t [.X1, .X0, .X19, .X22] ∧
       t.get .X1 = s.get .X1 - 48 ∧ t.get .X0 = 10 ∧ t.get .X22 = 4294967296 := by
-  execute_pc L.accumulateDigit .. L.accumulateDigit_16
+  scan_pc L.accumulateDigit .. L.accumulateDigit_16
   refine ⟨_, rfl, ?_, ?_, ?_, ?_⟩
   · keep_registers
   all_goals simp [get_put]
@@ -26,7 +29,7 @@ private theorem low (s : CPU.State) (gas : Nat) :
     ∃ t, exec (gas+4) pc%L.accumulateDigit_20 s = exec gas pc%L.accumulateDigit_36 t ∧ Frame s t [.X19, .X20] ∧
       t.get .X19 = q ∧ t.get .X20 = (r * s.get .X0 + s.get .X1) / s.get .X22 := by
   dsimp only
-  execute_pc L.accumulateDigit_20 .. L.accumulateDigit_32
+  scan_pc L.accumulateDigit_20 .. L.accumulateDigit_32
   refine ⟨_, rfl, ?_, ?_, ?_⟩
   · keep_registers
   all_goals simp [get_put]
@@ -35,7 +38,7 @@ private theorem upper (s : CPU.State) (gas : Nat) :
     ∃ t, exec (gas+3) pc%L.accumulateDigit_36 s = exec gas pc%L.accumulateDigit_48 t ∧ Frame s t [.X19, .X17] ∧
       t.get .X19 = (s.get .X19 * s.get .X0 + s.get .X20) / s.get .X22 ∧
       t.get .X17 = s.get .X17 * s.get .X0 + s.get .X1 := by
-  execute_pc L.accumulateDigit_36 .. L.accumulateDigit_44
+  scan_pc L.accumulateDigit_36 .. L.accumulateDigit_44
   refine ⟨_, rfl, ?_, ?_, ?_⟩
   · keep_registers
   all_goals simp [get_put]
@@ -45,7 +48,7 @@ private theorem combine (s : CPU.State) (gas : Nat) :
     ∃ pc t, exec (gas+4) pc%L.accumulateDigit_48 s = exec gas pc t ∧ Frame s t [.X19, .X20] ∧
       t.get .X20 = result ∧ pc = if result / s.get .X0 = s.get .X21 then pc%L.saveHighLimb else pc%L.accumulateDigit_64 := by
   dsimp only
-  execute_pc L.accumulateDigit_48 .. L.accumulateDigit_60
+  scan_pc L.accumulateDigit_48 .. L.accumulateDigit_60
   refine ⟨_, _, rfl, ?_, ?_, ?_⟩
   · keep_registers
   all_goals simp [get_put, compared_eq, get_compared]
@@ -99,10 +102,13 @@ theorem accumulate {s : CPU.State} {n : Nat}
     exact spec
   · rename_i ne
     rw [ite_eq_right ne] at spec
-    execute_pc L.accumulateDigit_64 .. L.saveHighLimb
+    scan_pc L.accumulateDigit_64 .. L.saveHighLimb
     refine ⟨gas, _, Nat.le_refl _, ?_, ?_, rfl⟩
     · exact (((frame.put (by decide)).put (by decide)).put (by decide)).put (by decide)
     · simp [get_put, lo]
       exact spec
 
-end GWBasic.Proofs.Interactive.Entry.Scan.Decimal
+end Decimal
+end_images
+
+end GWBasic.Proofs.Interactive.Entry.Scan

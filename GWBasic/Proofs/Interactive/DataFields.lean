@@ -8,6 +8,7 @@ namespace GWBasic.Proofs.Interactive.Entry.Scan
 open GWBasic.Core GWBasic.AArch64
 open Reader (chars)
 
+both_images
 variable {w : Environment} {n i : Nat} {xs out : List UInt8}
   {target : Bool} {s : CPU.State} {b : UInt8}
 
@@ -109,5 +110,7 @@ theorem data_scan (h : Tape w n i xs out target s) (q : Bool) (gas : Nat) :
       · rw [key, spec]; rfl
       · simpa only [List.append_assoc, List.singleton_append] using hu
       · rw [List.length_cons, Nat.succ_mul, ← Nat.add_assoc, step, run]
+
+end_images
 
 end GWBasic.Proofs.Interactive.Entry.Scan

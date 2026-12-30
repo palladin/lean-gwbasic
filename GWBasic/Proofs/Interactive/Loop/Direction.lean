@@ -1,4 +1,5 @@
 import GWBasic.Proofs.Interactive.Loop.Order
+import GWBasic.Proofs.Interactive.Loop.Region
 import GWBasic.Proofs.Interactive.Control.FrameSize
 
 namespace GWBasic.Proofs.Interactive.Entry.Flow.Loop
@@ -11,18 +12,20 @@ open Arithmetic.Comparison
 
 variable {m : CPU.State} {gas budget : Nat} {v : Value} {c : Counter} {i : Nat}
 
-verify_pc L.loopDirection .. L.loopDirection_28
-
 variable {neg : Bool} {rel : Spec.Relation}
 
 def relation (v : Value) : Spec.Relation := if v.negative then .lt else .gt
 
-private theorem select (ptr : m.get .X8 = .ofNat 64 i) (fit : i+15 < 65536)
+both_images_in TestBranch
+
+verify_pc L.loopDirection .. L.loopDirection_28
+
+theorem select (ptr : m.get .X8 = .ofNat 64 i) (fit : i+15 < 65536)
     (byte : bytesAt m (i+15) [if v.negative then 1 else 0]) (gas : Nat) :
     ∃ g t, gas ≤ g ∧ exec (gas+8) pc%L.loopDirection m = exec g pc%L.compareValues t ∧
       Frame m t [.X0,.X5,.X27] ∧ t.get .X5 = Expression.opWord (.test (relation v)) := by
   have pos : m.get .X8+15 = .ofNat 64 (i+15) := by rw [ptr,BitVec.ofNat_add]; rfl
-  execute_pc L.loopDirection .. L.loopDirection_20
+  loop_pc L.loopDirection .. L.loopDirection_20
   simp only [get_put,ite_true,reduceCtorEq,ite_false,read_put,pos,small_mask fit,
     (bytesAt.cons.mp byte).1,compared_eq]
   unfold relation
@@ -32,10 +35,12 @@ private theorem select (ptr : m.get .X8 = .ofNat 64 i) (fit : i+15 < 65536)
     · keep_registers
     · simp [get_put,get_compared]; rfl
   rw [ite_eq_right (by decide)]
-  execute_pc L.loopDirection_24 .. L.loopDirection_28
+  loop_pc L.loopDirection_24 .. L.loopDirection_28
   refine ⟨_,_,by omega,rfl,?_,?_⟩
   · keep_registers
   simp [get_put]; rfl
+
+end_images
 
 abbrev directionRegs := [XReg.X0,.X5,.X14,.X15,.X17,.X23,.X27]
 

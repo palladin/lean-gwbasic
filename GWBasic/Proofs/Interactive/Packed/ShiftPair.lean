@@ -4,7 +4,10 @@ import GWBasic.Proofs.Interactive.Packed.Code
 /-! Shift the two limbs together until the top bit is set.
 The carry into the upper limb is the old high bit of X17. -/
 
-namespace GWBasic.Proofs.Interactive.Entry.Packed
+namespace GWBasic.Proofs.Interactive.Entry
+
+both_images_in Scan.Extended
+namespace Packed
 
 open GWBasic.AArch64
 open Kraken.AArch64 (XReg)
@@ -40,7 +43,7 @@ private theorem high_carry (limit : s.get .X22 = half)
       (t.get .X21).toNat = (s.get .X21).toNat * 2 + (s.get .X17).toNat / 2^63 := by
   have low := (s.get .X17).isLt
   unfold limbs at small
-  execute_pc L.shiftPair_8 .. L.shiftPair_16
+  scan_pc L.shiftPair_8 .. L.shiftPair_16
   simp only [compared_ge, get_put, reduceCtorEq, ite_false, limit, BitVec.shiftLeft_zero,
     Bool.not_eq_true', decide_eq_false_iff_not, word_half]
   split
@@ -57,13 +60,13 @@ private theorem high_carry (limit : s.get .X22 = half)
 private theorem pair_step (limit : s.get .X22 = half) (small : limbs s < 2^127) (gas : Nat) :
     ∃ g t, gas ≤ g ∧ exec (gas+9) pc%L.shiftPair s = exec g pc%L.shiftPair t ∧ Frame s t shiftRegs ∧
       limbs t = limbs s + limbs s ∧ t.get .X14 = s.get .X14 - 1 := by
-  execute_pc L.shiftPair .. L.shiftPair_4
+  scan_pc L.shiftPair .. L.shiftPair_4
   rw [ite_eq_right (by simp [compared_ge, limit, pair_half, Nat.not_le.mpr small])]
   let a := compared s .X21 (s.get .X22 <<< (0 : Nat))
   obtain ⟨g, t, enough, run, fr, hi⟩ := high_carry (s := a) limit small (gas+3)
   obtain ⟨k, rfl⟩ := splitGas g 3
   rw [run]
-  execute_pc L.noCarry .. L.noCarry_8
+  scan_pc L.noCarry .. L.noCarry_8
   have prior : Frame s t [.X21] := Frame.refl.cmp.trans fr
   refine ⟨_, _, by omega, rfl, ?_, ?_, ?_⟩
   · exact ((prior.weaken (by decide)).put (by decide)).put (by decide)
@@ -82,9 +85,9 @@ theorem pair_loop {k e : Nat} (limit : s.get .X22 = half)
   | zero =>
     have large : 2^127 ≤ limbs s := by simpa [Top] using top.1
     rw [Nat.mul_zero, Nat.add_zero]
-    execute_pc L.shiftPair .. L.shiftPair_4
+    scan_pc L.shiftPair .. L.shiftPair_4
     rw [ite_eq_left (by simp [compared_ge, limit, pair_half, large])]
-    execute_pc L.pairReady .. L.pairReady_4
+    scan_pc L.pairReady .. L.pairReady_4
     refine ⟨_, _, Nat.le_refl _, rfl, Frame.refl.cmp.put (by decide), ?_, ?_⟩
     · simp [get_put, get_compared]
       exact (limbs_high s).symm
@@ -128,4 +131,7 @@ theorem pair_path (limit : s.get .X22 = half) (hi : s.get .X21 ≠ 0) (gas : Nat
   exact ⟨g, u, by omega, run, fr.trans fu, mag, last⟩
 
 end Normalize
-end GWBasic.Proofs.Interactive.Entry.Packed
+end Packed
+end_images
+
+end GWBasic.Proofs.Interactive.Entry

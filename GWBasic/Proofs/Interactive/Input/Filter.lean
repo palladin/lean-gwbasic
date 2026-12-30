@@ -7,9 +7,6 @@ open Kraken.AArch64 (XReg)
 
 variable {m t : CPU.State} {i : Nat} {xs out : List UInt8} {b : UInt8}
 
-verify_pc L.fieldSuffix .. L.answerEnd_20
-verify_pc L.fieldStart
-
 variable {q : Mode} {a : Action} {rs : List XReg} {u : CPU.State}
 
 /-- The in-place filter writes only the editor's page. In particular
@@ -41,6 +38,11 @@ structure Filtering (q : Mode) (i : Nat) (xs out : List UInt8) (m : CPU.State) :
 
 abbrev fetchRegs : List XReg := [.X27,.X1,.X2]
 
+both_images
+
+verify_pc L.fieldSuffix .. L.answerEnd_20
+verify_pc L.fieldStart
+
 theorem fetchChar (h : Filtering q i xs out m) (gas : Nat) :
     ∃ g t, gas ≤ g ∧ exec (gas+21) pc%L.answerChar m =
       exec g (if xs.headD 0 = 0 then pc%L.answerEnd else actionPC (action q (xs.headD 0))) t ∧
@@ -55,11 +57,13 @@ theorem fetchChar (h : Filtering q i xs out m) (gas : Nat) :
   have fr : Frame m a fetchRegs := by unfold a; keep_registers
   have byte : a.get .X1 = CPU.widen (xs.headD 0) := by simp [a,get_put]
   obtain ⟨g,t,left,run,ft⟩ := classify q byte ((fr.reg _ (by decide)).trans h.mode) gas
-  execute_pc L.answerChar .. L.answerChar_8
+  input_pc L.answerChar .. L.answerChar_8
   simp only [get_put,ite_true,reduceCtorEq,ite_false,read_put,h.source,small_mask (by omega : i < 65536),
     val,show (1 : Word) = 1#64 from rfl,← BitVec.ofNat_add]
   exact ⟨g,t,left,run,fr.trans (ft.weaken (by decide)),(ft.reg _ (by decide)).trans byte,
     (ft.reg _ (by decide)).trans (by simp [a,get_put])⟩
+
+end_images
 
 def nextMode (q : Mode) : Action → Mode
   | .comma => .start
@@ -94,6 +98,8 @@ private theorem keepsByte (t : CPU.State) (fit : i < 256) (b : UInt8) :
   exact ((Keeps.frame fr).trans (Keeps.write _ fit b)).trans
     (Keeps.frame (rs := [.X3]) (Frame.refl.put (by decide)))
 
+both_images
+
 theorem advance (st : Filtering q i (b :: xs) out m)
     (fr : Frame m t fetchRegs) (val : t.get .X1 = CPU.widen b) (src : t.get .X2 = .ofNat 64 (i+1))
     (ok : a ≠ .reject) (gas : Nat) :
@@ -117,28 +123,28 @@ theorem advance (st : Filtering q i (b :: xs) out m)
         src,dest,mode⟩⟩
   | copy =>
     rw [actionPC]
-    execute_pc L.keepAnswer .. L.keepAnswer_12
+    input_pc L.keepAnswer .. L.keepAnswer_12
     simp only [get_put,get_write,ite_true,reduceCtorEq,ite_false,dest,val,byte_widen,maskOk,
       show (1 : Word) = 1#64 from rfl,← BitVec.ofNat_add]
     exact ⟨_,_,by omega,rfl,keep.trans (keepsByte t fit b),outputByte st fr.mem src mode⟩
   | suffix =>
     rw [actionPC]
-    execute_pc L.fieldSuffix .. L.keepAnswer_12
+    input_pc L.fieldSuffix .. L.keepAnswer_12
     simp only [get_put,get_write,ite_true,reduceCtorEq,ite_false,dest,val,byte_widen,maskOk,
       show (1 : Word) = 1#64 from rfl,← BitVec.ofNat_add]
     exact ⟨_,_,by omega,rfl,(keep.trans (Keeps.frame (stash 2))).trans (keepsByte _ fit b),
       outputByte (q' := .done) st fr.mem ((stash 2).reg _ (by decide) |>.trans src) (by simp [get_put,modeByte])⟩
   | point =>
     rw [actionPC]
-    execute_pc L.answerChar_84 .. L.answerChar_88
-    execute_pc L.keepAnswer .. L.keepAnswer_12
+    input_pc L.answerChar_84 .. L.answerChar_88
+    input_pc L.keepAnswer .. L.keepAnswer_12
     simp only [get_put,get_write,ite_true,reduceCtorEq,ite_false,dest,val,byte_widen,maskOk,
       show (1 : Word) = 1#64 from rfl,← BitVec.ofNat_add]
     exact ⟨_,_,by omega,rfl,(keep.trans (Keeps.frame (stash 1))).trans (keepsByte _ fit b),
       outputByte (q' := .point) st fr.mem ((stash 1).reg _ (by decide) |>.trans src) (by simp [get_put,modeByte])⟩
   | comma =>
     rw [actionPC]
-    execute_pc L.fieldComma .. L.fieldComma_12
+    input_pc L.fieldComma .. L.fieldComma_12
     rw [more (step%L.fieldStart _)]
     simp only [get_put,get_write,ite_true,reduceCtorEq,ite_false,dest,val,byte_widen,maskOk,
       show (1 : Word) = 1#64 from rfl,← BitVec.ofNat_add]
@@ -149,5 +155,7 @@ theorem advance (st : Filtering q i (b :: xs) out m)
       ⟨result.length,result.compact,result.input.same set.mem,result.staged.same set.mem,
        (set.reg _ (by decide)).trans result.source,(set.reg _ (by decide)).trans result.dest,
        by simp [get_put,nextMode,modeByte]⟩⟩
+
+end_images
 
 end GWBasic.Proofs.Interactive.Entry.Flow.Input

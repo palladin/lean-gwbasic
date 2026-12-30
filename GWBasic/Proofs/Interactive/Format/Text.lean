@@ -3,12 +3,15 @@ import GWBasic.Proofs.Interactive.Format.Copy
 /-! Relate the two text layouts to MBF.render. The integer-row flag
 belongs to the PRINT device, where no type suffix is requested. -/
 
-namespace GWBasic.Proofs.Interactive.Entry.Format
+namespace GWBasic.Proofs.Interactive.Entry
+
+both_images_in Scan.Extended
+namespace Format
 
 open GWBasic.AArch64
 open Kraken.AArch64 (XReg)
 open Spec.MBF
-open Packed (Number Normal Storable)
+open_packed
 
 variable {p : Precision} {x : Magnitude} {s t : CPU.State} {gas reserve : Nat}
 
@@ -108,4 +111,7 @@ theorem text_point {ds : List Char} (before : Digits cs) (after : Digits ds)
   · rw [String.toList_ofList, List.all_append, List.all_cons, show '.'.isDigit = false from rfl]
     simp
 
-end GWBasic.Proofs.Interactive.Entry.Format
+end Format
+end_images
+
+end GWBasic.Proofs.Interactive.Entry

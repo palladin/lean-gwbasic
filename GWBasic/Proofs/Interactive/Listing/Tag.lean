@@ -80,7 +80,7 @@ theorem readTag (buf : Buffer stop xs m) (pos : m.get .X4 = .ofNat 64 (address s
   exact ⟨g, t, lo, read.trans test, fr.trans (keep.weaken (by decide)),
     (keep.reg _ (by decide)).trans idx, (keep.reg _ (by decide)).trans val⟩
 
-abbrev Saved (s t : CPU.State) := Scratch 64512 s t (.X9 :: rowSaved)
+abbrev Saved (s t : CPU.State) := Scratch 65408 s t (.X9 :: rowSaved)
 
 def text (x : Token) (xs : Code) : String :=
   match x with

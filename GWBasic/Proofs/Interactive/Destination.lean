@@ -3,11 +3,15 @@ import GWBasic.Proofs.Interactive.WordSpec
 /-! Look ahead after a conditional line target, without advancing X2.
 ELSE also emits an implicit colon before the keyword byte. -/
 
-namespace GWBasic.Proofs.Interactive.Entry.Scan.Names
+namespace GWBasic.Proofs.Interactive.Entry.Scan
+
+both_images
+namespace Names
 
 open GWBasic.Core GWBasic.AArch64
 open Reader (chars)
 
+verify_pc L.scanPlain .. L.scanPlain_4
 verify_pc L.scanElse .. L.destinationSpace_36
 
 variable {w : Environment} {n i gas reserve : Nat} {xs out : List UInt8}
@@ -17,7 +21,7 @@ private def tests : List Test.Case :=
   [⟨.lt, 48, pc%L.scanPlain⟩, ⟨.lt, 58, pc%L.scanTarget⟩]
 
 private theorem checks : Test.Chain .X1 pc%L.destinationSpace_36 pc%L.destinationSpace_20 tests := by
-  test_chain L.destinationSpace_20 to L.destinationSpace_36
+  scan_chain L.destinationSpace_20 to L.destinationSpace_36
 
 private theorem numeric : ∀ b : UInt8,
     Test.select pc%L.destinationSpace_36 (CPU.widen b) tests =
@@ -39,10 +43,10 @@ private theorem classify (h : Tape w n i xs out target s) (b : UInt8)
   · obtain ⟨j, rfl⟩ := splitGas g 3
     rw [ite_eq_right (by decide)]
     split
-    · rw [more (step%Trim.L.scanPlain _), more (step%Trim.L.scanPlain_4 _)]
+    · rw [more (step%L.scanPlain _), more (step%L.scanPlain_4 _)]
       exact ⟨_, j+1, _, work.setMode false, by omega, rfl⟩
-    · rw [more (step%L.destinationSpace_36 _), more (step%Trim.L.scanPlain _),
-        more (step%Trim.L.scanPlain_4 _)]
+    · rw [more (step%L.destinationSpace_36 _), more (step%L.scanPlain _),
+        more (step%L.scanPlain_4 _)]
       exact ⟨_, j, _, work.setMode false, by omega, rfl⟩
   · obtain ⟨j, rfl⟩ := splitGas g 1
     rw [ite_eq_left rfl, more (step%L.scanTarget _)]
@@ -168,7 +172,7 @@ private theorem keepTape {t : CPU.State}
   refine ⟨⟨work',limit,(keep _ (by decide)).trans h.direct,(keep _ (by decide)).trans h.column,
     (keep _ (by decide)).trans h.number,
     ((h.protectedBytes.write (b := 58) (Nat.le_trans w.low (by decide)) a (.inr (by have := w.low; omega))).write
-      (b := 161) (Nat.le_trans w.low (by decide)) b (.inr (by have := w.low; omega))).same mem⟩, h.legal, h.bound, ?_, ?_, ?_,
+      (b := 161) (Nat.le_trans w.low (by decide)) b (.inr (by have := w.low; omega))).same mem, h.notVal⟩, h.legal, h.bound, ?_, ?_, ?_,
     (keep _ (by decide)).trans h.source, next, (keep _ (by decide)).trans h.flag⟩
   · simp only [List.length_append,List.length_cons,List.length_nil]; omega
   · exact ((h.input.write (by simp; omega) a (.inr (by simp; omega))).write
@@ -221,4 +225,7 @@ theorem else_correct (h : Tape w n i xs (out ++ [keywordByte .otherwise]) target
   rw [len] at cap
   exact destination_correct (inserted h pos cap) (by omega)
 
-end GWBasic.Proofs.Interactive.Entry.Scan.Names
+end Names
+end_images
+
+end GWBasic.Proofs.Interactive.Entry.Scan

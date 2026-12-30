@@ -26,7 +26,7 @@ private theorem reported (d : Spec.Diagnostic) (w : Spec.Workspace) (line : List
   cases d <;> rfl
 
 theorem edit_matches (valid : Valid w) (small : l.number ≤ 65529) (src : Source l.body)
-    (enough : remaining ≤ gas) (h : Ready w l.number (body l) s) :
+    (enough : remaining ≤ gas) (h : Ready w l.number (body l) s) (plain : l.listing = none) :
     Matches (Related running) (process w line (.edit l)) (exec gas pc%L.edit s) := by
   have result := edit valid.toListing small src h enough
   unfold process
@@ -35,7 +35,7 @@ theorem edit_matches (valid : Valid w) (small : l.number ≤ 65529) (src : Sourc
   generalize exec gas pc%L.edit s = run at result ⊢
   cases result with
   | ok stored =>
-    have saved := valid.edit small src h.size eq
+    have saved := valid.edit small src h.size eq plain
     exact .next (.input ⟨saved.1, stored⟩ LineOK.empty)
   | error stored =>
     dsimp only

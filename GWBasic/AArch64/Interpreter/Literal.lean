@@ -236,7 +236,7 @@ autoPrecision:
 
 /-- Store the literal once. RUN reads its packed bytes, and LIST
 formats those same bytes. An overflowing literal warns and saturates. -/
-def floatToken : Kraken.AArch64.Program := ⸨prog|
+def floatTokenFor (extended : Bool) : Kraken.AArch64.Program := ⸨prog|
 buildFloat:
   mov x2, x4
   mov x3, x23
@@ -280,12 +280,13 @@ literalRounding:
   cmp x14, #256
   b.cc storeLiteral
 literalOverflow:⸩ ++ text "Overflow\r\n" ++ ⸨prog|
+  -- VAL can reach the scanner in the middle of a PRINT row.
+  movz x13, #0
   movz x14, #255
   movz x17, #0
   cmp x15, #8
   b.eq saturate
-  movz x0, #1
-  add x17, x17, x0, lsl #32
+  movz x17, #1, lsl #32
 saturate:
   sub x17, x17, #256
   b storeLiteral
@@ -297,12 +298,17 @@ storeLiteral:
   cmp x15, #4
   b.eq emitLiteral
   movz x1, #31
-emitLiteral:
+emitLiteral:⸩ ++ (if extended then ⸨prog|
+  movz x0, #65533
+  cmp x7, x0
+  b.eq valDone⸩ else []) ++ ⸨prog|
   add x27, x25, w3, uxth
   strb w1, [x27]
   add x19, x3, #1
   bl writePacked
   mov x3, x19
   b scan⸩
+
+def floatToken := floatTokenFor false
 
 end GWBasic.AArch64.Interpreter

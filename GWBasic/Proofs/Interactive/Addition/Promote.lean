@@ -3,12 +3,16 @@ import GWBasic.Proofs.Interactive.Addition.Order
 
 /-! Calls to the existing conversion routine only preserve or widen the input precision. -/
 
-namespace GWBasic.Proofs.Interactive.Entry.Arithmetic
+namespace GWBasic.Proofs.Interactive.Entry
+
+both_images_in Scan.Extended
+namespace Arithmetic
 
 open GWBasic.Core GWBasic.AArch64
 open Kraken.AArch64 (XReg)
 open Spec (BinaryOp NumericType Value)
-open Spec.MBF Spec.MBF.Add Packed
+open Spec.MBF Spec.MBF.Add
+open_packed
 
 variable {s t : CPU.State} {p : Precision} {gas n : Nat} {neg : Bool} {x : Magnitude}
 
@@ -89,7 +93,7 @@ theorem loadRight (a : Number p x s) (sg : s.get .X23 = signWord neg)
     (b : Waiting s v op) (gas : Nat) :
     ∃ t, exec (gas+13) pc%L.sumPromote_4 s = exec gas pc%L.sumPromote_56 t ∧
       Frame s t swapRegs ∧ Holds t v ∧ t.get .X5 = CPU.widen op ∧ Second t x neg := by
-  execute_pc L.sumPromote_4 .. L.sumPromote_52
+  scan_pc L.sumPromote_4 .. L.sumPromote_52
   simp only [get_put,ite_true,reduceCtorEq,ite_false]
   refine ⟨_,rfl,?_,restored ?_ ?_ ?_ ?_,?_,?_,?_,?_⟩
   · keep_registers
@@ -119,7 +123,7 @@ theorem choose {l r : Value} (left : Holds s l) (right : Other s r) (oper : s.ge
     ⟨g,t,lo,rfl,fr,⟨val,(fr.reg _ (by decide)).trans right.code,
       fun ne => (fr.reg _ (by decide)).trans (right.expo ne),
       by rw [fr.reg _ (by decide),right.man]⟩,code⟩
-  execute_pc L.sumFloat .. L.sumFloat_12
+  scan_pc L.sumFloat .. L.sumFloat_12
   by_cases wide : l.kind = .double
   · rw [ite_eq_left (by simp [compared_eq,get_put,left.width_eq,double,wide])]
     refine next (by omega) ?_ ?_ ?_
@@ -127,7 +131,7 @@ theorem choose {l r : Value} (left : Holds s l) (right : Other s r) (oper : s.ge
     · simp [get_put,get_compared,oper,right.sign,tagged]
     · simp [get_put,get_compared,precision,wide]; rfl
   rw [ite_eq_right (by simp [compared_eq,get_put,left.width_eq,double,wide])]
-  execute_pc L.sumFloat_16 .. L.sumFloat_20
+  scan_pc L.sumFloat_16 .. L.sumFloat_20
   by_cases other : r.kind = .double
   · rw [ite_eq_left (by simp [compared_eq,get_put,get_compared,right.code,double,other])]
     refine next (by omega) ?_ ?_ ?_
@@ -189,4 +193,7 @@ theorem operands {l r : Value} (left : Holds s l) (right : Other s r)
   obtain ⟨g,u,lo,step,ft,pair⟩ := promotePair (left.frame fr) val target fit₁ fit₂ k
   exact ⟨g,u,by omega,run.trans step,(fr.weaken (by decide)).trans ft,pair⟩
 
-end GWBasic.Proofs.Interactive.Entry.Arithmetic
+end Arithmetic
+end_images
+
+end GWBasic.Proofs.Interactive.Entry

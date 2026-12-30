@@ -8,7 +8,10 @@ open GWBasic.AArch64
 def located (pc : Int64) (s : CPU.State) : CPU.State := {s with pc}
 
 def compared (s : CPU.State) (r : Kraken.AArch64.XReg) (value : Word) : CPU.State :=
-  {s with equal := s.get r == value, ge := decide (value ≤ s.get r)}
+  {s with
+    equal := s.get r == value
+    ge := decide (value ≤ s.get r)
+    signedLT := decide ((s.get r).toInt < value.toInt)}
 
 def atInstruction (pc : Int64) (s : CPU.State) :=
   CPU.transition .terminal program { s with pc }
@@ -68,6 +71,23 @@ theorem conditional {l : Kraken.Labels} {n i : Nat} {name : String} {dst : Int64
   rw [decodeBranch]
   generalize eq : @CPU.branch l n i name cc test agrees = x
   unfold CPU.branch at eq
+  split at eq <;> rename_i pc <;> rw [addr] at pc
+  · contradiction
+  · cases pc; rw [dite_eq_left ok] at eq; subst x; rfl
+
+theorem zeroBranch {l : Kraken.Labels} {n i : Nat} {name : String} {dst : Int64}
+    (r : Kraken.AArch64.XReg) (nz : Bool)
+    (addr : l.label? name = some dst) (ok : i + 1 < n ∧ addressOK n dst) :
+    decode l n i (if nz then ⟨.W64, .CBNZ (Machine.reg r) (.label name)⟩
+      else ⟨.W64, .CBZ (Machine.reg r) (.label name)⟩) s .internal =
+      .ok (.internal, {s with pc :=
+        if (if nz then s.get r != 0 else s.get r == 0) then dst else s.pc+4}) := by
+  unfold decode
+  rw [show CPU.rule l n i (if nz then ⟨.W64, .CBNZ (Machine.reg r) (.label name)⟩
+    else ⟨.W64, .CBZ (Machine.reg r) (.label name)⟩) = @CPU.zeroBranch l n i r name nz
+    by cases nz <;> rfl]
+  generalize eq : @CPU.zeroBranch l n i r name nz = x
+  unfold CPU.zeroBranch at eq
   split at eq <;> rename_i pc <;> rw [addr] at pc
   · contradiction
   · cases pc; rw [dite_eq_left ok] at eq; subst x; rfl

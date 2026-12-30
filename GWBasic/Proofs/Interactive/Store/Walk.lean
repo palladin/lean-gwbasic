@@ -1,9 +1,11 @@
-import GWBasic.Proofs.Interactive.Store.Code
+import GWBasic.Proofs.Text.StoreRegion
 
 /-! The three walks over a token stream use different registers, but
 all skip exactly one numeric payload after reading its tag. -/
 
 namespace GWBasic.Proofs.Interactive.Entry.Store
+
+both_images
 
 open GWBasic.AArch64
 open Kraken.AArch64 (XReg)
@@ -95,7 +97,7 @@ theorem skipTail : Walk pc%L.skipTail .X4 .X1 := by
   · decide
   · decide
   · intro gas s
-    execute_pc L.skipTail .. L.skipTail_8
+    store_pc L.skipTail .. L.skipTail_8
     simp [get_put, read_put]
   · intro gas s; exact (more (gas := gas+1) (step%L.skipTail_12 s)).trans (more (step%L.skipTail_16 _))
   · intro gas s; exact (more (gas := gas+1) (step%L.skipTail_20 s)).trans (more (step%L.skipTail_24 _))
@@ -110,7 +112,7 @@ theorem seekNext : Walk pc%L.seekNext .X10 .X20 := by
   · decide
   · decide
   · intro gas s
-    execute_pc L.seekNext .. L.seekNext_8
+    store_pc L.seekNext .. L.seekNext_8
     simp [get_put, read_put]
   · intro gas s; exact (more (gas := gas+1) (step%L.seekNext_12 s)).trans (more (step%L.seekNext_16 _))
   · intro gas s; exact (more (gas := gas+1) (step%L.seekNext_20 s)).trans (more (step%L.seekNext_24 _))
@@ -125,7 +127,7 @@ theorem pastOldLine : Walk pc%L.pastOldLine .X2 .X20 := by
   · decide
   · decide
   · intro gas s
-    execute_pc L.pastOldLine .. L.pastOldLine_8
+    store_pc L.pastOldLine .. L.pastOldLine_8
     simp [get_put, read_put]
   · intro gas s; exact (more (gas := gas+1) (step%L.pastOldLine_12 s)).trans (more (step%L.pastOldLine_16 _))
   · intro gas s; exact (more (gas := gas+1) (step%L.pastOldLine_20 s)).trans (more (step%L.pastOldLine_24 _))
@@ -215,5 +217,7 @@ theorem run (walk : Walk pc ptr tmp) (ok : CodeOK body) (gas reserve : Nat)
       by rw [← Nat.add_assoc]; exact last⟩
 
 end Walk
+
+end_images
 
 end GWBasic.Proofs.Interactive.Entry.Store

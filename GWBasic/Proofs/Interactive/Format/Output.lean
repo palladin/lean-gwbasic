@@ -3,12 +3,15 @@ import GWBasic.Proofs.Interactive.Format.Select
 /-! Every completed layout has between one and twenty-one printable
 bytes. For PRINT, X3 records whether all its characters are digits. -/
 
-namespace GWBasic.Proofs.Interactive.Entry.Format
+namespace GWBasic.Proofs.Interactive.Entry
+
+both_images_in Scan.Extended
+namespace Format
 
 open GWBasic.AArch64
 open Kraken.AArch64 (XReg)
 open Spec.MBF
-open Packed (Number Normal Storable)
+open_packed
 
 variable {p : Precision} {x : Magnitude} {s t : CPU.State} {gas reserve : Nat}
 
@@ -20,8 +23,8 @@ variable {a : Nat} {b : UInt8} {bs : List UInt8} {rs : List XReg}
 variable {power : Int} {listing whole : Bool}
 
 structure Output (listing : Bool) (str : String) (s : CPU.State) : Prop where
-  bytes : bytesAt s 64512 (encoded str)
-  endAt : s.get .X19 = .ofNat 64 (64512+(encoded str).length)
+  bytes : bytesAt s 65408 (encoded str)
+  endAt : s.get .X19 = .ofNat 64 (65408+(encoded str).length)
   print : Printable (encoded str)
   nonempty : 0 < (encoded str).length
   bound : (encoded str).length ≤ 21
@@ -33,17 +36,17 @@ theorem Output.frame {str : String} (out : Output listing str s) (fr : Frame s t
     out.print, out.nonempty, out.bound, fun eq => (fr.reg _ (keep _ (by decide))).trans (out.flag eq)⟩
 
 theorem finishFixed {str : String} (text : Text str whole 17)
-    (wr : Wrote s t 64512 (encoded str) layoutRegs)
+    (wr : Wrote s t 65408 (encoded str) layoutRegs)
     (flag : t.get .X3 = bit whole) (code : s.get .X15 = widthCode p)
     (mode : s.get .X7 = bit listing) (gas : Nat) :
     ∃ g u, gas ≤ g ∧ segment (gas+11) pc%L.formatSuffix t = segment g pc%L.formatDone u ∧
-      Wrote s u 64512 (encoded (str ++ suffix p listing whole)) layoutRegs ∧
+      Wrote s u 65408 (encoded (str ++ suffix p listing whole)) layoutRegs ∧
       Output listing (str ++ suffix p listing whole) u := by
   have b := text.bound
   obtain ⟨g, u, fuel, run, w⟩ := appendSuffix ((wr.reg _ (by decide)).trans code)
     ((wr.reg _ (by decide)).trans mode) flag wr.endAt (by omega) gas
   obtain ⟨pr, small⟩ := suffix_size p listing whole
-  have result : Wrote s u 64512 (encoded (str ++ suffix p listing whole)) layoutRegs := by
+  have result : Wrote s u 65408 (encoded (str ++ suffix p listing whole)) layoutRegs := by
     rw [encoded_append]; exact wr.join (w.weaken (by decide))
   have len : (encoded (str ++ suffix p listing whole)).length ≤ 21 := by
     rw [encoded_append, List.length_append]; omega
@@ -55,11 +58,11 @@ theorem finishFixed {str : String} (text : Text str whole 17)
     simp [suffix, text.flag]
 
 theorem writeLayout (src : Input i cs s) (ne : cs ≠ []) (len : cs.length ≤ p.digits)
-    (code : s.get .X15 = widthCode p) (pos : s.get .X19 = 64512)
+    (code : s.get .X15 = widthCode p) (pos : s.get .X19 = 65408)
     (val : s.get .X16 = bias (pointAt p power cs)) (lt : power.natAbs < 100)
     (flag : s.get .X3 = 1) (mode : s.get .X7 = bit listing) (gas : Nat) :
     ∃ g t, gas ≤ g ∧ segment (gas+351) (layoutPC p power cs) s = segment g pc%L.formatDone t ∧
-      Wrote s t 64512 (encoded (layout p power listing cs)) layoutRegs ∧
+      Wrote s t 65408 (encoded (layout p power listing cs)) layoutRegs ∧
       Output listing (layout p power listing cs) t := by
   have count := digitCount p
   unfold layout layoutPC
@@ -82,4 +85,7 @@ theorem writeLayout (src : Input i cs s) (ne : cs ≠ []) (len : cs.length ≤ p
     exact ⟨g, t, by omega, run, wr, wr.bytes (by omega), wr.endAt,
       text.print, text.nonempty, b, fun _ => by rw [text.flag]; exact row⟩
 
-end GWBasic.Proofs.Interactive.Entry.Format
+end Format
+end_images
+
+end GWBasic.Proofs.Interactive.Entry

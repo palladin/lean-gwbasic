@@ -16,7 +16,7 @@ set_option maxHeartbeats 3000000
 operator byte and a priority. The smaller priority binds more tightly.
 Parentheses and conversion tags delimit independent expressions. -/
 
-def operators : Kraken.AArch64.Program := ⸨prog|
+def operatorsFor (extended : Bool) : Kraken.AArch64.Program := ⸨prog|
 atomEnd:
 atomReady:
   movz x0, #64000
@@ -26,7 +26,29 @@ atomReady:
   sub x0, x6, #1
   add x27, x25, w0, uxth
   ldrb w8, [x27]
-  cmp x8, #45
+  -- Tags 43 and 45 are signs. Both bind below power.
+  cmp x8, #❰if extended then (43 : Int64) else 45❱⸩ ++ (if extended then ⸨prog|
+  b.cc pendingPriority
+  cmp x1, #94
+  b.ne popOperator
+  b noPending
+pendingPriority:
+  cmp x8, #31
+  b.cc noPending
+  cmp x8, #39
+  b.cc incoming
+noPending:
+  movz x8, #39
+incoming:
+  movz x5, #31
+  cmp x1, #94
+  b.eq priority
+  movz x5, #37
+  cmp x1, #238
+  b.eq priority
+  movz x5, #38
+  cmp x1, #239
+  b.eq priority⸩ else ⸨prog|
   b.eq popOperator
   cmp x8, #32
   b.cc noPending
@@ -34,7 +56,7 @@ atomReady:
   b.cc incoming
 noPending:
   movz x8, #37
-incoming:
+incoming:⸩) ++ ⸨prog|
   movz x5, #32
   cmp x1, #42
   b.eq priority
@@ -55,7 +77,7 @@ incoming:
   sub x0, x1, #60
   cmp x0, #3
   b.cc priority
-  cmp x8, #37
+  cmp x8, #❰if extended then (39 : Int64) else 37❱
   b.cc sumReduce
   b popOperator
 priority:
@@ -95,9 +117,12 @@ specialResult:
   b.cc inputMagnitude
   b incremented⸩
 
+def operators := operatorsFor false
+
 /-- At reduction X17 is the left magnitude and X16 the right. Integer
 division uses the same checked conversion as CINT on both operands. -/
-def reduceOperator : Kraken.AArch64.Program := ⸨prog|
+def reduceOperatorFor (extended : Bool) : Kraken.AArch64.Program := ⸨prog|
+numericReduce:
   cmp x8, #47
   b.cc sumTypes
   cmp x8, #92
@@ -120,7 +145,12 @@ intDivide:
   sub x23, x3, x5, lsl #1
   mov x3, x0
   bl convert
-  bl checkValue
+  bl checkValue⸩ ++ (if extended then ⸨prog|
+  cmp x5, #238
+  b.eq logicalOperands
+  cmp x5, #239
+  b.eq logicalOperands⸩ else []) ++ ⸨prog|
+divideOperands:
   cmp x17, #0
   b.eq intByZero
   udiv x20, x16, x17
@@ -143,6 +173,8 @@ intByZero:
 divideByZero:
   mov x23, x3⸩ ++ text "Division by zero\r\n" ++ ⸨prog|
   b sumSaturate⸩
+
+def reduceOperator := reduceOperatorFor false
 
 /-- After promotion X16 is the dividend, X17 the divisor. Shifting
 the divisor right preserves every bit of a double-sized remainder.

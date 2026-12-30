@@ -3,12 +3,15 @@ import GWBasic.Proofs.Interactive.Format.Whole
 /-! Fixed notation either enters at the fractional point directly,
 or writes the whole part and then tests for remaining digits. -/
 
-namespace GWBasic.Proofs.Interactive.Entry.Format
+namespace GWBasic.Proofs.Interactive.Entry
+
+both_images_in Scan.Extended
+namespace Format
 
 open GWBasic.AArch64
 open Kraken.AArch64 (XReg)
 open Spec.MBF
-open Packed (Number Normal Storable)
+open_packed
 
 variable {p : Precision} {x : Magnitude} {s t : CPU.State} {gas reserve : Nat}
 
@@ -24,22 +27,22 @@ verify_pc L.fixedPad_24 .. L.fixedPad_28
 def fixedPC (point : Int) : Int64 := if point ≤ 0 then pc%L.fixedFraction else pc%L.fixedWhole
 
 private theorem fixedPositive (src : Input i cs s) (len : cs.length ≤ 16)
-    (pos : s.get .X19 = 64512) (count : s.get .X16 = bias power)
+    (pos : s.get .X19 = 65408) (count : s.get .X16 = bias power)
     (flag : s.get .X3 = 1) (lo : 0 < power) (hi : power ≤ 16) (gas : Nat) :
     ∃ g t, gas ≤ g ∧ segment (gas+340) pc%L.fixedWhole s = segment g pc%L.formatSuffix t ∧
-      Wrote s t 64512 (encoded (fixed cs power)) fractionRegs ∧
+      Wrote s t 65408 (encoded (fixed cs power)) fractionRegs ∧
       t.get .X3 = bit (decide ((cs.length : Int) ≤ power)) := by
   let k := power.toNat
   have eq : power = (k : Int) := by unfold k; omega
   have bound : k ≤ 16 := by omega
-  have base : s.get .X19 = .ofNat 64 64512 := pos
+  have base : s.get .X19 = .ofNat 64 65408 := pos
   have expr : s.get .X16 = bias k := by rwa [eq] at count
   obtain ⟨m, off⟩ : ∃ m, gas+340 = m+12*k := ⟨gas+340-12*k, by omega⟩
   obtain ⟨g, u, j, fuel, run, w, input, exp⟩ := wholeLoop src base expr
     (by omega) bound (by omega) m
   obtain ⟨l, rfl⟩ := splitGas g 2
   rw [fixed, ite_eq_right (by omega), off, run]
-  segment_pc L.fixedPad_24 .. L.fixedPad_28
+  scan_segment L.fixedPad_24 .. L.fixedPad_28
   rw [BitVec.shiftLeft_zero]
   have cmp : Frame u (compared u .X20 (u.get .X21)) [] := Frame.refl.cmp
   have part := w.after (cmp.weaken (by decide)) (cmp.reg _ (by decide))
@@ -70,11 +73,11 @@ private theorem fixedPositive (src : Input i cs s) (len : cs.length ≤ 16)
     exact ⟨v, t, by omega, done, (part.weaken (by decide)).join wr, row⟩
 
 theorem fixedLayout (src : Input i cs s) (ne : cs ≠ []) (len : cs.length ≤ 16)
-    (pos : s.get .X19 = 64512) (count : s.get .X16 = bias power)
+    (pos : s.get .X19 = 65408) (count : s.get .X16 = bias power)
     (flag : s.get .X3 = 1) (lo : (cs.length : Int) - power ≤ 16)
     (hi : power ≤ 16) (gas : Nat) :
     ∃ g t, gas ≤ g ∧ segment (gas+340) (fixedPC power) s = segment g pc%L.formatSuffix t ∧
-      Wrote s t 64512 (encoded (fixed cs power)) fractionRegs ∧
+      Wrote s t 65408 (encoded (fixed cs power)) fractionRegs ∧
       t.get .X3 = bit (decide ((cs.length : Int) ≤ power)) := by
   rw [fixedPC]
   split
@@ -82,7 +85,7 @@ theorem fixedLayout (src : Input i cs s) (ne : cs ≠ []) (len : cs.length ≤ 1
     have count' : s.get .X16 = bias (-(power.natAbs : Int)) := by rw [count]; congr 1; omega
     obtain ⟨g, off⟩ : ∃ g, gas+340 = g+11+7*power.natAbs+8*cs.length :=
       ⟨gas+340-(11+7*power.natAbs+8*cs.length), by omega⟩
-    obtain ⟨t, run, w, row⟩ := fraction src ne count' (by omega) (a := 64512) pos (by omega) g
+    obtain ⟨t, run, w, row⟩ := fraction src ne count' (by omega) (a := 65408) pos (by omega) g
     have pos := List.length_pos_iff.mpr ne
     rw [off, fixed, ite_eq_left np, decide_eq_false (by omega)]
     change ∃ g t, _ ∧ _ ∧ Wrote _ _ _ (encoded (String.ofList ('.' :: (zeros power.natAbs ++ cs)))) _ ∧ _
@@ -90,4 +93,7 @@ theorem fixedLayout (src : Input i cs s) (ne : cs ≠ []) (len : cs.length ≤ 1
     exact ⟨g, t, by omega, run, w, row⟩
   · exact fixedPositive src len pos count flag (by omega) hi gas
 
-end GWBasic.Proofs.Interactive.Entry.Format
+end Format
+end_images
+
+end GWBasic.Proofs.Interactive.Entry

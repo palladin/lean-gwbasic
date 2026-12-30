@@ -2,10 +2,12 @@ module
 
 import Kraken.AArch64.Parser
 public import GWBasic.AArch64.Keyboard.Code
-public import GWBasic.AArch64.Interpreter.Code
+public import GWBasic.AArch64.Interpreter.TextMode
 public import GWBasic.AArch64.Native.Devices
+public import GWBasic.AArch64.Native.Disk
 public import GWBasic.AArch64.Native.Screen
 public import GWBasic.AArch64.Native.Keyboard
+public import GWBasic.AArch64.Native.ProgramFile
 
 @[expose] public section
 
@@ -32,11 +34,19 @@ Leditor_ready:
   bl host_tick
 submit_editor:
   strb wzr, [x19]
-  ldp x9, x11, [x26]
-  b Lsubmit
+  ldr x0, [x26, #16]
+  cbnz x0, submit_row
+  ldrb w0, [x25, #876]
+  cbnz w0, submit_row
+  mov x0, x25
+  bl file_command
+  cbnz w0, prompt_file
+  b submit_row
 
 Laccept:
   stp x9, x11, [x26]
+  ldr x0, [x26, #392]
+  cbnz x0, file_resume
   ldp x0, x1, [x26, #16]
   cbz x0, resume_editor
   ldrb w2, [x25, #876]
@@ -69,6 +79,8 @@ file_row:
   str x0, [x26, #32]
   mov x19, x25
   add x20, x25, #255
+  ldr x0, [x26, #504]
+  cbnz x0, disk_row
 file_next:
   cmp x21, x22
   b.cc file_buffered
@@ -77,13 +89,24 @@ file_next:
   mov x2, #4096
   bl _read
   cmp x0, #0
-  b.lt io_error
+  b.lt source_read_error
   b.eq file_eof
   mov x22, x0
   mov x21, #0
 file_buffered:
   ldrb w0, [x23, x21]
   add x21, x21, #1
+  cmp w0, #255
+  b.ne file_cr
+  ldr x1, [x26, #392]
+  cbnz x1, file_invalid
+  ldr x1, [x26, #32]
+  cmp x1, #1
+  b.ne file_invalid
+  cmp x19, x25
+  b.eq disk_start
+  b file_invalid
+file_cr:
   ldr x1, [x26, #40]
   str xzr, [x26, #40]
   cmp w0, #10
@@ -104,6 +127,13 @@ file_append:
   b.ne file_store
   mov w0, #32
 file_store:
+  ldr x1, [x26, #392]
+  cbz x1, file_store_byte
+  cmp w0, #32
+  b.cc file_invalid
+  cmp w0, #127
+  b.cs file_invalid
+file_store_byte:
   strb w0, [x19]
   add x19, x19, #1
   b file_next
@@ -145,6 +175,8 @@ file_accepted:
 file_resume:
   ldr x0, [x26, #48]
   cbz x0, file_row
+  ldr x1, [x26, #392]
+  cbnz x1, loaded_text
   str x0, [x26, #56]
   mov w0, #82
   strb w0, [x25]
@@ -154,13 +186,23 @@ file_resume:
   strb w0, [x25, #2]
   strb wzr, [x25, #3]
   b submit_row
+source_read_error:
+  ldr x0, [x26, #392]
+  cbnz x0, load_io_error
+  b io_error
 file_overflow:
+  ldr x0, [x26, #392]
+  cbnz x0, load_overflow
   adr x2, overflow_message
   b file_error
 file_direct:
+  ldr x0, [x26, #392]
+  cbnz x0, load_direct
   adr x2, direct_message
   b file_error
 file_invalid:
+  ldr x0, [x26, #392]
+  cbnz x0, load_invalid
   adr x2, ascii_message
 file_error:
   ldr x0, [x26, #128]
@@ -173,11 +215,12 @@ file_error:
   mov x19, #1
   b cleanup⸩
 
-def program (banner : List UInt8) (bar : Nat → String) : Kraken.AArch64.Program :=
+def program (banner : List UInt8) (bar : Nat → String) (shortcut : String → String) : Kraken.AArch64.Program :=
   let bytes : Directive := .byteArray ⟨banner.toArray⟩
-  main ++ session banner ++ fileInput ++ AArch64.Keyboard.nativeCode ++
-    AArch64.Interpreter.nativeCode ++ handlers ++ screen ++ keyboard ++
-    messages ++ screenData bar ++ keys ++ ⸨prog|
+  main ++ session banner ++ fileInput ++ disk ++ AArch64.Keyboard.Files.parser ++
+    promptFiles ++ AArch64.Keyboard.nativeCode ++
+    AArch64.Interpreter.nativeTextCode ++ handlers ++ screen ++ pollKey ++ keyboard ++
+    messages ++ fileMessages ++ screenData bar ++ keys shortcut ++ ⸨prog|
     Lbanner:
       ❰bytes❱⸩
 

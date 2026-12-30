@@ -9,18 +9,61 @@ namespace GWBasic.Proofs.Interactive.Entry
 
 open GWBasic.Core GWBasic.AArch64
 open Kraken.AArch64 (XReg)
-open Reader (chars pos)
+open Reader (chars pos readAt wide pos_step char_code)
+
+set_option maxHeartbeats 1000000
+
+namespace Extended.Trim
+
+def region : Text.Block.Region where
+  cut pc := pc == textpc%L.scan
+  protect i := 256 ≤ i ∧ i < 65536
+
+noncomputable def exec := Text.Block.exec region
+
+theorem more {gas pc dst s t}
+    (h : Text.Block.atInstruction pc s = .ok (.internal, located dst t))
+    (inside : (region.cut pc || pc == Text.ImageIndex.pollPC) = false := by decide +kernel)
+    (low : Text.Block.Kept region s t := by intro i hi; rfl) :
+    exec (gas+1) pc s = exec gas dst t := Text.Block.more h inside low
+
+verify_text L.directInput .. L.scanPlain_4
+
+private theorem erase_space {gas i : Nat} {s : CPU.State} (small : i < 256)
+    (addr : s.get .X27 = .ofNat 64 i) :
+    exec (gas+1) textpc%L.inputTrim_32 (s.put .X0 0) =
+      exec gas textpc%L.inputTrim_36 ((s.put .X0 0).write (.ofNat 64 i) 0) := by
+  rw [more (textstep%L.inputTrim_32 _) (low := by
+    intro j hj
+    rw [get_put, ite_eq_right (by decide), addr]
+    exact write_other _ (by omega) hj.2 (by have := hj.1; omega) _), get_put, ite_eq_right (by decide),
+    addr, get_put, ite_eq_left rfl]
+  rfl
+
+end Extended.Trim
 
 namespace Trim
-
 verify_pc L.directInput .. L.scanPlain_4
+
+private theorem erase_space {gas i : Nat} {s : CPU.State} (_small : i < 256)
+    (addr : s.get .X27 = .ofNat 64 i) :
+    exec (gas+1) pc%L.inputTrim_32 (s.put .X0 0) =
+      exec gas pc%L.inputTrim_36 ((s.put .X0 0).write (.ofNat 64 i) 0) := by
+  rw [more (step%L.inputTrim_32 _), get_put, ite_eq_right (by decide),
+    addr, get_put, ite_eq_left rfl]
+  rfl
+
+end Trim
+
+both_images
+namespace Trim
 
 variable {s : CPU.State} {line text front : List UInt8} {w : Spec.Workspace}
   {n : Nat}
 
 theorem wide_eq (b : UInt8) {k : Nat} (small : k < 256) :
     CPU.widen b = .ofNat 64 k ↔ b.toNat = k := by
-  rw [← BitVec.toNat_inj, Reader.wide, BitVec.toNat_ofNat, Nat.mod_eq_of_lt (by omega)]
+  rw [← BitVec.toNat_inj, wide, BitVec.toNat_ofNat, Nat.mod_eq_of_lt (by omega)]
 
 private theorem at_end (ok : LineOK line) (h : Prepared w line s n)
     (sub : text <:+ line) (cursor : s.get .X2 = pos line text) (gas : Nat) :
@@ -29,7 +72,7 @@ private theorem at_end (ok : LineOK line) (h : Prepared w line s n)
       exec (gas + 4 + text.length * 6) pc%L.inputEnd s = exec gas pc%L.inputTrim t := by
   induction text generalizing s with
   | nil =>
-    obtain ⟨small, read⟩ := Reader.readAt ok h sub
+    obtain ⟨small, read⟩ := readAt ok h sub
     rw [List.length_nil, Nat.zero_mul, Nat.add_zero, more (step%L.inputEnd _), cursor, small,
       more (step%L.inputEnd_4 _), get_put, ite_eq_left rfl, read_put, read, more (step%L.inputEnd_8 _), more (step%L.inputEnd_12 _)]
     let t := compared ((s.put .X27 (pos line [])).put .X1 (CPU.widen 0)) .X1 0
@@ -45,10 +88,10 @@ private theorem at_end (ok : LineOK line) (h : Prepared w line s n)
   | cons b tail ih =>
     have nz : CPU.widen b ≠ 0 := by
       have hb := (ok.printable b (sub.subset List.mem_cons_self)).1
-      rw [Ne, ← BitVec.toNat_inj, Reader.wide]
+      rw [Ne, ← BitVec.toNat_inj, wide]
       change b.toNat ≠ 0
       omega
-    obtain ⟨small, read⟩ := Reader.readAt ok h sub
+    obtain ⟨small, read⟩ := readAt ok h sub
     let a := pos line (b :: tail)
     let t := compared ((s.put .X27 a).put .X1 (CPU.widen b)) .X1 0
     let u := t.put .X2 (pos line tail)
@@ -68,13 +111,13 @@ private theorem at_end (ok : LineOK line) (h : Prepared w line s n)
       exact nz
     rw [ite_eq_right test, more (step%L.inputEnd_16 _),
       show t.get .X2 = pos line (b :: tail) by simp [t, get_compared, get_put, cursor],
-      Reader.pos_step sub, more (step%L.inputEnd_20 _)]
+      pos_step sub, more (step%L.inputEnd_20 _)]
     exact run
 
 private def trimmed (xs : List UInt8) := (xs.dropWhile (· == 32)).reverse
 
 private theorem eqSpace (b : UInt8) : CPU.widen b = 32 ↔ b = 32 := by
-  rw [← BitVec.toNat_inj, Reader.wide, ← UInt8.toNat_inj]
+  rw [← BitVec.toNat_inj, wide, ← UInt8.toNat_inj]
   rfl
 
 private theorem backwards (rev : List UInt8) (ok : LineOK (front ++ rev.reverse))
@@ -134,9 +177,8 @@ private theorem backwards (rev : List UInt8) (ok : LineOK (front ++ rev.reverse)
     rw [run]
     by_cases space : b = 32
     · have off : ¬(!u.equal) = true := fun yes => (test.mp yes) space
-      rw [ite_eq_right off, more (step%L.inputTrim_28 _), more (step%L.inputTrim_32 _), get_put, ite_eq_right (by decide),
-        show u.get .X27 = a by simp [u, get_compared, get_put],
-        get_put, ite_eq_left rfl, more (step%L.inputTrim_36 _)]
+      rw [ite_eq_right off, more (step%L.inputTrim_28 _), erase_space length
+          (show u.get .X27 = a by simp [u, get_compared, get_put]), more (step%L.inputTrim_36 _)]
       let v := u.put .X0 0
       have before : Prepared w (xs ++ [b]) v n := by
         refine ready.keep rfl ?_
@@ -160,7 +202,7 @@ private theorem same_chars (xs : List UInt8) :
   have space : ((· == ' ') ∘ fun b : UInt8 => Char.ofNat b.toNat) = (· == 32) := by
     funext b
     apply Bool.eq_iff_iff.mpr
-    simp only [Function.comp_apply, beq_iff_eq, ← Char.toNat_inj, Reader.char_code, ← UInt8.toNat_inj]
+    simp only [Function.comp_apply, beq_iff_eq, ← Char.toNat_inj, char_code, ← UInt8.toNat_inj]
     rfl
   unfold chars trimmed Spec.Tokenizer.trim
   rw [List.map_reverse, ← List.map_reverse (l := xs), List.dropWhile_map, space]
@@ -178,18 +220,18 @@ private theorem finish (h : Prepared w line s n) (gas : Nat) :
 /-- Gas available at the scan loop even for a full line. -/
 def budget := Reader.available - (16 * capacity + 11)
 
-theorem prepare (sc : Scanner w line) (ok : LineOK line) :
+theorem prepare {reserved} (sc : Scanner w line reserved Reader.available) (ok : LineOK line) :
     ∃ (xs : List UInt8) (i : Nat) (t : CPU.State) (g : Nat),
       chars xs = Spec.Tokenizer.trim (chars sc.text) ∧ LineOK xs ∧
       Context w (sc.number.getD 65535) t ∧
       i + xs.length ≤ capacity ∧ bytesAt t i (xs ++ [0]) ∧
       t.get .X2 = .ofNat 64 i ∧ t.get .X3 = 61440 ∧ t.get .X12 = 0 ∧
-      budget ≤ g ∧ sc.run = exec g pc%L.scan t := by
+      budget ≤ g ∧ exec sc.gas pc%L.directInput sc.state = exec g pc%L.scan t := by
   have len := Nat.le_trans sc.suffix.length_le ok.bound
-  have enough := sc.enough
+  have enough : Reader.available ≤ sc.gas := sc.enough
   have reserve : budget + 11 + sc.text.length * 16 ≤ sc.gas := by
-    unfold budget Reader.available slice capacity
-    unfold Reader.available slice capacity at enough
+    have large : 5000 ≤ Reader.available := by decide
+    unfold budget capacity
     unfold capacity at len
     omega
   obtain ⟨gas, floor, steps⟩ : ∃ gas, budget ≤ gas ∧
@@ -232,8 +274,10 @@ theorem prepare (sc : Scanner w line) (ok : LineOK line) :
     ok.printable b (sc.suffix.subset (sub.subset hb))⟩,
     ready.toContext,
     fits, mem.2, x2.trans cursor, x3, x12, by omega, ?_⟩
-  rw [Scanner.run, steps, more (step%L.directInput _)]
+  rw [steps, more (step%L.directInput _)]
   exact run.trans (run'.trans done)
 
 end Trim
+end_images
+
 end GWBasic.Proofs.Interactive.Entry

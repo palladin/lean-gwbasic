@@ -1,6 +1,9 @@
 import GWBasic.Proofs.Interactive.GoSpaces
 
-namespace GWBasic.Proofs.Interactive.Entry.Scan.Names.Go
+namespace GWBasic.Proofs.Interactive.Entry.Scan
+
+both_images
+namespace Names.Go
 
 open GWBasic.Core GWBasic.AArch64
 open Kraken.AArch64 (XReg)
@@ -13,7 +16,7 @@ verify_decision boundary L.expectO_32 .. L.checkGotoSuffix_20
 variable {w : Environment} {n i k gas : Nat} {xs out rest : List UInt8}
   {target : Bool} {s : CPU.State}
 
-theorem Probe.test {d : Decision} (code : d.Valid)
+theorem Probe.test {d : Decision} (code : d.Valid exec)
     (h : Probe w n i xs out target k rest s)
     (val : s.get .X1 = CPU.widen (rest.headD 0)) {pc : Int64}
     (which : ∀ y, (d.eval (CPU.widen (rest.headD 0)) y).1 = pc)
@@ -50,7 +53,7 @@ private theorem follows (b : UInt8) (v : Word) : (boundary.eval (CPU.widen b) v)
   exact check b
 
 def Result (w : Environment) (n : Nat) (xs out : List UInt8) (target : Bool)
-    (reserve : Nat) (run : Cycle Model.State) : Option (List UInt8) → Prop
+    (reserve : Nat) (run : Outcome) : Option (List UInt8) → Prop
   | none => Reached w n xs (raw out) target pc%L.scan (reserve + allowance xs) run
   | some tail => Reached w n tail (out ++ [137]) true pc%L.scan (reserve + allowance tail) run
 
@@ -75,10 +78,10 @@ theorem Probe.accept (h : Probe w n i xs out target k rest s) (gas : Nat) :
     simp [t, get_put, h.start]
   have write : Substitute pc%L.wideGoto_4 pc%L.scanTarget 137 := by
     intro g u
-    rw [Entry.more (step%L.wideGoto_4 _), Entry.more (step%L.wideGoto_8 _), Entry.more (step%L.wideGoto_12 _), Entry.more (step%L.wideGoto_16 _), Entry.more (step%L.wideGoto_20 _)]
+    rw [more (step%L.wideGoto_4 _), more (step%L.wideGoto_8 _), more (step%L.wideGoto_12 _), more (step%L.wideGoto_16 _), more (step%L.wideGoto_20 _)]
     simp [substituted, CPU.widen, get_put, get_write]
     rfl
-  rw [Entry.more (step%L.wideGoto _), write, Entry.more (step%L.scanTarget _)]
+  rw [more (step%L.wideGoto _), write, more (step%L.scanTarget _)]
   exact ⟨_, gas, _, (substitute ready start (by decide) 137).setMode true, Nat.le_refl _, rfl⟩
 
 private theorem width (h : Probe w n i xs out target k rest s) (gas : Nat) :
@@ -131,4 +134,7 @@ theorem checkBoundary (h : Probe w n i xs out target k rest s)
     obtain ⟨j, g, v, kept, spare, go⟩ := seen.accept k
     exact ⟨j, g, v, kept, by unfold allowance; omega, go⟩
 
-end GWBasic.Proofs.Interactive.Entry.Scan.Names.Go
+end Names.Go
+end_images
+
+end GWBasic.Proofs.Interactive.Entry.Scan

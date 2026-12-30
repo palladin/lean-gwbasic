@@ -2,12 +2,15 @@ import GWBasic.Proofs.Interactive.Format.Interval
 
 /-! The shared absolute-value rounding routine for display and CINT. -/
 
-namespace GWBasic.Proofs.Interactive.Entry.Format
+namespace GWBasic.Proofs.Interactive.Entry
+
+both_images_in Scan.Extended
+namespace Format
 
 open GWBasic.AArch64
 open Kraken.AArch64 (XReg)
 open Spec.MBF
-open Packed
+open_packed
 
 variable {p : Precision} {x : Magnitude} {s t : CPU.State} {gas reserve : Nat}
 
@@ -22,7 +25,7 @@ private theorem shift (n e : Nat) (exp : (s.get .X14).toNat = e)
       Frame s t shiftRegs ∧ (t.get .X17).toNat = (s.get .X17).toNat / 2^n := by
   induction n generalizing s with
   | zero =>
-    segment_pc L.shiftToUnits .. L.shiftToUnits_4
+    scan_segment L.shiftToUnits .. L.shiftToUnits_4
     rw [ite_eq_left (by simp [compared_ge, BitVec.le_def, lim, exp])]
     exact ⟨_, rfl, Frame.refl.cmp, by simp [get_compared]⟩
   | succ n ih =>
@@ -30,9 +33,9 @@ private theorem shift (n e : Nat) (exp : (s.get .X14).toNat = e)
         Frame s t shiftRegs ∧ (t.get .X17).toNat = (s.get .X17).toNat/2 ∧
         (t.get .X20).toNat = e+n := by
       rw [show gas+5*(n+1)+2 = gas+5*n+2+5 by omega]
-      segment_pc L.shiftToUnits .. L.shiftToUnits_4
+      scan_segment L.shiftToUnits .. L.shiftToUnits_4
       rw [ite_eq_right (by simp [compared_ge, BitVec.le_def, lim, exp])]
-      segment_pc L.shiftToUnits_8 .. L.shiftToUnits_16
+      scan_segment L.shiftToUnits_8 .. L.shiftToUnits_16
       refine ⟨_, rfl, ?_, ?_, ?_⟩
       · keep_registers
       · simp [get_put, get_compared, two, BitVec.toNat_udiv]
@@ -48,11 +51,11 @@ private theorem shift (n e : Nat) (exp : (s.get .X14).toNat = e)
 private theorem prepare (code : s.get .X15 = widthCode p) (gas : Nat) :
     ∃ g t, gas ≤ g ∧ segment (gas+5) pc%L.nearest s = segment g pc%L.shiftToUnits t ∧
       Frame s t [.X0,.X20] ∧ (t.get .X20).toNat = 128 + p.width + 7 ∧ t.get .X0 = 2 := by
-  segment_pc L.nearest .. L.nearest_8
+  scan_segment L.nearest .. L.nearest_8
   cases p with
   | single =>
     rw [ite_eq_right (by simp [compared_eq, get_put, code, widthCode])]
-    segment_pc L.nearest_12 .. L.nearestShift
+    scan_segment L.nearest_12 .. L.nearestShift
     refine ⟨_, _, Nat.le_refl _, rfl, ?_, ?_, ?_⟩
     · keep_registers
     all_goals simp [get_put, Precision.width]
@@ -84,7 +87,7 @@ theorem nearestCore (p : Precision) (exp : (s.get .X14).toNat = x.e.toNat)
   have add : ((v.get .X17) + 1).toNat = x.m / 2^shifts p x + 1 := by
     rw [BitVec.toNat_add, value, Nat.mod_eq_of_lt (by simp; omega)]; rfl
   rw [part]
-  segment_pc L.nearestRound .. L.nearestRound_8
+  scan_segment L.nearestRound .. L.nearestRound_8
   simp only [CPU.returnPC, get_put, show XReg.X17 ≠ .X30 by decide, show XReg.X17 ≠ .X0 by decide,
     ite_true, ite_false, fv.reg .X30 (by decide)]
   refine ⟨_, rfl, (fv.put (by decide)).put (by decide), ?_⟩
@@ -104,4 +107,7 @@ theorem nearest (regs : Number p x s) (lo : 0 ≤ x.e) (hi : x.e ≤ 128 + (p.wi
   rw [fr.ret] at done
   exact ⟨k, t, by omega, run.trans done, (fr.weaken (by decide)).trans (ft.weaken (by decide)), val⟩
 
-end GWBasic.Proofs.Interactive.Entry.Format
+end Format
+end_images
+
+end GWBasic.Proofs.Interactive.Entry

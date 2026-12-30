@@ -8,7 +8,31 @@ namespace GWBasic.Proofs.Interactive.Entry.Store
 open GWBasic.AArch64
 open Kraken.AArch64 (XReg)
 
-verify_pc L.clearVariables .. L.zeroScalar_20
+verify_pc L.clearVariables .. L.clearVariables_4
+
+abbrev scalarStart : Int64 := pc%L.clearVariables
+
+private theorem initScalars (gas : Nat) (s : CPU.State) :
+    exec (gas+2) scalarStart s = exec gas pc%L.zeroScalar ((s.put .X20 512).put .X19 0) := by
+  unfold scalarStart
+  execute_pc L.clearVariables .. L.clearVariables_4
+
+namespace Extended
+
+verify_text L.clearVariables_20 .. L.clearVariables_24
+
+abbrev scalarStart : Int64 := textpc%L.clearVariables_20
+
+private theorem initScalars (gas : Nat) (s : CPU.State) :
+    exec (gas+2) scalarStart s = exec gas textpc%L.zeroScalar ((s.put .X20 512).put .X19 0) := by
+  unfold scalarStart
+  store_pc L.clearVariables_20 .. L.clearVariables_24
+
+end Extended
+
+both_images
+
+verify_pc L.zeroScalar .. L.zeroScalar_20
 
 abbrev clearRegs : List XReg := [.X19, .X20, .X27]
 abbrev zeros : List UInt8 := List.replicate 364 0
@@ -46,16 +70,18 @@ private theorem zeroScalar (gas count : Nat) (stop : i+count+1 = 876)
       exact ⟨_, run, wr.join next⟩
 
 theorem clearVariables (gas : Nat) (s : CPU.State) :
-    ∃ t, exec (gas+1823) pc%L.clearVariables s = exec gas (CPU.returnPC s .X30) t ∧
+    ∃ t, exec (gas+1823) scalarStart s = exec gas (CPU.returnPC s .X30) t ∧
       Writes s t 512 zeros clearRegs := by
   let a := (s.put .X20 512).put .X19 0
   have fr : Frame s a clearRegs := by unfold a; keep_registers
   obtain ⟨t, run, wr⟩ := zeroScalar (s := a) (i := 512) (gas+1) 363 rfl
     (by simp [a, get_put]) (by simp [a, get_put])
   refine ⟨t, ?_, wr.before fr⟩
-  execute_pc L.clearVariables .. L.clearVariables_4
+  rw [initScalars]
   refine run.trans ?_
   rw [more (step%L.zeroScalar_20 _), (wr.before fr).ret]
+
+end_images
 
 theorem fresh {ls : List Spec.Line} {n : Nat}
     (fits : (records ls).length ≤ 60300) (current : s.get .X9 = .ofNat 64 n)

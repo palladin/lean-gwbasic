@@ -1,5 +1,6 @@
 import GWBasic.Core.Execution
 import GWBasic.Core.Display
+import App.Files
 
 /-! A keyboard and text display for both interactive backends. -/
 
@@ -11,6 +12,7 @@ private structure KeyboardIO where
   previousCR : IO.Ref Bool
   queued : IO.Ref (Std.Queue UInt8)
   lineLength : IO.Ref Nat
+  pendingPoll : IO.Ref Bool
 
 /-- The terminal uses VMIN=VTIME=0. Read without blocking at a statement
 boundary. Preserve typeahead for the editor. Piped transcripts consume
@@ -62,7 +64,26 @@ private def escape (kb : KeyboardIO) : IO Unit := do
   let expansion := shortcut code
   if !expansion.isEmpty then prepend kb expansion.toUTF8.data.toList
 
+/-- A terminal poll returns immediately. For a redirected key script put
+one idle poll before each byte, so a drain loop cannot discard future input. -/
+private def pollKey (kb : KeyboardIO) : IO Poll := do
+  (← IO.getStdout).flush
+  if !kb.terminal && !(← kb.pendingPoll.get) then
+    kb.pendingPoll.set true
+    return .idle
+  kb.pendingPoll.set false
+  let some b ← pollByte kb | do
+    if !kb.terminal then return .closed
+    IO.sleep 5
+    return .idle
+  let cr ← kb.previousCR.get
+  kb.previousCR.set (b == 13)
+  if cr && b == 10 then return .idle
+  if b == 3 || b == 4 then return .closed
+  return .byte (if b == 10 then 13 else b)
+
 private def readKey (kb : KeyboardIO) : IO Key := do
+  kb.pendingPoll.set false
   (← IO.getStdout).flush
   repeat
     let some b ← pollByte kb | do
@@ -120,10 +141,21 @@ private def handle (kb : KeyboardIO) (trace : Bool) :
     kb.lineLength.set 0
     if trace then IO.println "clearScreen" else clearDisplay
     handle kb trace (k ())
+  | .impure .pollKey k => do
+    let key ← pollKey kb
+    if trace then IO.println s!"pollKey {repr key}"
+    handle kb trace (k key)
   | .impure .readKey k => do
     let key ← readKey kb
     if trace then IO.println s!"readKey {showKey key}"
     handle kb trace (k key)
+  | .impure (.loadText path) k => do
+    if trace then IO.println s!"loadText {repr path}"
+    handle kb trace (k (← loadText path))
+  | .impure (.saveText path text) k => do
+    let saved ← saveText path text
+    if trace then IO.println s!"saveText {repr path} {text.utf8ByteSize} bytes {saved}"
+    handle kb trace (k saved)
   | .impure (.writeByte byte) k => do
     kb.lineLength.modify (updateLength · byte)
     if trace then IO.println s!"writeByte {byte}"
@@ -142,7 +174,7 @@ the same transitions one at a time without imposing a total key limit. -/
 private def drive (transition : σ → Cycle σ) (initial : σ)
     (steps : Option Nat) (trace : Bool) : IO UInt32 := do
   let input ← IO.getStdin
-  let kb : KeyboardIO := ⟨input, ← input.isTty, ← IO.mkRef false, ← IO.mkRef ∅, ← IO.mkRef 0⟩
+  let kb : KeyboardIO := ⟨input, ← input.isTty, ← IO.mkRef false, ← IO.mkRef ∅, ← IO.mkRef 0, ← IO.mkRef false⟩
   if let some fuel := steps then
     match ← handle kb trace ((loop transition initial).run fuel) with
     | .done result => return ← finish trace result
@@ -168,22 +200,28 @@ private def withKeyboard (trace : Bool) (action : IO UInt32) : IO UInt32 := do
     discard <| stty #[saved]
 
 /-- File programs can enter the same line editor through INPUT. -/
-def withInput (action : IO Key → IO UInt32) : IO UInt32 := do
+def withInput (action : IO Key → IO Poll → IO UInt32) : IO UInt32 := do
   let input ← IO.getStdin
-  let kb : KeyboardIO := ⟨input, ← input.isTty, ← IO.mkRef false, ← IO.mkRef ∅, ← IO.mkRef 0⟩
+  let kb : KeyboardIO := ⟨input, ← input.isTty, ← IO.mkRef false, ← IO.mkRef ∅, ← IO.mkRef 0, ← IO.mkRef false⟩
   let saved ← IO.mkRef (none : Option String)
   let restore := do
     if let some flags ← saved.get then
       discard <| stty #[flags]
       saved.set none
-  let next := do
+  let prepare := do
     if kb.terminal && (← saved.get).isNone then
       saved.set (some (← stty #["-g"]))
       discard <| stty #["-icanon", "-echo", "-isig", "-icrnl", "-ixon", "min", "0", "time", "0"]
+  let next := do
+    prepare
     let key ← readKey kb
     if key == .enter || key == .eof then restore
     return key
-  try action next finally restore
+  try action next (do prepare; pollKey kb)
+  finally
+    if kb.terminal && (← (← IO.getStdout).isTty) then
+      (← IO.getStdout).putStr "\x1b[0m\x1b[r\x1b[?25h"
+    restore
 
 def run (transition : σ → Cycle σ) (initial : σ) (steps : Option Nat)
     (trace : Bool) : IO UInt32 := do

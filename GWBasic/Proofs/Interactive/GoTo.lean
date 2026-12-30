@@ -4,7 +4,10 @@ import GWBasic.Proofs.Interactive.GoBoundary
 spaces and TO even when a name character follows directly. With one
 space the final boundary is required. -/
 
-namespace GWBasic.Proofs.Interactive.Entry.Scan.Names.Go
+namespace GWBasic.Proofs.Interactive.Entry.Scan
+
+both_images
+namespace Names.Go
 
 open GWBasic.Core GWBasic.AArch64
 open Reader (chars tokens)
@@ -35,7 +38,7 @@ private theorem readO (h : Probe w n i xs out target k rest s)
     | cons b tail =>
       obtain ⟨c, rfl⟩ := splitGas g 1
       rw [more (step%L.expectO_8 _)]
-      exact checkBoundary ready.more (by omega)
+      exact checkBoundary ready.advance (by omega)
   · exact ⟨i, g, t, ready.toTape, by omega, rfl⟩
 
 private theorem readT (h : Probe w n i xs out target k rest s)
@@ -52,7 +55,7 @@ private theorem readT (h : Probe w n i xs out target k rest s)
     | cons b tail =>
       obtain ⟨c, rfl⟩ := splitGas g 3
       rw [more (step%L.expectT_8 _), more (step%L.expectT_12 _), more (step%L.expectT_16 _), get_put, ite_eq_left rfl, read_put]
-      have answer := readO ready.more.read.1 ready.more.read.2 (gas := c) (reserve := reserve) (by omega)
+      have answer := readO ready.advance.read.1 ready.advance.read.2 (gas := c) (reserve := reserve) (by omega)
       simpa only [read20, get_put, ite_true, read_put, List.tail_cons] using answer
   · exact ⟨i, g, t, ready.toTape, by omega, rfl⟩
 
@@ -129,7 +132,7 @@ theorem check (h : Candidate w n i xs out [71,79] target s)
     ∃ choice : Option (List UInt8),
       spacedGoto (chars xs) = choice.map chars ∧
       (∀ ys, choice = some ys → ys <:+ xs) ∧
-      Result w n xs out target reserve (exec gas pc%L.scan_after_MOD_52 s) choice := by
+      Result w n xs out target reserve (exec gas goSuffix s) choice := by
   obtain ⟨count, tail, parts, first⟩ := split_input xs
   have bound := h.bound
   unfold capacity at bound
@@ -156,7 +159,7 @@ theorem check (h : Candidate w n i xs out [71,79] target s)
       exact fun _ eq => ne (List.cons.inj eq).1
   | succ k =>
     have yes : xs.headD 0 = 32 := by rw [parts, List.replicate_succ, List.cons_append]; rfl
-    rw [ite_eq_left yes, more (step%L.scan_after_MOD_68 _)]
+    rw [ite_eq_left yes, more (goStep68 _)]
     subst xs
     obtain ⟨v, seen, head, go⟩ := spaces (k+1) look first g
     rw [go]
@@ -165,4 +168,7 @@ theorem check (h : Candidate w n i xs out [71,79] target s)
       (suffix eq).trans (List.suffix_append _ _), ?_⟩
     exact readT seen head (by omega)
 
-end GWBasic.Proofs.Interactive.Entry.Scan.Names.Go
+end Names.Go
+end_images
+
+end GWBasic.Proofs.Interactive.Entry.Scan

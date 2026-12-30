@@ -12,7 +12,7 @@ theorem swap (b : Bool) (x y : Int64) :
     (if !b then x else y) = (if b then y else x) := by cases b <;> rfl
 
 macro "check_skip " x:term:max y:term:max next:term:max : tactic => `(tactic| (
-  refine Test.Chain.cons (next := $next) ?_ ?_
+  refine Test.Checks.cons (next := $next) ?_ ?_
   · intro gas s
     rw [internal ($x _), internal ($y _)]
     exact congrArg (fun pc => segment gas pc _) (swap _ _ _)))

@@ -3,7 +3,10 @@ import GWBasic.Proofs.Interactive.Packed.Scalar
 /-! The integer reader takes a two's-complement word and leaves its
 absolute value in X17 and its sign in X23. -/
 
-namespace GWBasic.Proofs.Interactive.Entry.Packed
+namespace GWBasic.Proofs.Interactive.Entry
+
+numeric_images
+namespace Packed
 
 open GWBasic.AArch64
 open Kraken.AArch64 (XReg)
@@ -22,7 +25,7 @@ private theorem combine (fits : i+1 < 65536) (bound : n ≤ 65535)
     (hi : s.get .X14 = CPU.widen (n >>> 8).toUInt8) (gas : Nat) :
     ∃ t, segment (gas+4) pc%L.readInt16 s = segment gas pc%L.readInt16_16 t ∧ Frame s t decodeRegs ∧
       t.get .X17 = .ofNat 64 n ∧ t.get .X23 = s.get .X23 := by
-  segment_pc L.readInt16 .. L.readInt16_12
+  scan_segment L.readInt16 .. L.readInt16_12
   refine ⟨_, rfl, ?_, ?_, ?_⟩
   · keep_registers
   · simp only [get_put, read_put, pos, previous, small_mask (by omega : i < 65536), lo, hi,
@@ -45,7 +48,7 @@ private theorem magnitude {n : Int16} (gas : Nat) (zero : s.get .X23 = 0)
     have load : a.get .X17 = .ofNat 64 n.toUInt16.toNat := by simp [a, get_put, val]
     rw [decide_eq_true_eq, eq, load, Store.ofNat_ge (by decide) (by omega)]
   have step : segment (gas+8) pc%L.readInt16_16 s = segment (gas+5) (if !b.ge then pc%L.packedDone else pc%L.readInt16_28) b := by
-    segment_pc L.readInt16_16 .. L.readInt16_24
+    scan_segment L.readInt16_16 .. L.readInt16_24
     rw [BitVec.shiftLeft_zero]
   have link : CPU.returnPC b .X30 = CPU.returnPC s .X30 := by rw [CPU.returnPC, init.reg _ (by decide)]; rfl
   have word : b.get .X17 = .ofNat 64 n.toUInt16.toNat := by simp [b, a, get_compared, get_put, val]
@@ -60,7 +63,7 @@ private theorem magnitude {n : Int16} (gas : Nat) (zero : s.get .X23 = 0)
     · rw [word, BitVec.toNat_ofNat, unsigned16 _ small]; omega
   · have set := test.mpr (by omega)
     rw [set, ite_eq_right (by decide)]
-    segment_pc L.readInt16_28 .. L.packedDone
+    scan_segment L.readInt16_28 .. L.packedDone
     have neg : n.toInt < 0 := by rw [int16, ite_eq_right small]; omega
     let t := (((b.put .X23 1).put .X0 65535).put .X17 (65535 - b.get .X17)).put .X17
       (65535 - b.get .X17 + 1)
@@ -95,4 +98,7 @@ theorem readInteger (n : Int16) (gas : Nat) (fits : i+2 ≤ 65536) (len : s.get 
   rw [link] at run
   exact ⟨g, t, left, pre.trans (go.trans run), frame, pos', neg, (frame.reg _ (by decide)).trans len, val⟩
 
-end GWBasic.Proofs.Interactive.Entry.Packed
+end Packed
+end_images
+
+end GWBasic.Proofs.Interactive.Entry

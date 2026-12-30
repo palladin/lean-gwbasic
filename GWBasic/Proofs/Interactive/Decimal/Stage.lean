@@ -3,7 +3,9 @@ import GWBasic.Proofs.Interactive.Decimal.Counters
 /-! Whole digits are tentatively copied to the output, in case this
 literal is a line reference. A numeric token will rewind X3. -/
 
-namespace GWBasic.Proofs.Interactive.Entry.Scan.Decimal
+namespace GWBasic.Proofs.Interactive.Entry.Scan
+
+decimal_images
 
 open GWBasic.AArch64
 open Kraken.AArch64 (XReg)
@@ -21,7 +23,7 @@ def writeDigit (s : CPU.State) :=
 
 theorem write_digit (s : CPU.State) (gas : Nat) :
     exec (gas+4) pc%L.keepWhole s = exec gas pc%L.significantDigit (writeDigit s) := by
-  execute_pc L.keepWhole .. L.keepWhole_12
+  scan_pc L.keepWhole .. L.keepWhole_12
   simp [get_put, get_write, writeDigit]
 
 theorem stage_digit (h : Tape w n i (b :: xs) out target s)
@@ -40,21 +42,23 @@ theorem stage_digit (h : Tape w n i (b :: xs) out target s)
 theorem same_cursor (h : Tape w n i xs (out ++ stage none ds) target s)
     (regs : Registers i out none ds s) :
     s.get .X23 = s.get .X3 ↔ (strip ds).length = 0 := by
-  have room := h.room
+  have baseBound : stagingBase ≤ 63600 := by decide
+  have room : stagingBase + (out ++ stage none ds).length < 65536 := h.room
   simp only [stage, Option.getD_none, List.length_append] at room
-  rw [regs.start, h.dest, ← BitVec.toNat_inj]
+  have dest : s.get .X3 = .ofNat 64 (stagingBase + (out ++ stage none ds).length) := h.dest
+  rw [regs.start, dest, ← BitVec.toNat_inj]
   simp only [stage, Option.getD_none, List.length_append, BitVec.toNat_ofNat,
-    Nat.mod_eq_of_lt (show 61440 + out.length < 2^64 from by omega),
-    Nat.mod_eq_of_lt (show 61440 + (out.length + (strip ds).length) < 2^64 from by omega)]
+    Nat.mod_eq_of_lt (show stagingBase + out.length < 2^64 from by omega),
+    Nat.mod_eq_of_lt (show stagingBase + (out.length + (strip ds).length) < 2^64 from by omega)]
   omega
 
 private theorem leading_test (s : CPU.State) (gas : Nat) :
     ∃ g t, gas ≤ g ∧ Frame s t [] ∧ exec (gas+4) pc%L.literalDigit_8 s =
       exec g (if s.get .X23 = s.get .X3 ∧ s.get .X1 = 48 then pc%L.significantDigit else pc%L.keepWhole) t := by
-  execute_pc L.literalDigit_8 .. L.literalDigit_12
+  scan_pc L.literalDigit_8 .. L.literalDigit_12
   by_cases zero : s.get .X1 = 48#64
   · rw [ite_eq_right (by simp [compared_eq, zero])]
-    execute_pc L.literalDigit_16 .. L.literalDigit_20
+    scan_pc L.literalDigit_16 .. L.literalDigit_20
     refine ⟨gas, compared (compared s .X1 48) .X23 (s.get .X3), Nat.le_refl _, Frame.refl.cmp.cmp, ?_⟩
     simp [compared_eq, get_compared, zero]
   · rw [ite_eq_left (by simp [compared_eq, zero])]
@@ -91,4 +95,6 @@ theorem whole_stage (h : Tape w n i (b :: xs) (out ++ stage none ds) target s)
     exact ⟨k, writeDigit t, by omega, rfl, stage_digit ready ((fr.reg _ (by decide)).trans val),
       fun r hr => (write_keep _ r hr).trans (fr.reg r (by simp))⟩
 
-end GWBasic.Proofs.Interactive.Entry.Scan.Decimal
+end_images
+
+end GWBasic.Proofs.Interactive.Entry.Scan

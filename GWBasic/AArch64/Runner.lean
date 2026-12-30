@@ -33,16 +33,19 @@ def submitted (t : MachineState) : Option (List UInt8) :=
 
 def executeWith (image : Machine.Image) (device : Device) (gas : Nat) :=
   advance (Machine.transition device image)
-    accept State.running (fun t => { t with pc := offset 1 }) gas
+    accept State.running (fun t => { t with pc := offset 1 }) (fun _ s => s) gas
 
-def cycleWith (image : Machine.Image) (device : Device) (gas : Nat) : State → Cycle State
+def cycleUsing (run : Capture → MachineState → Cycle State) : State → Cycle State
   | .input editor work =>
     if Keyboard.PC.decode editor.pc = .ready then
       match submitted editor with
-      | some line => executeWith image device gas none (Machine.submit work line)
+      | some line => run none (Machine.submit work line)
       | none => .pure (.done (.error (.cpu "Invalid submitted line buffer")))
     else mapNext (fun e => .input e work) (Keyboard.cycle editor)
-  | .running cap work => executeWith image device gas cap work
+  | .running cap work => run cap work
+
+def cycleWith (image : Machine.Image) (device : Device) (gas : Nat) : State → Cycle State :=
+  cycleUsing (executeWith image device gas)
 
 def execute := executeWith program .terminal slice
 def cycle := cycleWith program .terminal slice

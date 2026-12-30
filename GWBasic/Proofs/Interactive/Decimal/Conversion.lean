@@ -4,7 +4,9 @@ import GWBasic.Proofs.Interactive.Decimal.Select
 decimal power is biased by 1024 while X8 still includes the dot.
 A nonzero explicit exponent can require up to 86 scaling steps. -/
 
-namespace GWBasic.Proofs.Interactive.Entry.Scan.Decimal
+namespace GWBasic.Proofs.Interactive.Entry.Scan
+
+decimal_images
 
 open GWBasic.AArch64 GWBasic.Core
 open Kraken.AArch64 (XReg)
@@ -19,8 +21,8 @@ open Spec.Tokenizer (Suffix suffix)
 variable {reserve : Nat} {tail : List UInt8} {wide : Bool} {z : Int}
 
 def Written (w : Environment) (n : Nat) (out tail : List UInt8) (reserve : Nat)
-    (answer : Spec.Value × Bool) (run : Cycle Model.State) : Prop :=
-  ∃ rest, Reached w n tail (out ++ tokenBytes (.numeric answer.1)) false pc%L.scan
+    (answer : Spec.Value × Bool) (run : Outcome) : Prop :=
+  ∃ rest, Delivered (afterWarning w answer.2) n tail out answer.1
     (reserve + 4 + allowance tail) rest ∧ run = if answer.2 then warning rest else rest
 
 theorem Written.emit {run} {ending : Suffix}
@@ -37,7 +39,7 @@ def conversionCost (z : Int) (places : Nat) :=
 def IntegerBuilder : Prop :=
   ∀ {w n i tail out staged s gas reserve num},
     Tape w n i tail (out ++ staged) false (reset s) →
-    s.get .X23 = .ofNat 64 (61440 + out.length) → (s.get .X17).toNat = num → num < 32768 →
+    s.get .X23 = .ofNat 64 (stagingBase + out.length) → (s.get .X17).toNat = num → num < 32768 →
     out.length + 9 + 9 * tail.length ≤ 4095 →
     reserve + 4 + allowance tail + 1100 ≤ gas →
     Written w n out tail reserve (.integer num.toInt16, false) (exec gas pc%L.literalDefault_28 s)
@@ -45,7 +47,7 @@ def IntegerBuilder : Prop :=
 def FloatBuilder : Prop :=
   ∀ {w n i tail out staged s gas reserve num z prec places},
     Tape w n i tail (out ++ staged) false (reset s) →
-    s.get .X23 = .ofNat 64 (61440 + out.length) →
+    s.get .X23 = .ofNat 64 (stagingBase + out.length) →
     Coefficient (s.get .X17) (s.get .X21) num →
     s.get .X8 = .ofNat 64 places → places ≤ 256 →
     s.get .X15 = widthCode prec → s.get .X16 = bias z →
@@ -131,7 +133,7 @@ theorem force_number (build : FloatBuilder)
   have fr : Frame s t [.X4] := Frame.refl.put (by decide)
   have regs := fields.frame fr
   rw [force_value, ← places_eq]
-  execute_pc L.forcePrecision .. L.forcePrecision_4
+  scan_pc L.forcePrecision .. L.forcePrecision_4
   exact build (z := 0) (mark_next h) regs.start regs.value regs.point
     (places_bound regs (saved_size (mark_next h) |> Nat.le_trans (Nat.le_succ i)))
     ((fr.reg _ (by decide)).trans code) ((fr.reg _ (by decide)).trans power)
@@ -164,4 +166,6 @@ theorem exponent_number (build : FloatBuilder)
   unfold conversionCost
   split <;> omega
 
-end GWBasic.Proofs.Interactive.Entry.Scan.Decimal
+end_images
+
+end GWBasic.Proofs.Interactive.Entry.Scan

@@ -14,6 +14,23 @@ example : Agree (AArch64.Model.session AArch64.Model.boot).run (runKraken initia
 
 open GWBasic.Proofs GWBasic.Proofs.Interactive
 
+-- These are the interactive runners used by the text-mode CLI.
+example :
+    Agree (Spec.Session.runText {}).run
+      (AArch64.Console.runKraken AArch64.Console.initial).run :=
+  Proofs.Text.interpreter_correct
+
+example (f : Nat) :
+    (Spec.Session.runText {}).run f =
+      (AArch64.Console.runKraken AArch64.Console.initial).run f :=
+  (Proofs.Text.interpreter_correspond f f).same rfl
+
+example (n f g : Nat) (fuel : f ≥ n ∧ g ≥ n) :
+    Complete (takeEvents n ((Spec.Session.runText {}).run f)) ∧
+    takeEvents n ((Spec.Session.runText {}).run f) =
+      takeEvents n ((AArch64.Console.runKraken AArch64.Console.initial).run g) :=
+  (Proofs.Text.interpreter_correspond f g).prefixes n fuel.1 fuel.2
+
 -- The dispatcher checks the handlers against the linked instructions.
 open GWBasic.Proofs.Interactive.Entry.Flow
 example : Expression.Operators := Expression.operators
@@ -48,7 +65,7 @@ example (keys : List Key) (stops : List Bool) (n : Nat) : differs keys stops n =
 
 example :
     Agree (Spec.Session.run Spec.Session.boot).run (runKraken initial).run ↔
-      ¬ ∃ keys stops n, differs keys stops n = true :=
+      ¬ ∃ keys stops n polls reads writes, differs keys stops n polls reads writes = true :=
   interpreter_correct_iff_no_counterexample
 
 example (s : AArch64.CPU.State) (w : Spec.Workspace) (h : Stored w s) (n : Nat)

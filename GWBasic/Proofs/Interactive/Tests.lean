@@ -30,16 +30,18 @@ def select (fallback : Int64) (x : Word) : List Case → Int64
   | [] => fallback
   | c :: tail => if c.holds x then c.yes else select fallback x tail
 
-inductive Chain (r : XReg) (exitPC : Int64) : Int64 → List Case → Prop where
-  | nil : Chain r exitPC exitPC []
+inductive Checks {α : Type _} (go : Nat → Int64 → CPU.State → α) (r : XReg)
+    (exitPC : Int64) : Int64 → List Case → Prop where
+  | nil : Checks go r exitPC exitPC []
   | cons {c cs pc next}
-      (pair : ∀ gas s, segment (gas + 2) pc s =
-        segment gas (if c.holds (s.get r) then c.yes else next) (compared s r c.rhs))
-      (rest : Chain r exitPC next cs) : Chain r exitPC pc (c :: cs)
+      (pair : ∀ gas s, go (gas + 2) pc s =
+        go gas (if c.holds (s.get r) then c.yes else next) (compared s r c.rhs))
+      (rest : Checks go r exitPC next cs) : Checks go r exitPC pc (c :: cs)
 
-theorem Chain.runSegment {r pc exitPC cs} (chain : Chain r exitPC pc cs) (s : CPU.State) (gas : Nat) :
+theorem Checks.runSegment {α : Type _} {go : Nat → Int64 → CPU.State → α} {r pc exitPC cs}
+    (chain : Checks go r exitPC pc cs) (s : CPU.State) (gas : Nat) :
     ∃ (g : Nat) (t : CPU.State), gas ≤ g ∧ Frame s t [] ∧
-      segment (gas + cs.length * 2) pc s = segment g (select exitPC (s.get r) cs) t := by
+      go (gas + cs.length * 2) pc s = go g (select exitPC (s.get r) cs) t := by
   induction chain generalizing s with
   | nil => exact ⟨_, s, Nat.le_refl _, Frame.refl, rfl⟩
   | @cons c cs pc next pair _ ih =>
@@ -48,6 +50,8 @@ theorem Chain.runSegment {r pc exitPC cs} (chain : Chain r exitPC pc cs) (s : CP
     · exact ⟨_, compared s r c.rhs, Nat.le_add_right _ _, Frame.refl.cmp, rfl⟩
     · obtain ⟨g, t, enough, fr, run⟩ := ih (compared s r c.rhs)
       exact ⟨g, t, enough, Frame.refl.cmp.trans fr, run⟩
+
+abbrev Chain := Checks segment
 
 theorem Chain.run {r pc exitPC cs} (chain : Chain r exitPC pc cs) (s : CPU.State) (gas : Nat) :
     ∃ (g : Nat) (t : CPU.State), gas ≤ g ∧ Frame s t [] ∧
@@ -60,7 +64,7 @@ end Test
 /-- Prove one link, giving the CMP and branch lemma names and the
 fallthrough PC. The two instructions determine the condition. -/
 macro "test_pair " x:term:max y:term:max next:term:max : tactic => `(tactic| (
-  refine Test.Chain.cons (next := $next) ?_ ?_
+  refine Test.Checks.cons (next := $next) ?_ ?_
   · intro gas s
     rw [internal ($x _), internal ($y _)]
     rfl))

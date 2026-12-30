@@ -4,7 +4,10 @@ import GWBasic.Proofs.Interactive.Packed.Sticky
 single the high bit is tested against 2^32. For a double the word
 itself wraps, so the comparison uses the original mantissa. -/
 
-namespace GWBasic.Proofs.Interactive.Entry.Packed
+namespace GWBasic.Proofs.Interactive.Entry
+
+both_images_in Scan.Extended
+namespace Packed
 
 open GWBasic.AArch64
 open Kraken.AArch64 (XReg)
@@ -23,7 +26,7 @@ private theorem high (s : CPU.State) (gas : Nat) :
     ∃ t, Frame s t [.X0, .X14, .X20, .X21] ∧
       t.get .X14 = s.get .X14 + 3 ∧ t.get .X20 = s.get .X17 / 4 ∧
       (t.get .X21).toNat = (s.get .X17).toNat % 4 ∧ segment (gas+4) pc%L.multiplyTen s = segment gas pc%L.multiplyTen_16 t := by
-  segment_pc L.multiplyTen .. L.multiplyTen_12
+  scan_segment L.multiplyTen .. L.multiplyTen_12
   refine ⟨_, ?_, ?_, ?_, ?_, rfl⟩
   · keep_registers
   all_goals simp only [get_put, ite_true, reduceCtorEq, ite_false, remainder]
@@ -32,7 +35,7 @@ private theorem add (s : CPU.State) (gas : Nat) :
     ∃ t, Frame s t [.X17, .X19, .X20, .X22] ∧ (t.get .X17).toNat =
       ((s.get .X17).toNat + (s.get .X20).toNat) % 2^64 ∧ t.get .X19 = s.get .X17 ∧
       t.get .X20 = 1 ∧ t.get .X22 = 0 ∧ segment (gas+4) pc%L.multiplyTen_16 s = segment gas pc%L.multiplyTen_32 t := by
-  segment_pc L.multiplyTen_16 .. L.multiplyTen_28
+  scan_segment L.multiplyTen_16 .. L.multiplyTen_28
   refine ⟨_, ?_, ?_, ?_, ?_, ?_, rfl⟩
   · keep_registers
   all_goals simp [get_put, BitVec.toNat_add]
@@ -74,11 +77,11 @@ private theorem branch (h : Product prec x s) (ok : Normal prec x.m) (gas : Nat)
     ∃ g t, gas ≤ g ∧ segment (gas+6) pc%L.multiplyTen_32 s =
       segment g (if sum x.m ≥ 2^(prec.width+8) then pc%L.mulCarry else pc%L.sticky) t ∧
       Frame s t [.X19, .X22] ∧ (t.get .X22).toNat = sum x.m / 2^64 * 2^63 := by
-  segment_pc L.multiplyTen_32 .. L.multiplyTen_36
+  scan_segment L.multiplyTen_32 .. L.multiplyTen_36
   cases prec with
   | single =>
     rw [ite_eq_left (by simp [compared_eq, h.code, widthCode])]
-    segment_pc L.mulSingle .. L.mulSingle_8
+    scan_segment L.mulSingle .. L.mulSingle_8
     let a := (compared s .X15 4).put .X19 (s.get .X22 + (s.get .X20 <<< (32 : Nat)))
     let t := compared a .X17 (a.get .X19 <<< (0 : Nat))
     refine ⟨gas+1, t, by omega, ?_, (Frame.refl.cmp.put (by decide)).cmp, ?_⟩
@@ -90,14 +93,14 @@ private theorem branch (h : Product prec x s) (ok : Normal prec x.m) (gas : Nat)
       omega
   | double =>
     rw [ite_eq_right (by simp [compared_eq, h.code, widthCode])]
-    segment_pc L.multiplyTen_40 .. L.multiplyTen_44
+    scan_segment L.multiplyTen_40 .. L.multiplyTen_44
     simp only [compared_ge, get_compared, BitVec.shiftLeft_zero, decide_eq_true_eq,
       test_double h ok, ite_not]
     change ∃ g t, _ ∧ segment (gas+2) (if sum x.m ≥ 2^64 then pc%L.multiplyTen_48 else pc%L.sticky) _ =
       segment g (if sum x.m ≥ 2^64 then pc%L.mulCarry else pc%L.sticky) t ∧ _ ∧ _
     split
     · rename_i large
-      segment_pc L.multiplyTen_48 .. L.multiplyTen_52
+      scan_segment L.multiplyTen_48 .. L.multiplyTen_52
       refine ⟨gas, _, Nat.le_refl _, rfl, ?_, ?_⟩
       · keep_registers
       · simp [get_put, get_compared, h.zero, h.one]
@@ -122,7 +125,7 @@ private theorem adjusted (code : Product prec x s) (ok : Normal prec x.m) (gas :
   rw [run, adjust, delta]
   split
   · obtain ⟨k, rfl⟩ := splitGas g 4
-    segment_pc L.mulCarry .. L.mulCarry_12
+    scan_segment L.mulCarry .. L.mulCarry_12
     refine ⟨k, _, by omega, rfl, ?_, ?_, ?_, ?_⟩
     · exact ((((fr.weaken (by decide)).put (by decide)).put (by decide)).put
         (by decide)).put (by decide)
@@ -159,4 +162,7 @@ theorem multiply (regs : Number prec x s) (ok : Normal prec x.m) (gas : Nat) :
   split <;> rfl
 
 end Multiply
-end GWBasic.Proofs.Interactive.Entry.Packed
+end Packed
+end_images
+
+end GWBasic.Proofs.Interactive.Entry

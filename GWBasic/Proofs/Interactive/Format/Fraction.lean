@@ -3,12 +3,15 @@ import GWBasic.Proofs.Interactive.Format.Zeros
 /-! A fractional part has one decimal point, a possibly empty run
 of zeroes, and at least one significant digit. -/
 
-namespace GWBasic.Proofs.Interactive.Entry.Format
+namespace GWBasic.Proofs.Interactive.Entry
+
+both_images_in Scan.Extended
+namespace Format
 
 open GWBasic.AArch64
 open Kraken.AArch64 (XReg)
 open Spec.MBF
-open Packed (Number Normal Storable)
+open_packed
 
 variable {p : Precision} {x : Magnitude} {s t : CPU.State} {gas reserve : Nat}
 
@@ -25,7 +28,7 @@ verify_pc L.fixedTail .. L.fixedTail_4
 
 abbrev fractionRegs : List XReg := [.X0,.X3,.X16,.X19,.X20,.X27,.X30]
 
-private theorem point (pos : s.get .X19 = .ofNat 64 a) (lt : a < 64700) (gas : Nat) :
+private theorem point (pos : s.get .X19 = .ofNat 64 a) (lt : a < 65472) (gas : Nat) :
     ∃ t, segment (gas+6) pc%L.fixedFraction s = segment gas pc%L.leadingZeros t ∧
       Wrote s t a [46] [.X0,.X3,.X19,.X27] ∧ t.get .X3 = 0 ∧ t.get .X0 = 48 := by
   let r := (s.put .X3 0).put .X0 46
@@ -35,14 +38,14 @@ private theorem point (pos : s.get .X19 = .ofNat 64 a) (lt : a < 64700) (gas : N
   have last : Frame u (u.put .X0 48) [.X0] := Frame.refl.put (by decide)
   refine ⟨_, ?_, ((wr.weaken (by decide)).before (fr.weaken (by decide))).after
     (last.weaken (by decide)) (last.reg _ (by decide)), ?_, ?_⟩
-  · segment_pc L.fixedFraction .. L.fixedFraction_4
+  · scan_segment L.fixedFraction .. L.fixedFraction_4
     exact put.trans (internal (step%L.fixedFraction_20 _))
   · rw [last.reg _ (by decide), wr.reg _ (by decide)]; simp [r, get_put]
   · simp [get_put]
 
 theorem fraction (src : Input i cs s) (ne : cs ≠ [])
     (count : s.get .X16 = bias (-(n : Int))) (le : n ≤ 128)
-    (pos : s.get .X19 = .ofNat 64 a) (fit : a+1+n+cs.length ≤ 64700) (gas : Nat) :
+    (pos : s.get .X19 = .ofNat 64 a) (fit : a+1+n+cs.length ≤ 65472) (gas : Nat) :
     ∃ t, segment (gas+11+7*n+8*cs.length) pc%L.fixedFraction s = segment gas pc%L.formatSuffix t ∧
       Wrote s t a (46 :: glyphs (zeros n ++ cs)) fractionRegs ∧ t.get .X3 = 0 := by
   obtain ⟨b, init, first, flag, zero⟩ := point pos (by omega) (gas+1+1+8*cs.length+1+2+7*n)
@@ -60,4 +63,7 @@ theorem fraction (src : Input i cs s) (ne : cs ≠ [])
     exact (first.weaken (by decide)).join ((written.weaken (by decide)).join (out.weaken (by decide)))
   · rw [out.reg _ (by decide), written.reg _ (by decide), flag]
 
-end GWBasic.Proofs.Interactive.Entry.Format
+end Format
+end_images
+
+end GWBasic.Proofs.Interactive.Entry

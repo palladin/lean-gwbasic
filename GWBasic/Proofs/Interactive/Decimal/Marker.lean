@@ -3,7 +3,9 @@ import GWBasic.Proofs.Interactive.Decimal.Power
 /-! Suffix dispatch, including the exception for ELSE and EQV.
 After an E the machine inspects the next byte without consuming it. -/
 
-namespace GWBasic.Proofs.Interactive.Entry.Scan.Decimal
+namespace GWBasic.Proofs.Interactive.Entry.Scan
+
+decimal_images
 
 open GWBasic.AArch64 GWBasic.Core
 open Kraken.AArch64 (XReg)
@@ -74,14 +76,14 @@ private def suffixCases : List Test.Case :=
    ⟨.eq, 68, pc%L.exponentD⟩, ⟨.eq, 100, pc%L.exponentD⟩, ⟨.ne, 37, pc%L.literalDefault⟩]
 
 private theorem table : Test.Chain .X1 pc%L.literalSuffix_64 pc%L.literalSuffix_8 suffixCases := by
-  test_chain L.literalSuffix_8 to L.literalSuffix_64
+  scan_chain L.literalSuffix_8 to L.literalSuffix_64
 
 theorem dispatch_suffix (val : s.get .X1 = CPU.widen b) (gas : Nat) :
     ∃ g t, gas ≤ g ∧ Frame s t [.X15, .X16] ∧ t.get .X15 = 4 ∧ t.get .X16 = 1024 ∧
       exec (gas+16) pc%L.literalSuffix s = exec g (marker b).pc t := by
   have spec : ∀ c : UInt8, Test.select pc%L.literalSuffix_64 (CPU.widen c) suffixCases = (marker c).pc := by
     decide +kernel
-  execute_pc L.literalSuffix .. L.literalSuffix_4
+  scan_pc L.literalSuffix .. L.literalSuffix_4
   let a := (s.put .X16 1024).put .X15 4
   obtain ⟨g, t, enough, fr, run⟩ := table.run a gas
   have eq : a.get .X1 = CPU.widen b := by simp [a, get_put, val]
@@ -101,7 +103,7 @@ private def following : List Test.Case :=
   [⟨.eq, 76, pc%L.literalDefault⟩, ⟨.eq, 108, pc%L.literalDefault⟩, ⟨.eq, 81, pc%L.literalDefault⟩, ⟨.eq, 113, pc%L.literalDefault⟩]
 
 private theorem boundary : Test.Chain .X19 pc%L.exponentE_44 pc%L.exponentE_12 following := by
-  test_chain L.exponentE_12 to L.exponentE_44
+  scan_chain L.exponentE_12 to L.exponentE_44
 
 private theorem boundary_spec (xs : List UInt8) :
     Test.select pc%L.exponentE_44 (CPU.widen (xs.headD 0)) following =
@@ -120,7 +122,7 @@ theorem check_e (h : Tape w n i (b :: xs) out target s) (gas : Nat) :
   have read : s.read a = xs.headD 0 := h.advance.here.2
   have pos : s.get .X2 + 1 = a := by rw [h.source]; exact (BitVec.ofNat_add i 1).symm
   have small : mask a = a := h.advance.here.1
-  execute_pc L.exponentE .. L.exponentE_8
+  scan_pc L.exponentE .. L.exponentE_8
   rw [pos, get_put, ite_eq_left rfl, small, get_put, ite_eq_left rfl, read_put, read_put, read]
   let t := ((s.put .X19 a).put .X27 a).put .X19 (CPU.widen (xs.headD 0))
   have fr : Frame s t [.X19, .X27] :=
@@ -136,4 +138,6 @@ theorem check_e (h : Tape w n i (b :: xs) out target s) (gas : Nat) :
     exact ⟨k, u, by omega, fu, run⟩
   · exact ⟨k+1, u, by omega, fu, run⟩
 
-end GWBasic.Proofs.Interactive.Entry.Scan.Decimal
+end_images
+
+end GWBasic.Proofs.Interactive.Entry.Scan

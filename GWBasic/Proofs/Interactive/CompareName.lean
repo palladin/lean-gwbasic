@@ -4,7 +4,10 @@ import GWBasic.Proofs.Interactive.KeywordTable
 any byte. In every case the input and both ends of the candidate are
 preserved, so the next keyword can start reading at X14 again. -/
 
-namespace GWBasic.Proofs.Interactive.Entry.Scan.Names
+namespace GWBasic.Proofs.Interactive.Entry.Scan
+
+both_images
+namespace Names
 
 open GWBasic.Core GWBasic.AArch64
 open Kraken.AArch64 (XReg)
@@ -97,4 +100,7 @@ theorem Compare.run {pc hit miss expected}
     rw [ite_eq_left off, ite_eq_right (show name ≠ expected from fun eq => same (congrArg List.length eq))]
     exact ⟨gas + expected.length * 5 + 1, t, by omega, h.cmp _ _, rfl⟩
 
-end GWBasic.Proofs.Interactive.Entry.Scan.Names
+end Names
+end_images
+
+end GWBasic.Proofs.Interactive.Entry.Scan

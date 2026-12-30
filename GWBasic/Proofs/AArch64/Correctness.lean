@@ -84,9 +84,9 @@ theorem advance_spec (device : Device) (R : α → β → Prop)
     (gas : Nat) (cap : Capture) {s t} (h : WorkspaceOf g s t) :
     Matches R
       (advance (CPU.transition device g.image) leftIn leftRun
-        (fun w => { w with pc := offset 1 }) gas cap s)
+        (fun w => { w with pc := offset 1 }) (fun _ s => s) gas cap s)
       (advance (Machine.transition device g.image) rightIn rightRun
-        (fun v => { v with pc := offset 1 }) gas cap t) := by
+        (fun v => { v with pc := offset 1 }) (fun _ s => s) gas cap t) := by
   induction gas generalizing cap s t with
   | zero => exact .next (runs _ h)
   | succ gas ih =>
@@ -103,6 +103,7 @@ theorem advance_spec (device : Device) (R : α → β → Prop)
       split
       · exact ih _ work
       · exact .request _ fun _ => ih _ work
+    | pollKey => exact .request _ fun _ => ih _ work
     | clear | notice => exact .request _ fun _ => ih _ work
     | close => exact .close
     | accept => exact .next (accepts _ work)
@@ -130,7 +131,7 @@ theorem cycle_spec_for (device : Device) (gas : Nat) (s : Model.State) (t : Stat
         | .startup => .startup | .ready => .ready | .editing => .editing := by
       rw [h.pc, Keyboard.decode_eq]
       cases editor.phase <;> decide
-    rw [Model.cycleWith, cycleWith, pc]
+    rw [Model.cycleWith, cycleWith, cycleUsing, pc]
     cases phase : editor.phase with
     | startup | editing => exact editor_spec work (Keyboard.cycle_spec _ _ h)
     | ready =>

@@ -79,8 +79,14 @@ restore_terminal:
   stp x29, x30, [sp]
   mov x29, sp
   ldr x0, [x26, #160]
+  cbnz x0, leave_interactive
+  ldr x0, [x26, #168]
   cbz x0, restore_mode
+  adr x1, reset_text
+  b leave_display
+leave_interactive:
   adr x1, screen_leave
+leave_display:
   bl _dprintf
 restore_mode:
   mov x0, #0
@@ -121,9 +127,9 @@ clear_display:
   ldrh w2, [x26, #386]
   cmp w2, #8
   b.cc plain_clear
-  cmp w2, #80
+  cmp w2, #32
   b.cc fit_bar
-  mov w2, #80
+  mov w2, #32
 fit_bar:
   mov x3, #8
   udiv x2, x2, x3
@@ -148,14 +154,15 @@ emit_clear:
 def screen := terminal ++ clear
 
 def screenData (bar : Nat → String) : Kraken.AArch64.Program :=
-  let lengths : Directive := .byteArray ⟨(List.range 11).toArray.map fun i =>
+  let lengths : Directive := .byteArray ⟨(List.range 5).toArray.map fun i =>
     (bar (8 * i)).utf8ByteSize.toUInt8⟩
   let erase := "\x1b[?25l\x1b[0;37;40m\x1b[2J\x1b[H"
+  cstring "reset_text" "\x1b[0m\x1b[r\x1b[?25h" ++
   cstring "screen_enter" "\x1b[?1049h\x1b[3 q" ++
   cstring "screen_leave" "\x1b[0m\x1b[r\x1b[0 q\x1b[?25h\x1b[?1049l" ++
   cstring "clear_text" (erase ++ "\x1b[?25h") ++
   cstring "clear_bar" (erase ++ "\x1b[1;%dr\x1b[%d;1H%.*s\x1b[H\x1b[?25h") ++
   cstring "form_feed" "\x0c" ++
-  cstring "captions" (bar 80) ++ ⸨prog| caption_lengths: ❰lengths❱⸩
+  cstring "captions" (bar 32) ++ ⸨prog| caption_lengths: ❰lengths❱⸩
 
 end GWBasic.AArch64.Native

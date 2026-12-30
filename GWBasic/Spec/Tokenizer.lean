@@ -101,31 +101,58 @@ def chunk (target : Bool) (first : Char) (rest : List Char) : Code × List Char 
     (tokens, tail, false)
 
 /-- A spelled keyword selects a new mode. An unrecognized name
-or the '?' shorthand leaves line-reference digits in text. -/
-def nextMode (target : Bool) (first : Char) (tokens : Code) (tail : List Char := []) : Bool :=
+or the '?' shorthand leaves line-reference digits in text. Text-mode
+keywords remain spelled out but end line-number mode like other keywords. -/
+def nextMode (target : Bool) (first : Char) (tokens : Code) (tail : List Char := [])
+    (reserved : List String := []) : Bool :=
   let destination := (tail.dropWhile (· == ' ')).head?.any Char.isDigit
   match tokens with
   | .keyword k :: _ =>
     if first == '?' then target else if k.mayJump then destination else k.expectsLine
   | .char ':' :: .keyword .otherwise :: _ => destination
   | .char ':' :: _ => false
-  | _ => target
+  | _ =>
+    if !reserved.isEmpty && first.isAlpha && reserved.contains (expand tokens) then false
+    else target
 
-def scanLine (text : List Char) : Code × Nat :=
+def scanLine (text : List Char) (reserved : List String := []) : Code × Nat :=
   let chars := trim text
-  loop chars.length false chars
+  loop reserved chars.length false chars
 where
-  loop : Nat → Bool → List Char → Code × Nat
+  loop (reserved : List String) : Nat → Bool → List Char → Code × Nat
     | 0, _, _ | _, _, [] => ([], 0)
     | n + 1, target, first :: rest =>
       let (tokens, tail, overflow) := chunk target first rest
-      let (after, warnings) := loop n (nextMode target first tokens tail) tail
+      let (after, warnings) := loop reserved n (nextMode target first tokens tail reserved) tail
       (tokens ++ after, if overflow then warnings + 1 else warnings)
+
+/-- A bare function stem (without its suffix or opening parenthesis)
+and SEG print as ordinary names before a radix literal. -/
+def separate (name : String) (next : Token) : Bool :=
+  match next with
+  | .hex | .octal => !["SEG","CHR","STRING","MID","STR","INKEY","SPC"].contains name
+  | _ => needsSpace next
+
+/-- Detokenization retains keyword boundaries that are absent from
+the parser's character lists. Implied blanks cost no program memory. -/
+def listingCode (reserved : List String) : Nat → Bool → List Char → Code
+  | 0, _, _ | _, _, [] => []
+  | n+1, target, first :: rest =>
+    let (tokens, tail, _) := chunk target first rest
+    let after := listingCode reserved n (nextMode target first tokens tail reserved) tail
+    if first.isAlpha && reserved.contains (expand tokens) && after.head?.any (separate (expand tokens)) then
+      tokens ++ .char ' ' :: after
+    else tokens ++ after
+
+def listing (text : List Char) (reserved : List String) : Option String :=
+  if reserved.isEmpty then none else
+    let source := trim text
+    some (expand (listingCode reserved source.length false source))
 
 def scan (text : List Char) : Code := (scanLine text).1
 
-def input (build : Code → Input) (text : List Char) : Input :=
-  let (tokens, warnings) := scanLine text
+def input (build : Code → Input) (text : List Char) (reserved : List String := []) : Input :=
+  let (tokens, warnings) := scanLine text reserved
   Nat.repeat Input.overflow warnings (build tokens)
 
 end Tokenizer
@@ -153,15 +180,15 @@ where
       | none => (n, afterDigit)
 
 /-- Classify an input line. A leading number makes the line an edit. -/
-def parseInput (bytes : List UInt8) : Input :=
+def parseInput (bytes : List UInt8) (reserved : List String := []) : Input :=
   let text := ((bytes.takeWhile (· != 0)).map (Char.ofNat ·.toNat)).dropWhile (· == ' ')
   if text.isEmpty then .blank else
   match lineNumber (text.map Token.char) with
-  | none => Tokenizer.input .direct text
+  | none => Tokenizer.input .direct text reserved
   | some (number, rest) =>
     if (spaces rest).head?.any (·.digit?.isSome) then .invalid else
     let body := text.drop (text.length - rest.length)
     let source := if body.head? == some ' ' then body.tail else body
-    Tokenizer.input (fun tokens => .edit ⟨number, tokens⟩) source
+    Tokenizer.input (fun tokens => .edit ⟨number, tokens, Tokenizer.listing source reserved⟩) source reserved
 
 end GWBasic.Spec

@@ -14,11 +14,45 @@ open Kraken.AArch64 (MachineData MachineState XReg StatusFlags Instr CondCode)
 set_option maxRecDepth 4096
 set_option maxHeartbeats 800000
 
+/-- The shared instruction subset uses only the low 64 KiB for memory.
+Preserve the extended interpreter's stack, device base and upper memory
+across any sequence of these instructions. -/
+structure PreservesUpper (d u : MachineData) : Prop where
+  stack : u.regs.SP = d.regs.SP
+  base : u.regs.X26 = d.regs.X26
+  memory : ∀ (a : Word) (n : Nat), 65536 ≤ a.toNat → a.toNat + n ≤ 262144 →
+    Mem.loadBytes u.dmem a n = Mem.loadBytes d.dmem a n
+
+theorem PreservesUpper.refl (d : MachineData) : PreservesUpper d d :=
+  ⟨rfl, rfl, fun _ _ _ _ => rfl⟩
+
+theorem PreservesUpper.trans {a b c} (ab : PreservesUpper a b) (bc : PreservesUpper b c) :
+    PreservesUpper a c :=
+  ⟨bc.stack.trans ab.stack, bc.base.trans ab.base, fun p n lo hi =>
+    (bc.memory p n lo hi).trans (ab.memory p n lo hi)⟩
+
+theorem PreservesUpper.assign (d : MachineData) (r : XReg) (v : Word) (ok : r ≠ .X26) :
+    PreservesUpper d (CPU.assign d r v) := by
+  refine ⟨?_, ?_, fun _ _ _ _ => rfl⟩
+  · cases r <;> rfl
+  · cases r <;> first | rfl | contradiction
+
+theorem PreservesUpper.write (d : MachineData) (p : Word) (b : UInt8) :
+    PreservesUpper d (transfer d p b) := by
+  refine ⟨rfl, rfl, ?_⟩
+  intro a n lo hi
+  have := mask_lt p
+  apply loadBytes_disjoint
+  · simp only [List.length_singleton]; omega
+  · omega
+  · left; simp only [List.length_singleton]; omega
+
 structure Rule (L : Kraken.Labels) (n i : Nat) (ins : Instr) where
   eval : State → State
   correct : ∀ (s : State) (d : MachineData), DataRep s d → Safe n s →
     n < 65536 → index s.pc = i →
-    ∃ t, cpu L ⟨d, s.pc⟩ ins = .ok t ∧ Represents (eval s) t ∧ Safe n (eval s)
+    ∃ t, cpu L ⟨d, s.pc⟩ ins = .ok t ∧ Represents (eval s) t ∧
+      PreservesUpper d t.data ∧ Safe n (eval s)
 
 variable {L : Kraken.Labels} {n i : Nat} {ins : Instr}
 
@@ -36,7 +70,7 @@ def writeReg (r : XReg) (value : (XReg → Word) → Word)
       subst i
       rw [action, hd.values]
       exact ⟨_, rfl, ⟨rfl, (hd.pc _).put _ _⟩,
-        (hs.atPC (addressOK.next hs.pc bound ok.1)).put ok.2 _⟩⟩
+        .assign d r _ ok.2.2.2.2.2.1, (hs.atPC (addressOK.next hs.pc bound ok.1)).put ok.2 _⟩⟩
   else none
 
 private def flags (x y : Word) := StatusFlags.subs (w := 64) (x - y) x y
@@ -55,6 +89,17 @@ private theorem zero (x y : Word) : (flags x y).z = (x == y) := by
   change (x - y == 0#64) = (x == y)
   bv_decide
 
+private theorem signedLT (x y : Word) :
+    ((flags x y).n != (flags x y).v) = decide (x.toInt < y.toInt) := by
+  change ((x-y).msb != ((x-y).toInt != x.toInt - y.toInt)) = _
+  rw [Bool.eq_iff_iff, bne_iff_ne, decide_eq_true_eq, ne_eq, Bool.eq_iff_iff,
+    bne_iff_ne, BitVec.msb_eq_decide, decide_eq_true_eq]
+  have hx := x.isLt
+  have hy := y.isLt
+  simp only [BitVec.toInt_eq_toNat_cond, BitVec.toNat_sub]
+  repeat' split
+  all_goals omega
+
 def compare (d : MachineData) (x y : Word) : MachineData :=
   { d with status := flags x y }
 
@@ -65,11 +110,13 @@ def cmp (a : XReg) (rhs : (XReg → Word) → Word)
     some ⟨fun s => {s with
       pc := s.pc + 4
       equal := s.get a == rhs s.get
-      ge := decide (rhs s.get ≤ s.get a)}, by
+      ge := decide (rhs s.get ≤ s.get a)
+      signedLT := decide ((s.get a).toInt < (rhs s.get).toInt)}, by
       intro s d hd hs bound hi
       subst i
       rw [action, hd.values]
-      exact ⟨_, rfl, ⟨rfl, hd.vars, hd.mem, zero _ _, carry _ _⟩,
+      exact ⟨_, rfl, ⟨rfl, hd.vars, hd.mem, zero _ _, carry _ _, signedLT _ _⟩,
+        ⟨rfl, rfl, fun _ _ _ _ => rfl⟩,
         addressOK.next hs.pc bound ok, hs.lr, hs.link, hs.base, hs.scratch⟩⟩
   else none
 
@@ -92,7 +139,7 @@ def move (r a : XReg) (amount : Int64) :
         subst i
         rw [action, hd.values, ok.2.1, ok.2.2]
         exact ⟨_, rfl, ⟨rfl, (hd.pc _).put _ _⟩,
-          (hs.atPC (addressOK.next hs.pc bound ok.1)).save⟩⟩
+          .assign d .X28 _ (by decide), (hs.atPC (addressOK.next hs.pc bound ok.1)).save⟩⟩
     else writeReg r (fun get => get a) action
   else none
 
@@ -111,7 +158,7 @@ def address (a : XReg) :
       intro s d hd hs bound hi
       subst i
       refine ⟨⟨assign d .X27 (mask (s.get a)), s.pc + 4⟩, ?_, ⟨rfl, (hd.pc _).put _ _⟩,
-        (hs.atPC (addressOK.next hs.pc bound ok)).addr _⟩
+        .assign d .X27 _ (by decide), (hs.atPC (addressOK.next hs.pc bound ok)).addr _⟩
       change @Except.ok String MachineState ⟨assign d .X27 ((val d .X25).take 64 +
         BitVec.ofInt 64 ((val d a).take 16).unsigned), s.pc + 4⟩ = _
       rw [truncate16, hd.values, hs.base]

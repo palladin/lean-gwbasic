@@ -43,3 +43,7 @@ theorem Other.frame {v : Value} {rs} (h : Other s v) (fr : Frame s t rs)
   exact h.man
 
 end GWBasic.Proofs.Interactive.Entry.Arithmetic
+
+namespace GWBasic.Proofs.Interactive.Entry.Scan.Extended.Arithmetic
+export GWBasic.Proofs.Interactive.Entry.Arithmetic (byte opWord isMinus isTimes significand Other)
+end GWBasic.Proofs.Interactive.Entry.Scan.Extended.Arithmetic

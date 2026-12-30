@@ -1,11 +1,15 @@
 import GWBasic.Proofs.Interactive.Addition.Result
 import GWBasic.Proofs.Spec.Division
 
-namespace GWBasic.Proofs.Interactive.Entry.Arithmetic.Divide
+namespace GWBasic.Proofs.Interactive.Entry
+
+both_images_in Scan.Extended
+namespace Arithmetic.Divide
 
 open GWBasic.Core GWBasic.AArch64
 open Kraken.AArch64 (XReg)
-open Spec.MBF Packed
+open Spec.MBF
+open_packed
 
 variable {s : CPU.State} {p : Precision} {gas n : Nat}
 
@@ -24,14 +28,14 @@ private theorem digit (rem : (s.get .X16).toNat = a) (div : (s.get .X17).toNat =
     ∃ g t, gas ≤ g ∧ exec (gas+5) pc%L.divideBit s = exec g pc%L.nextBit t ∧
       Frame s t [.X16,.X20] ∧ (t.get .X16).toNat = (if a > d then a-d else a) ∧
       (t.get .X20).toNat = (if a > d then 2*q+1 else 2*q) := by
-  execute_pc L.divideBit .. L.divideBit_8
+  scan_pc L.divideBit .. L.divideBit_8
   simp only [BitVec.shiftLeft_zero,compared_ge,get_put,reduceCtorEq,ite_false,BitVec.le_def,rem,div,
     decide_eq_true_eq]
   have doubled : (s.get .X20 + s.get .X20).toNat = 2*q := by
     rw [BitVec.toNat_add,acc,Nat.mod_eq_of_lt (by omega)]; omega
   by_cases lt : a > d
   · rw [ite_eq_right (by omega),ite_eq_left lt,ite_eq_left lt]
-    execute_pc L.divideBit_12 .. L.divideBit_16
+    scan_pc L.divideBit_12 .. L.divideBit_16
     refine ⟨gas,_,Nat.le_refl _,rfl,?_,?_,?_⟩
     · keep_registers
     · simp only [get_put,get_compared,ite_true,reduceCtorEq,ite_false,BitVec.shiftLeft_zero]
@@ -49,7 +53,7 @@ private theorem shift (div : (s.get .X17).toNat = d) (two : s.get .X0 = 2) (gas 
       exec gas (if d/2 = 0 then pc%L.nextBit_12 else pc%L.divideBit) t ∧
       Frame s t [.X17] ∧ (t.get .X17).toNat = d/2 := by
   have half : (s.get .X17 / s.get .X0).toNat = d/2 := by rw [BitVec.toNat_udiv,two,div]; rfl
-  execute_pc L.nextBit .. L.nextBit_8
+  scan_pc L.nextBit .. L.nextBit_8
   simp only [compared_eq,get_put,ite_true,Bool.not_eq_true',beq_eq_false_iff_ne,ne_eq,
     eqZero,half,ite_not]
   refine ⟨_,rfl,?_,?_⟩
@@ -97,17 +101,17 @@ abbrev bitRegs : List XReg := [.X0,.X16,.X17,.X20,.X22]
 private theorem threshold (code : s.get .X15 = widthCode p) (gas : Nat) :
     ∃ g t, gas ≤ g ∧ exec (gas+7) pc%L.nextBit_12 s = exec g pc%L.normalizeQuotient t ∧
       Frame s t bitRegs ∧ t.get .X17 = s.get .X20 ∧ (t.get .X22).toNat = 2^(p.width+7) := by
-  execute_pc L.nextBit_12 .. L.nextBit_28
+  scan_pc L.nextBit_12 .. L.nextBit_28
   cases p with
   | single =>
     rw [ite_eq_left (by simp [compared_eq,get_put,code,widthCode])]
-    execute_pc L.divideSingle .. L.divideSingle
+    scan_pc L.divideSingle .. L.divideSingle
     refine ⟨_,_,by omega,rfl,?_,?_,?_⟩
     · keep_registers
     all_goals simp [get_put,get_compared,Precision.width]
   | double =>
     rw [ite_eq_right (by simp [compared_eq,get_put,code,widthCode])]
-    execute_pc L.nextBit_32 .. L.nextBit_36
+    scan_pc L.nextBit_32 .. L.nextBit_36
     refine ⟨_,_,by omega,rfl,?_,?_,?_⟩
     · keep_registers
     all_goals simp [get_put,get_compared,Precision.width]
@@ -129,7 +133,10 @@ theorem bits (rem : (s.get .X16).toNat = a) (div : (s.get .X17).toNat = d)
   have keep : Frame s v bitRegs := (fr.weaken (by decide)).trans (fv.weaken (by decide))
   obtain ⟨i,rfl⟩ := splitGas k 7
   obtain ⟨g,t,left,run,ft,m,cap⟩ := threshold ((keep.reg _ (by decide)).trans code) i
-  execute_pc L.divideStart .. L.divideStart_4
+  scan_pc L.divideStart .. L.divideStart_4
   exact ⟨g,t,by omega,step.trans run,keep.trans ft,(congrArg BitVec.toNat m).trans result,cap⟩
 
-end GWBasic.Proofs.Interactive.Entry.Arithmetic.Divide
+end Arithmetic.Divide
+end_images
+
+end GWBasic.Proofs.Interactive.Entry

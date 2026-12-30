@@ -3,7 +3,9 @@ import GWBasic.Proofs.Interactive.Decimal.Conversion
 /-! All suffixes converge on the Int16 or MBF builder. The charge
 for an exponent includes its marker, even if it has no digits. -/
 
-namespace GWBasic.Proofs.Interactive.Entry.Scan.Decimal
+namespace GWBasic.Proofs.Interactive.Entry.Scan
+
+decimal_images
 
 open GWBasic.AArch64 GWBasic.Core
 open Kraken.AArch64 (XReg)
@@ -23,7 +25,7 @@ private theorem plain (build : Builders)
     (room : out.length + 9 + 9*xs.length ≤ 4095)
     (fuel : reserve + 4 + allowance xs + 2870 + 64*fractional p ds ≤ gas + 6*leading xs) :
     Emitted w n out xs.length reserve (literal p ds xs) (exec gas pc%L.literalDefault s) := by
-  have cap := h.saved.legal.bound
+  have cap := h.saved.bound
   unfold capacity at cap
   have := leading_le xs
   exact Written.emit (default_number build h.saved fields code power room (by omega))
@@ -110,7 +112,15 @@ theorem suffix_correct (build : Builders) : SuffixHandler := by
   | cons b tail =>
     exact with_marker build (h.frame fr) (fields.frame fr) code power parts room (by omega)
 
+end_images
+
+both_images
+namespace Decimal
+
 theorem correct_of_builders (build : Builders) : Handler pc%L.decimal :=
   correct_of_suffix (suffix_correct build)
 
-end GWBasic.Proofs.Interactive.Entry.Scan.Decimal
+end Decimal
+end_images
+
+end GWBasic.Proofs.Interactive.Entry.Scan

@@ -17,11 +17,7 @@ private def supply (finish : List Key → α → β) (stop : β) (keys : List Ke
   | .impure .readKey k =>
     .impure .readKey fun a =>
       if a = keys.headD .eof then supply finish stop keys.tail (k a) else .pure stop
-  | .impure .checkBreak k => .impure .checkBreak fun b => supply finish stop keys (k b)
-  | .impure (.writeByte b) k => .impure (.writeByte b) fun r => supply finish stop keys (k r)
-  | .impure (.notice tag) k => .impure (.notice tag) fun r => supply finish stop keys (k r)
-  | .impure .clearScreen k => .impure .clearScreen fun r => supply finish stop keys (k r)
-  | .impure .step k => .impure .step fun r => supply finish stop keys (k r)
+  | .impure op k => .impure op fun a => supply finish stop keys (k a)
 
 /-- Retain each readKey request. Only the scripted reply continues the
 session. Other replies close the branch immediately. EOF follows the script. -/

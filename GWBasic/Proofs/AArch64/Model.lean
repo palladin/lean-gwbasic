@@ -19,7 +19,7 @@ def accept (line : List UInt8) (w : CPU.State) : State :=
 
 def executeWith (image : Machine.Image) (device : Device) (gas : Nat) :=
   advance (CPU.transition device image) accept State.running
-    (fun w => { w with pc := offset 1 }) gas
+    (fun w => { w with pc := offset 1 }) (fun _ s => s) gas
 
 def cycleWith (image : Machine.Image) (device : Device) (gas : Nat) : State → Cycle State
   | .input editor work =>

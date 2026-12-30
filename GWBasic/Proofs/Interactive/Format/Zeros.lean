@@ -2,12 +2,15 @@ import GWBasic.Proofs.Interactive.Format.Suffix
 
 /-! The biased decimal point moves one position per emitted zero. -/
 
-namespace GWBasic.Proofs.Interactive.Entry.Format
+namespace GWBasic.Proofs.Interactive.Entry
+
+both_images_in Scan.Extended
+namespace Format
 
 open GWBasic.AArch64
 open Kraken.AArch64 (XReg)
 open Spec.MBF
-open Packed (Number Normal Storable)
+open_packed
 
 variable {p : Precision} {x : Magnitude} {s t : CPU.State} {gas reserve : Nat}
 
@@ -48,26 +51,26 @@ abbrev padRegs : List XReg := [.X16,.X19,.X27]
 
 theorem leadingZeros (count : s.get .X16 = bias (-(n : Int))) (le : n ≤ 128)
     (pos : s.get .X19 = .ofNat 64 a) (zero : s.get .X0 = 48)
-    (fit : a+n ≤ 64700) (gas : Nat) :
+    (fit : a+n ≤ 65472) (gas : Nat) :
     ∃ t, segment (gas+2+7*n) pc%L.leadingZeros s = segment gas pc%L.fixedTail t ∧
       Wrote s t a (glyphs (zeros n)) padRegs := by
   rw [glyphs_zeros]
   induction n generalizing s a with
   | zero =>
     simp only [Nat.mul_zero, Nat.add_zero]
-    segment_pc L.leadingZeros .. L.leadingZeros_4
+    scan_segment L.leadingZeros .. L.leadingZeros_4
     rw [ite_eq_left (by rw [compared_eq, count]; rfl)]
     exact ⟨_, rfl, Wrote.nil Frame.refl.cmp pos⟩
   | succ n ih =>
     rw [Nat.mul_succ, ← Nat.add_assoc]
-    segment_pc L.leadingZeros .. L.leadingZeros_4
+    scan_segment L.leadingZeros .. L.leadingZeros_4
     rw [ite_eq_right (by rw [compared_eq, count, beq_iff_eq,
       bias_zero (by omega) (by omega)]; omega)]
     have cmp : Frame s (compared s .X16 128) [] := Frame.refl.cmp
     obtain ⟨u, put, wr⟩ := emit9184 (b := 48) ((cmp.reg _ (by decide)).trans pos)
       (by omega) (by rw [cmp.reg _ (by decide), zero]; rfl) (gas+2+7*n+2)
     rw [put]
-    segment_pc L.leadingZeros_20 .. L.leadingZeros_24
+    scan_segment L.leadingZeros_20 .. L.leadingZeros_24
     let t := u.put .X16 (u.get .X16+1)
     have fr : Frame u t [.X16] := Frame.refl.put (by decide)
     have first : Wrote s t a [48] padRegs :=
@@ -83,4 +86,7 @@ theorem leadingZeros (count : s.get .X16 = bias (-(n : Int))) (le : n ≤ 128)
     rw [List.replicate_succ]
     exact ⟨v, run, first.join w⟩
 
-end GWBasic.Proofs.Interactive.Entry.Format
+end Format
+end_images
+
+end GWBasic.Proofs.Interactive.Entry

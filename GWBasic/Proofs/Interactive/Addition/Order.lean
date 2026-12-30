@@ -4,12 +4,16 @@ import GWBasic.Proofs.Interactive.Addition.Difference
 
 /-! Order the operands by absolute value, align them, then select addition or subtraction from their signs. -/
 
-namespace GWBasic.Proofs.Interactive.Entry.Arithmetic
+namespace GWBasic.Proofs.Interactive.Entry
+
+both_images_in Scan.Extended
+namespace Arithmetic
 
 open GWBasic.Core GWBasic.AArch64
 open Kraken.AArch64 (XReg)
 open Spec (BinaryOp NumericType Value)
-open Spec.MBF Spec.MBF.Add Packed
+open Spec.MBF Spec.MBF.Add
+open_packed
 
 variable {s t : CPU.State} {p : Precision} {gas n : Nat} {neg : Bool} {x : Magnitude}
 
@@ -26,7 +30,7 @@ verify_pc L.sumAligned .. L.sumAligned_4
 private theorem combineRun (num : Number p x s) (sign : s.get .X23 = signWord neg)
     (rhs : Second s y other) (a : Storable p x) (b : Storable p y) (le : Larger x y)
     (lo : n+1007 ≤ gas) :
-    Done s (exec gas pc%L.sumAlign s) n (finish p neg (combine p x y (neg != other))) := by
+    Done s (exec gas pc%L.sumAlign s) n (Spec.MBF.finish p neg (combine p x y (neg != other))) := by
   obtain ⟨k,rfl⟩ := splitGas gas 324
   obtain ⟨ax,hx,_⟩ := limits a
   obtain ⟨ay,hy,_⟩ := limits b
@@ -36,7 +40,7 @@ private theorem combineRun (num : Number p x s) (sign : s.get .X23 = signWord ne
   obtain ⟨bound,zero⟩ := align_bound a b le
   obtain ⟨j,rfl⟩ := splitGas g 2
   rw [run]
-  execute_pc L.sumAligned .. L.sumAligned_4
+  scan_pc L.sumAligned .. L.sumAligned_4
   rw [BitVec.shiftLeft_zero]
   let u := compared t .X23 (t.get .X3)
   have same : t.get .X23 = t.get .X3 ↔ neg = other := by
@@ -56,9 +60,9 @@ private theorem combineRun (num : Number p x s) (sign : s.get .X23 = signWord ne
 private theorem swap (num : Number p x s) (sign : s.get .X23 = signWord neg)
     (rhs : Second s y other) (a : Storable p x) (b : Storable p y) (le : Larger y x)
     (lo : n+1016 ≤ gas) :
-    Done s (exec gas pc%L.sumSwap s) n (finish p other (combine p y x (other != neg))) := by
+    Done s (exec gas pc%L.sumSwap s) n (Spec.MBF.finish p other (combine p y x (other != neg))) := by
   obtain ⟨j,rfl⟩ := splitGas gas 9
-  execute_pc L.sumSwap .. L.sumSwap_32
+  scan_pc L.sumSwap .. L.sumSwap_32
   refine Done.before (rs := regs) (combineRun (gas := j) (n := n) ?_ ?_ ?_ b a le (by omega)) ?_
   · constructor
     · simp [get_put,num.code]
@@ -84,7 +88,7 @@ theorem orderRun (left : Second s x neg) (right : Number p y s)
   let u := compared s .X7 (s.get .X14)
   have fr : Frame s u [] := Frame.refl.cmp
   unfold ordered
-  execute_pc L.sumOrder .. L.sumOrder_4
+  scan_pc L.sumOrder .. L.sumOrder_4
   rw [BitVec.shiftLeft_zero]
   by_cases smaller : x.e < y.e
   · rw [ite_eq_left (by simp [compared_ge,BitVec.le_def,high,low]; omega),ite_eq_left (by simp [smaller])]
@@ -92,7 +96,7 @@ theorem orderRun (left : Second s x neg) (right : Number p y s)
   rw [ite_eq_right (by simp [compared_ge,BitVec.le_def,high,low]; omega), more (step%L.sumOrder_8 _)]
   by_cases tie : x.e = y.e
   · rw [ite_eq_right (by simp [compared_eq,eq,tie])]
-    execute_pc L.sumOrder_12 .. L.sumOrder_16
+    scan_pc L.sumOrder_12 .. L.sumOrder_16
     rw [BitVec.shiftLeft_zero]
     let t := compared u .X16 (u.get .X17)
     have ft : Frame s t [] := fr.cmp
@@ -106,4 +110,7 @@ theorem orderRun (left : Second s x neg) (right : Number p y s)
   rw [ite_eq_left (by simp [compared_eq,eq,tie]),ite_eq_right (by simp [tie,smaller])]
   exact (swap (s := u) (gas := k+2) (n := n) (right.frame fr) sign ⟨left.sign,left.expo,left.man⟩ b a ⟨by omega,by omega⟩ (by omega)).before fr
 
-end GWBasic.Proofs.Interactive.Entry.Arithmetic
+end Arithmetic
+end_images
+
+end GWBasic.Proofs.Interactive.Entry

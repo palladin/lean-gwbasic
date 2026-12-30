@@ -8,6 +8,8 @@ open Kraken.AArch64 (XReg)
 
 variable {m : CPU.State} {n : Nat}
 
+both_images
+
 verify_pc L.restoreFrame .. L.restoreFrame_100
 
 variable {i row line : Nat} {loc : Option Nat}
@@ -24,7 +26,7 @@ private theorem readCursor (ptr : m.get .X8 = .ofNat 64 i) (room : i+7 < 65536)
       Frame m t [.X4,.X20,.X21,.X27] ∧ t.get .X4 = .ofNat 64 n := by
   obtain ⟨lo,tail⟩ := bytesAt.cons.mp buf
   have hi := (bytesAt.cons.mp tail).1
-  execute_pc L.restoreFrame .. L.restoreFrame_24
+  frame_pc L.restoreFrame .. L.restoreFrame_24
   refine ⟨_,rfl,?_,?_⟩
   · keep_registers
   simp only [get_put,read_put,ite_true,reduceCtorEq,ite_false,ptr,
@@ -37,7 +39,7 @@ private theorem readRecord (ptr : m.get .X8 = .ofNat 64 i) (room : i+7 < 65536)
       Frame m t [.X10,.X20,.X21,.X27] ∧ t.get .X10 = .ofNat 64 n := by
   obtain ⟨lo,tail⟩ := bytesAt.cons.mp buf
   have hi := (bytesAt.cons.mp tail).1
-  execute_pc L.restoreFrame_28 .. L.restoreFrame_52
+  frame_pc L.restoreFrame_28 .. L.restoreFrame_52
   refine ⟨_,rfl,?_,?_⟩
   · keep_registers
   simp only [get_put,read_put,ite_true,reduceCtorEq,ite_false,ptr,
@@ -50,7 +52,7 @@ private theorem readLine (ptr : m.get .X8 = .ofNat 64 i) (room : i+7 < 65536)
       Frame m t [.X12,.X20,.X21,.X27] ∧ t.get .X12 = .ofNat 64 n := by
   obtain ⟨lo,tail⟩ := bytesAt.cons.mp buf
   have hi := (bytesAt.cons.mp tail).1
-  execute_pc L.restoreFrame_56 .. L.restoreFrame_80
+  frame_pc L.restoreFrame_56 .. L.restoreFrame_80
   refine ⟨_,rfl,?_,?_⟩
   · keep_registers
   simp only [get_put,read_put,ite_true,reduceCtorEq,ite_false,ptr,
@@ -81,7 +83,7 @@ theorem restoreMode (val : m.get .X10 = .ofNat 64 row) (small : row < 65536)
     (zero : row = 0 ↔ loc = none) (gas : Nat) :
     ∃ g t, gas ≤ g ∧ exec (gas+5) pc%L.restoreFrame_84 m = exec g pc%L.readToken t ∧
       Frame m t [.X24] ∧ t.get .X24 = mode loc := by
-  execute_pc L.restoreFrame_84 .. L.restoreFrame_92
+  frame_pc L.restoreFrame_84 .. L.restoreFrame_92
   cases loc with
   | none =>
     rw [ite_eq_left (by simp [compared_eq,get_put,val,zero.mpr rfl])]
@@ -94,9 +96,11 @@ theorem restoreMode (val : m.get .X10 = .ofNat 64 row) (small : row < 65536)
       rw [ne_eq,← BitVec.toNat_inj,BitVec.toNat_ofNat,Nat.mod_eq_of_lt (by omega)]
       exact nz
     rw [ite_eq_right (by simp [compared_eq,get_put,val]; exact ne)]
-    execute_pc L.restoreFrame_96 .. L.restoreFrame_100
+    frame_pc L.restoreFrame_96 .. L.restoreFrame_100
     refine ⟨_,_,by omega,rfl,?_,?_⟩
     · keep_registers
     simp [get_put,mode]
+
+end_images
 
 end GWBasic.Proofs.Interactive.Entry.Flow.Stack

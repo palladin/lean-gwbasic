@@ -1,4 +1,5 @@
 import GWBasic.Proofs.Interactive.Control.FrameMemory
+import GWBasic.Proofs.Interactive.Input.Region
 
 namespace GWBasic.Proofs.Interactive.Entry.Flow.Input
 
@@ -10,7 +11,6 @@ open Stack
 variable {s : Spec.State} {p : Spec.Cursor} {m t : CPU.State} {stop : Nat} {xs : Code}
 
 verify_pc L.inputCmd .. L.inputCmd_8
-verify_pc L.inputTargets .. L.inputTargets_28
 
 variable {i row : Nat} {bs : List UInt8} {rs : List XReg}
 
@@ -62,20 +62,30 @@ theorem save (h : Status s p stop m) (cur : Cursor stop (.keyword .input :: xs) 
 
 abbrev storeRegs : List XReg := [.X0,.X20,.X27]
 
-theorem storeTargets (cur : Cursor stop xs m) (gas : Nat) :
+both_images
+
+verify_pc L.inputTargets .. L.inputTargets_28
+
+theorem storePointer (ptr : m.get .X4 = .ofNat 64 i) (fit : i < 65536) (gas : Nat) :
     ∃ t, exec (gas+8) pc%L.inputTargets m = exec gas pc%L.checkTarget t ∧
-      Writes m t 896 (word (address stop xs)) storeRegs := by
-  have fit := cur.toBuffer.fits
-  execute_pc L.inputTargets .. L.inputTargets_28
-  simp only [get_put,ite_true,reduceCtorEq,ite_false,get_write,cur.ptr,show mask 896 = 896 from rfl,
-    show mask 897 = 897 from rfl,Store.lowByte (by omega : address stop xs < 2^64),
-    show (256 : Word) = 256#64 from rfl,Store.highByte (by omega : address stop xs < 2^64),
+      Writes m t 896 (word i) storeRegs := by
+  input_pc L.inputTargets .. L.inputTargets_28
+  simp only [get_put,ite_true,reduceCtorEq,ite_false,get_write,ptr,show mask 896 = 896 from rfl,
+    show mask 897 = 897 from rfl,Store.lowByte (by omega : i < 2^64),
+    show (256 : Word) = 256#64 from rfl,Store.highByte (by omega : i < 2^64),
     Nat.shiftRight_eq_div_pow]
   refine ⟨_,rfl,?_⟩
-  apply Writes.join (t := ((m.put .X0 896).put .X27 896).write 896 (address stop xs).toUInt8) (bs := [(address stop xs).toUInt8])
+  apply Writes.join (t := ((m.put .X0 896).put .X27 896).write 896 i.toUInt8) (bs := [i.toUInt8])
   · apply Writes.before (Writes.byte _)
     keep_registers
   · apply Writes.before (Writes.byte _)
     keep_registers
+
+end_images
+
+theorem storeTargets (cur : Cursor stop xs m) (gas : Nat) :
+    ∃ t, exec (gas+8) pc%L.inputTargets m = exec gas pc%L.checkTarget t ∧
+      Writes m t 896 (word (address stop xs)) storeRegs :=
+  storePointer cur.ptr cur.toBuffer.fits gas
 
 end GWBasic.Proofs.Interactive.Entry.Flow.Input

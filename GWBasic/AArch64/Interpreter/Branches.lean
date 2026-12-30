@@ -59,10 +59,12 @@ readToken:
   ldrb w1, [x27]
   ret⸩
 
-def branches : Kraken.AArch64.Program := ⸨prog|
+def branchesFor (extended : Bool) : Kraken.AArch64.Program := ⸨prog|
 ifCmd:
   bl nextChar
-  bl atom
+  bl atom⸩ ++ (if extended then ⸨prog|
+  cmp x15, #1
+  b.eq typeMismatch⸩ else []) ++ ⸨prog|
   cmp x1, #137
   b.eq condition
   cmp x1, #205
@@ -100,6 +102,8 @@ selectedArm:
   b.cs nextStatement
   bl readLineNumber
   b seekLine⸩
+
+def branches := branchesFor false
 
 /-! Control stack in 256..495. Each 24-byte frame begins with the
 scalar slot (zero for GOSUB), width, continuation, record and line.

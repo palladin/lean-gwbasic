@@ -4,18 +4,19 @@ import GWBasic.Proofs.Interactive.Packed.Normalize
 /-! Agreement of the two finite representations with arbitrary
 source integers and signed decimal powers. -/
 
-namespace GWBasic.Proofs.Interactive.Entry.Scan.Decimal
+namespace GWBasic.Proofs.Interactive.Entry.Scan
+
+decimal_images
 
 open GWBasic.AArch64 GWBasic.Core
 open Kraken.AArch64 (XReg)
 open Spec.MBF (Precision Magnitude)
-open Packed (Number Normal Storable)
+open GWBasic.Proofs.Interactive.Entry.Packed (Number Normal Storable)
 
 variable {w : Environment} {n i gas reserve : Nat} {xs out : List UInt8}
   {s t : CPU.State} {prec : Precision} {x : Magnitude}
 
 open Spec.MBF (fromNat scale)
-open Packed.Normalize (limbs)
 variable {num places : Nat} {z : Int}
 
 structure PowerCount (z : Int) (word : Word) (k : Nat) : Prop where
@@ -76,11 +77,11 @@ theorem huge_decimal (prec : Precision) (large : 2^127 ≤ num) (z : Int) :
   rw [nonzero_decimal prec nz, scale_stop _ _ _ (Or.inr this), finish_overflow _ this]
 
 theorem same_decimal (prec : Precision) (h : Coefficient (s.get .X17) (s.get .X21) num)
-    (z : Int) : Spec.MBF.decimal prec num z = Spec.MBF.decimal prec (limbs s) z := by
-  change min (limbs s) (2^127) = min num (2^127) at h
+    (z : Int) : Spec.MBF.decimal prec num z = Spec.MBF.decimal prec (Packed.Normalize.limbs s) z := by
+  change min (Packed.Normalize.limbs s) (2^127) = min num (2^127) at h
   by_cases large : 2^127 ≤ num
-  · rw [huge_decimal prec large, huge_decimal prec (by omega : 2^127 ≤ limbs s)]
-  · rw [show num = limbs s by omega]
+  · rw [huge_decimal prec large, huge_decimal prec (by omega : 2^127 ≤ Packed.Normalize.limbs s)]
+  · rw [show num = Packed.Normalize.limbs s by omega]
 
 def seed (prec : Precision) : Magnitude := ⟨2^(prec.width + 7), 0⟩
 
@@ -103,4 +104,6 @@ theorem zero_other (prec : Precision) (nonpos : ¬ 0 < z) :
   rw [show fromNat prec 0 = ⟨0, 0⟩ from rfl, scale_stop _ _ _ (Or.inl (Int.le_refl _))]
   rfl
 
-end GWBasic.Proofs.Interactive.Entry.Scan.Decimal
+end_images
+
+end GWBasic.Proofs.Interactive.Entry.Scan

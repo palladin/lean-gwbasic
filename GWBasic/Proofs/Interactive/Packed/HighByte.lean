@@ -3,7 +3,10 @@ import GWBasic.Proofs.Interactive.Packed.ReadMantissa
 /-! Restore the implicit leading bit. On disk its place holds the
 sign, so the positive and negative paths differ by 128. -/
 
-namespace GWBasic.Proofs.Interactive.Entry.Packed
+namespace GWBasic.Proofs.Interactive.Entry
+
+numeric_images
+namespace Packed
 
 open GWBasic.AArch64
 open Kraken.AArch64 (XReg)
@@ -30,7 +33,7 @@ private theorem restore {b : UInt8} (val : s.get .X17 = CPU.widen b) (zero : s.g
   rw [internal (step%L.readPacked_52 _), internal (step%L.readPacked_56 _)]
   by_cases neg : 128 ≤ b.toNat
   · rw [cmp.mpr neg, ite_eq_right (by decide)]
-    segment_pc L.readPacked_60 .. L.readPacked_64
+    scan_segment L.readPacked_60 .. L.readPacked_64
     refine ⟨_, _, Nat.le_refl _, rfl, ?_, ?_, ?_⟩
     · keep_registers
     · have eq : leading b = b.toNat := by unfold leading; omega
@@ -53,7 +56,7 @@ theorem highByte {b : UInt8} (fits : i+k < 65536)
   have move : s.get .X20 - 1 = .ofNat 64 (i+k) := by rw [pos, ← Nat.add_assoc, previous]
   have pre : ∃ a : CPU.State, segment (gas+7) pc%L.readPacked_40 s = segment (gas+4) pc%L.readPacked_52 a ∧
       Frame s a [.X20,.X17,.X27] ∧ a.get .X20 = .ofNat 64 (i+k) ∧ a.get .X17 = CPU.widen b := by
-    segment_pc L.readPacked_40 .. L.readPacked_48
+    scan_segment L.readPacked_40 .. L.readPacked_48
     refine ⟨_, rfl, ?_, ?_, ?_⟩
     · keep_registers
     · simp [get_put]; exact move
@@ -83,4 +86,7 @@ theorem leading_spec (p : Precision) (bits : Nat) :
     cases p <;> simp [lowCount, Precision.width] <;> omega
   · cases p <;> simp [significant, lowCount, Precision.width] <;> omega
 
-end GWBasic.Proofs.Interactive.Entry.Packed
+end Packed
+end_images
+
+end GWBasic.Proofs.Interactive.Entry

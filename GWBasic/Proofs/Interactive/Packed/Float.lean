@@ -3,7 +3,10 @@ import GWBasic.Proofs.Interactive.Packed.Mantissa
 /-! writePacked stores the low bytes, removes the implicit high
 bit on a positive value, then writes the top byte and exponent. -/
 
-namespace GWBasic.Proofs.Interactive.Entry.Packed
+namespace GWBasic.Proofs.Interactive.Entry
+
+both_images_in Scan.Extended
+namespace Packed
 
 open GWBasic.AArch64
 open Kraken.AArch64 (XReg)
@@ -20,9 +23,9 @@ private theorem write_high (pos : s.get .X19 = .ofNat 64 a) (fits : a+2 ≤ 6553
     ∃ g t, gas ≤ g ∧ Writes s t a
       [CPU.byte (top (s.get .X17) (s.get .X14)), CPU.byte (s.get .X14)] clobbered ∧
       t.get .X19 = .ofNat 64 (a+2) ∧ exec (gas+13) pc%L.writeMantissa_28 s = exec g (CPU.returnPC s .X30) t := by
-  execute_pc L.writeMantissa_28 .. L.writeMantissa_32
+  scan_pc L.writeMantissa_28 .. L.writeMantissa_32
   rw [ite_eq_right (by simp [compared_eq, sign])]
-  execute_pc L.writeMantissa_36 .. L.writeMantissa_40
+  scan_pc L.writeMantissa_36 .. L.writeMantissa_40
   let v := compared (compared s .X23 0) .X14 0
   have fv : Frame s v [] := Frame.refl.cmp.cmp
   by_cases zero : s.get .X14 = 0#64
@@ -33,7 +36,7 @@ private theorem write_high (pos : s.get .X19 = .ofNat 64 a) (fits : a+2 ≤ 6553
     exact ⟨gas+2, u, by omega, (write.weaken (by decide)).before (fv.weaken (by decide)),
       last, run⟩
   · rw [ite_eq_right (by simp [compared_eq, get_compared, zero]), top, ite_eq_right (by exact zero)]
-    execute_pc L.writeMantissa_44 .. L.writeMantissa_48
+    scan_pc L.writeMantissa_44 .. L.writeMantissa_48
     let t := v.put .X17 (v.get .X17 - 128)
     have fr : Frame s t [.X17] := (fv.weaken (by decide)).put (by decide)
     obtain ⟨u, write, last, run⟩ := pair ((fr.reg _ (by decide)).trans pos) fits gas
@@ -47,11 +50,10 @@ theorem startFloat (s : CPU.State) (code : s.get .X15 = .ofNat 64 (k+2))
     (width : k = 2 ∨ k = 6) (gas : Nat) :
     ∃ t, Frame s t [.X0, .X17, .X21] ∧ t.get .X0 = 256 ∧
       t.get .X21 = .ofNat 64 k ∧ (t.get .X17).toNat = (s.get .X17).toNat / 256 ∧
-      exec (gas+5) pc%L.writePacked s = exec gas pc%L.writeMantissa t := by
-  execute_pc L.writePacked .. L.writePacked_8
+      exec (gas+5+prefixCost) pc%L.writePacked s = exec gas pc%L.writeMantissa t := by
   have ne : s.get .X15 ≠ 2#64 := by rw [code]; rcases width with rfl | rfl <;> decide
-  rw [ite_eq_right (by simp [compared_eq, get_put, ne])]
-  execute_pc L.writePacked_12 .. L.writePacked_16
+  have numeric : s.get .X15 ≠ 1#64 := by rw [code]; rcases width with rfl | rfl <;> decide
+  rw [beginFloat _ ne numeric]
   refine ⟨_, ?_, ?_, ?_, ?_, rfl⟩
   · keep_registers
   · simp [get_put, get_compared]
@@ -64,8 +66,9 @@ theorem write_float (pos : s.get .X19 = .ofNat 64 a) (fits : a+(k+2) ≤ 65536)
     (sign : s.get .X23 = 0) (gas : Nat) :
     ∃ g t, gas ≤ g ∧ Writes s t a
       (encoded k ((s.get .X17).toNat / 256) (s.get .X14)) clobbered ∧
-      t.get .X19 = .ofNat 64 (a+(k+2)) ∧ exec (gas+80) pc%L.writePacked s = exec g (CPU.returnPC s .X30) t := by
-  obtain ⟨l, budget⟩ : ∃ l, gas ≤ l ∧ gas+80 = l+13+7*k+5 := ⟨gas+62-7*k, by omega⟩
+      t.get .X19 = .ofNat 64 (a+(k+2)) ∧ exec (gas+payloadCost) pc%L.writePacked s = exec g (CPU.returnPC s .X30) t := by
+  obtain ⟨l, budget⟩ : ∃ l, gas ≤ l ∧ gas+payloadCost = l+13+7*k+5+prefixCost :=
+    ⟨gas+payloadCost-18-7*k-prefixCost, by unfold prefixCost payloadCost; omega⟩
   obtain ⟨v, fr, base, count, mag, run⟩ := startFloat s code width (l+13+7*k)
   obtain ⟨t, low, addr, quotient, go⟩ := store_low ((fr.reg _ (by decide)).trans pos)
     (by omega) base count (by omega) (by omega) (l+13)
@@ -85,4 +88,7 @@ theorem write_float (pos : s.get .X19 = .ofNat 64 a) (fits : a+(k+2) ≤ 65536)
   apply prior.join
   simpa only [littleEndian, List.length_map, List.length_range] using high
 
-end GWBasic.Proofs.Interactive.Entry.Packed
+end Packed
+end_images
+
+end GWBasic.Proofs.Interactive.Entry

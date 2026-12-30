@@ -4,7 +4,9 @@ import GWBasic.Proofs.Interactive.Decimal.Number
 the absolute value at 512, large enough to exceed the MBF exponent
 range even after accounting for a full line of fractional digits. -/
 
-namespace GWBasic.Proofs.Interactive.Entry.Scan.Decimal
+namespace GWBasic.Proofs.Interactive.Entry.Scan
+
+decimal_images
 
 open GWBasic.AArch64 GWBasic.Core
 open Kraken.AArch64 (XReg)
@@ -67,7 +69,7 @@ private theorem update_power (s : CPU.State) (gas : Nat) :
     ∃ g t, gas ≤ g ∧ exec (gas+6) pc%L.exponentChar_32 s = exec g pc%L.exponentDigit t ∧
       Frame s t [.X1, .X0, .X16] ∧ t.get .X16 = if 512 ≤ v then 512 else v := by
   dsimp only
-  execute_pc L.exponentChar_32 .. L.exponentChar_48
+  scan_pc L.exponentChar_32 .. L.exponentChar_48
   simp only [compared_ge, get_put, ite_true, reduceCtorEq, ite_false,
     Bool.not_eq_true', decide_eq_false_iff_not]
   split
@@ -99,7 +101,7 @@ theorem exponent_digits (out : List UInt8) (p : Part) (ds : List UInt8) (negativ
       (Frame.refl.put (by decide)).put (by decide)
     have preserved := fields.frame kept
     rw [run]
-    execute_pc L.exponentDigit .. L.exponentBlank_4
+    scan_pc L.exponentDigit .. L.exponentBlank_4
     refine ⟨k, advance u, by omega, rfl, ready,
       ⟨preserved.keep (Nat.le_succ _) (fun _ _ => rfl), ?_, ?_, ?_⟩, ?_⟩
     · exact (kept.reg _ (by decide)).trans ((fr.reg _ (by decide)).trans state.sign)
@@ -108,4 +110,6 @@ theorem exponent_digits (out : List UInt8) (p : Part) (ds : List UInt8) (negativ
       exact next_power val d state.exponent
     · simp [advance, u, get_put, next.source, BitVec.ofNat_add]
 
-end GWBasic.Proofs.Interactive.Entry.Scan.Decimal
+end_images
+
+end GWBasic.Proofs.Interactive.Entry.Scan

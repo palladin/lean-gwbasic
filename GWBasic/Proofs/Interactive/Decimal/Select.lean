@@ -5,7 +5,9 @@ import GWBasic.Proofs.Interactive.Packed.Format
 32768 fits Int16. Otherwise the digit count can promote a single
 to a double, but cannot demote a forced double. -/
 
-namespace GWBasic.Proofs.Interactive.Entry.Scan.Decimal
+namespace GWBasic.Proofs.Interactive.Entry.Scan
+
+decimal_images
 
 open GWBasic.AArch64 GWBasic.Core
 open Kraken.AArch64 (XReg)
@@ -51,13 +53,13 @@ theorem choose_format (h : Registers i out p ds s) (size : i ≤ 255) (gas : Nat
     ∃ g t, gas ≤ g ∧ Frame s t [.X19] ∧
       exec (gas+7) pc%L.literalDefault s = exec g (if integer p ds then pc%L.literalDefault_28 else pc%L.autoPrecision) t := by
   have ok := is_integer h size
-  execute_pc L.literalDefault .. L.literalDefault_4
+  scan_pc L.literalDefault .. L.literalDefault_4
   by_cases point : s.get .X8 = 0#64
   · rw [ite_eq_right (by simp [compared_eq, point])]
-    execute_pc L.literalDefault_8 .. L.literalDefault_12
+    scan_pc L.literalDefault_8 .. L.literalDefault_12
     by_cases hi : s.get .X21 = 0#64
     · rw [ite_eq_right (by simp [compared_eq, get_compared, hi])]
-      execute_pc L.literalDefault_16 .. L.literalDefault_24
+      scan_pc L.literalDefault_16 .. L.literalDefault_24
       let t := (compared (compared s .X8 0) .X21 0).put .X19 32768
       refine ⟨gas, compared t .X17 (t.get .X19 <<< 0), Nat.le_refl _, ?_, ?_⟩
       · exact (Frame.refl.cmp.cmp.put (by decide)).cmp
@@ -84,7 +86,7 @@ theorem auto_precision (h : Registers i out p ds s) (size : i ≤ 255)
     (code : s.get .X15 = widthCode (wideType wide)) (gas : Nat) :
     ∃ g t, gas ≤ g ∧ exec (gas+4) pc%L.autoPrecision s = exec g pc%L.buildFloat t ∧ Frame s t [.X5, .X15] ∧
       t.get .X15 = widthCode ((expType wide).getD (auto p ds)) := by
-  execute_pc L.autoPrecision .. L.autoPrecision_8
+  scan_pc L.autoPrecision .. L.autoPrecision_8
   simp only [compared_ge, get_put, ite_true, BitVec.shiftLeft_zero, Bool.not_eq_true',
     decide_eq_false_iff_not, precision_test h size]
   split
@@ -99,4 +101,6 @@ theorem auto_precision (h : Registers i out p ds s) (size : i ≤ 255)
     · rw [get_put, ite_eq_left rfl, auto, ite_eq_left (Classical.not_not.mp large)]
       cases wide <;> rfl
 
-end GWBasic.Proofs.Interactive.Entry.Scan.Decimal
+end_images
+
+end GWBasic.Proofs.Interactive.Entry.Scan

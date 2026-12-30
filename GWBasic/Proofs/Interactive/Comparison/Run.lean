@@ -1,11 +1,15 @@
 import GWBasic.Proofs.Interactive.Comparison.Order
 import GWBasic.Proofs.Interactive.Addition.Float
 
-namespace GWBasic.Proofs.Interactive.Entry.Arithmetic
+namespace GWBasic.Proofs.Interactive.Entry
+
+both_images_in Scan.Extended
+namespace Arithmetic
 
 open GWBasic.Core GWBasic.AArch64
 open Spec (Value Relation)
-open Spec.MBF Packed
+open Spec.MBF
+open_packed
 
 variable {s : CPU.State} {p : Precision} {gas n : Nat} {l r : Value} {rel : Relation}
 
@@ -28,8 +32,8 @@ theorem promoteSign {v : Value} (fits : Fits p v) : (promote p v).negative = v.n
       rw [h,eq]
       cases p <;> cases decide (z < 0) <;> rfl
     cases p with
-    | single => exact (Conversion.single_pack ok pos hi aligned (z < 0)).1
-    | double => exact (Conversion.double_pack ok pos hi aligned (z < 0)).1
+    | single => exact (GWBasic.Proofs.Interactive.Entry.Conversion.single_pack ok pos hi aligned (z < 0)).1
+    | double => exact (GWBasic.Proofs.Interactive.Entry.Conversion.double_pack ok pos hi aligned (z < 0)).1
 
 verify_pc L.sumPromote_68
 
@@ -47,7 +51,7 @@ theorem compareRun (left : Holds s l) (right : Other s r)
   rw [promoteSign fit₂] at sg
   obtain ⟨k,rfl⟩ := splitGas g 3
   rw [run]
-  execute_pc L.sumPromote_60 .. L.sumPromote_64
+  scan_pc L.sumPromote_60 .. L.sumPromote_64
   rw [ite_eq_right (by rw [compared_ge,tag]; cases rel <;> decide)]
   rw [more (step%L.sumPromote_68 _),ite_eq_left (by rw [compared_eq,tag]; cases rel <;> decide)]
   have cmp : Frame t (compared t .X5 47) [] := Frame.refl.cmp
@@ -56,4 +60,7 @@ theorem compareRun (left : Holds s l) (right : Other s r)
   exact (Comparison.compareValues saved (rhs.frame cmp) sg a b (rel := rel) tag
     (by omega : n+24 ≤ k)).before fr.cmp
 
-end GWBasic.Proofs.Interactive.Entry.Arithmetic
+end Arithmetic
+end_images
+
+end GWBasic.Proofs.Interactive.Entry

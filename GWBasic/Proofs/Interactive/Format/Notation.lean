@@ -2,12 +2,15 @@ import GWBasic.Proofs.Interactive.Format.Text
 
 /-! Byte counts and the PRINT integer-row flag for both layouts. -/
 
-namespace GWBasic.Proofs.Interactive.Entry.Format
+namespace GWBasic.Proofs.Interactive.Entry
+
+both_images_in Scan.Extended
+namespace Format
 
 open GWBasic.AArch64
 open Kraken.AArch64 (XReg)
 open Spec.MBF
-open Packed (Number Normal Storable)
+open_packed
 
 variable {p : Precision} {x : Magnitude} {s t : CPU.State} {gas reserve : Nat}
 
@@ -99,4 +102,7 @@ theorem suffix_size (p : Precision) (listing whole : Bool) :
   unfold Printable
   cases p <;> cases listing <;> cases whole <;> decide +kernel
 
-end GWBasic.Proofs.Interactive.Entry.Format
+end Format
+end_images
+
+end GWBasic.Proofs.Interactive.Entry

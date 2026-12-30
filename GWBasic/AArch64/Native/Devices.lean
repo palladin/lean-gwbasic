@@ -52,6 +52,8 @@ host_tick:
   str x27, [x26, #72]
   ret
 host_listing:
+  ldr x27, [x26, #392]
+  cbnz x27, no_break
   ldr x27, [x26, #64]
   ldr w27, [x27]
   cbz w27, no_break
@@ -66,6 +68,11 @@ host_edit:
   str xzr, [x26, #24]
   ret
 host_prompt:
+  ldr x27, [x26, #392]
+  cmp x27, #2
+  b.eq saved_text
+  cmp x27, #3
+  b.eq load_diagnostic
   ldr x27, [x26, #16]
   cbnz x27, Laccept
   ret
@@ -74,6 +81,13 @@ host_integer:
   str x27, [x26, #104]
   ret
 host_diagnostic:
+  ldr x27, [x26, #392]
+  cmp x27, #1
+  b.ne report_diagnostic
+  mov x27, #3
+  str x27, [x26, #392]
+  ret
+report_diagnostic:
   ldr x27, [x26, #16]
   cbz x27, no_break
   sub sp, sp, #16
@@ -92,6 +106,11 @@ copies bytes into the line buffer until its 255-byte limit. -/
 def output : Kraken.AArch64.Program := ⸨prog|
 _put_byte:
 host_put:
+  ldr x27, [x26, #392]
+  cmp x27, #1
+  b.eq put_done
+  cmp x27, #2
+  b.eq save_byte
   ldr x27, [x26, #16]
   cbnz x27, file_put
   ldr x27, [x26, #24]
@@ -140,8 +159,15 @@ flush_output:
   sub sp, sp, #32
   stp x19, x20, [sp]
   str x21, [sp, #16]
+  ldr x19, [x26, #392]
+  cmp x19, #2
+  b.ne flush_display
+  ldr x19, [x26, #120]
+  b flush_begin
+flush_display:
   ldr x19, [x26, #96]
   add x19, x19, #1
+flush_begin:
   add x20, x26, #512
   ldr x21, [x26, #112]
   str xzr, [x26, #112]
@@ -163,6 +189,12 @@ write_error:
   cmp w0, #4
   b.eq write_more
 write_failed:
+  ldr x0, [x26, #392]
+  cmp x0, #2
+  b.ne display_failed
+  str x0, [x26, #2608]
+  b written
+display_failed:
   mov x0, #1
   str x0, [x26, #96]
 written:

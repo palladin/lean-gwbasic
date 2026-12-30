@@ -3,7 +3,10 @@ import GWBasic.Proofs.Interactive.GoTo
 /-! Connect the candidate bytes, keyword table and unconsumed input
 to the source tokenizer's whole-word operation. -/
 
-namespace GWBasic.Proofs.Interactive.Entry.Scan.Names
+namespace GWBasic.Proofs.Interactive.Entry.Scan
+
+both_images
+namespace Names
 
 open Reader (chars tokens)
 open Spec.Tokenizer (chunk nextMode spacedGoto)
@@ -122,4 +125,7 @@ theorem name_mode {b : UInt8} {name : List UInt8} (start : char (upper b) ≠ ':
   change nextMode _ _ (.char (char (upper b)) :: tokens name) tail = _
   simp [nextMode, start]
 
-end GWBasic.Proofs.Interactive.Entry.Scan.Names
+end Names
+end_images
+
+end GWBasic.Proofs.Interactive.Entry.Scan

@@ -4,12 +4,15 @@ import GWBasic.Proofs.Interactive.Store.Region
 /-! One iteration of the backwards decimal writer, including the
 last-digit carry correction. -/
 
-namespace GWBasic.Proofs.Interactive.Entry.Format
+namespace GWBasic.Proofs.Interactive.Entry
+
+both_images_in Scan.Extended
+namespace Format
 
 open GWBasic.AArch64
 open Kraken.AArch64 (XReg)
 open Spec.MBF
-open Packed
+open_packed
 
 variable {p : Precision} {x : Magnitude} {s t : CPU.State} {gas reserve : Nat}
 
@@ -28,7 +31,7 @@ private theorem splitDigit (val : s.get .X17 = .ofNat 64 n) (lt : n < 2^64)
     rw [val, ten]; exact Display.divNat lt (by decide : 10 < 2^64)
   have rem : s.get .X17 - BitVec.ofNat 64 (n/10) * s.get .X0 = .ofNat 64 (n%10) := by
     rw [val, ten]; exact Display.modNat lt (by decide : 10 < 2^64)
-  segment_pc L.formatDigit .. L.formatDigit_12
+  scan_segment L.formatDigit .. L.formatDigit_12
   refine ⟨_, rfl, ?_, ?_, ?_⟩
   · keep_registers
   all_goals simp [get_put, div, rem, BitVec.ofNat_add]
@@ -55,11 +58,11 @@ theorem writeDigit {a : Nat} (val : s.get .X17 = .ofNat 64 n) (lt : n < 2^64)
     exact Store.ofNat_eq (by omega) (by omega)
   refine ⟨compared v .X20 (v.get .X8), ?_, wr.after Frame.refl.cmp, ?_, ?_, ?_, ?_⟩
   · rw [run]
-    segment_pc L.formatDigit_16 .. L.formatDigit_24
+    scan_segment L.formatDigit_16 .. L.formatDigit_24
     simp only [get_put, prev, small_mask fit, low, ite_true, show XReg.X20 ≠ .X22 by decide,
       show XReg.X27 ≠ .X22 by decide, ite_false]
     change segment (gas+2) pc%L.formatDigit_28 v = _
-    segment_pc L.formatDigit_28 .. L.formatDigit_32
+    scan_segment L.formatDigit_28 .. L.formatDigit_32
     by_cases eq : i = a <;> simp [compared_eq, cmp, eq]
   all_goals simp [v, r, get_compared, get_write, get_put, q, d]
 
@@ -81,7 +84,7 @@ private theorem carry (h : Sized 0 n) (q : s.get .X17 = .ofNat 64 (n/10))
   have low : CPU.byte (s.get .X22 + s.get .X17) = digit (n%10+n/10) := by
     rw [d, q, ← BitVec.ofNat_add, show n%10+48+n/10 = n%10+n/10+48 by omega]
     exact Store.lowByte (by omega)
-  segment_pc L.formatDigit_36 .. L.formatDigit_40
+  scan_segment L.formatDigit_36 .. L.formatDigit_40
   simp only [get_put, ite_true, show XReg.X22 ≠ .X27 by decide, ite_false, pos, BitVec.shiftLeft_zero, low]
   refine ⟨_, rfl, ?_, ?_⟩
   · apply Writes.before (Writes.byte _)
@@ -114,4 +117,7 @@ theorem generate (h : Sized k n) (val : s.get .X17 = .ofNat 64 n) (lt : n < 2^64
     rw [show gas+2+9*(k+1+1) = gas+2+9*(k+1)+9 by omega]
     exact ⟨t, run.trans done, Writes.snoc (by rw [len]; exact fr) wr (by rw [len]; omega), kept⟩
 
-end GWBasic.Proofs.Interactive.Entry.Format
+end Format
+end_images
+
+end GWBasic.Proofs.Interactive.Entry

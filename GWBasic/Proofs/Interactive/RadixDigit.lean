@@ -9,7 +9,8 @@ open Reader (chars tokens)
 variable {w : Environment} {n i gas : Nat} {xs out : List UInt8}
   {target : Bool} {s : CPU.State} {b : UInt8}
 
-theorem branch {d : Decision} (ok : d.Valid) (h : Tape w n i xs out target s)
+both_images
+theorem branch {d : Decision} (ok : d.Valid exec) (h : Tape w n i xs out target s)
     (floor : Nat) (room : floor + d.cost ≤ gas) :
     ∃ (g : Nat) (t : CPU.State), floor ≤ g ∧ Tape w n i xs out target t ∧
       (∀ r : XReg, r ≠ .X1 → t.get r = s.get r) ∧
@@ -22,6 +23,8 @@ theorem branch {d : Decision} (ok : d.Valid) (h : Tape w n i xs out target s)
   rintro rfl
   revert hr
   decide
+
+end_images
 
 theorem Tape.advance (h : Tape w n i (b :: xs) out target s) :
     Tape w n (i+1) xs out target (s.put .X2 (s.get .X2 + 1)) := by
@@ -51,6 +54,7 @@ theorem loaded_reg (s : CPU.State) (r : XReg) (free : r ≠ .X1 ∧ r ≠ .X27 :
     (loaded s).get r = s.get r := by
   simp [loaded, get_put, Ne.symm free.1, Ne.symm free.2]
 
+both_images
 namespace Radix
 
 def base (hex : Bool) : Spec.Token := if hex then .hex else .octal
@@ -127,4 +131,6 @@ theorem digits (h : Tape w n i xs out target s) (hex : Bool)
       exact ⟨_, _, _, ready, enough, run⟩
 
 end Radix
+end_images
+
 end GWBasic.Proofs.Interactive.Entry.Scan

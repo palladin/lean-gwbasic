@@ -4,12 +4,15 @@ import GWBasic.Proofs.Interactive.Format.Down
 endpoint. The score proves that even the smallest nonzero value
 at binary exponent one fits the recursion bound. -/
 
-namespace GWBasic.Proofs.Interactive.Entry.Format
+namespace GWBasic.Proofs.Interactive.Entry
+
+both_images_in Scan.Extended
+namespace Format
 
 open GWBasic.AArch64
 open Kraken.AArch64 (XReg)
 open Spec.MBF
-open Packed
+open_packed
 
 variable {p : Precision} {x : Magnitude} {s t : CPU.State} {gas reserve : Nat}
 
@@ -28,7 +31,7 @@ private theorem increase (regs : Number p x s) (h : Normal p x.m)
   obtain ⟨k, rfl⟩ := splitGas g 2
   rw [pc] at run
   rw [internal (step%L.scaleUp _), run]
-  segment_pc L.scaleUp_4 .. L.scaleUp_8
+  scan_segment L.scaleUp_4 .. L.scaleUp_8
   have step : Frame t (t.put .X16 (t.get .X16 - 1)) [.X16] := Frame.refl.put (by decide)
   refine ⟨_, _, by omega, rfl, ((link.weaken (by decide)).trans
     (fr.weaken (by decide))).trans (step.weaken (by decide)), next.frame step, ?_⟩
@@ -88,4 +91,7 @@ theorem ready (h : Bounded p x) (lo : greater (lower p) x = false) :
   cases p <;> simp [lower_s, lower_d, Precision.width] at bad cmp <;>
     split at bad <;> simp at bad <;> omega
 
-end GWBasic.Proofs.Interactive.Entry.Format
+end Format
+end_images
+
+end GWBasic.Proofs.Interactive.Entry

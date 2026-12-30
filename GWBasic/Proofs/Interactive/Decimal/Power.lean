@@ -3,7 +3,9 @@ import GWBasic.Proofs.Interactive.Decimal.Sign
 /-! A percent following the exponent is consumed. In every other
 case X4 returns to the last sign or digit, preserving trailing spaces. -/
 
-namespace GWBasic.Proofs.Interactive.Entry.Scan.Decimal
+namespace GWBasic.Proofs.Interactive.Entry.Scan
+
+decimal_images
 
 open GWBasic.AArch64 GWBasic.Core
 open Kraken.AArch64 (XReg)
@@ -115,7 +117,7 @@ theorem end_exponent (h : Gap w n i xs (out ++ stage p ds) target s)
     (state : Exponent out p ds negative width i es s) (gas : Nat) :
     ∃ j g t, gas ≤ g ∧ Tape w n j (percent xs) (out ++ stage p ds) target (reset t) ∧
       Exponent out p ds negative width j es t ∧ exec (gas+3) pc%L.exponentEnd s = exec g pc%L.powerSign t := by
-  execute_pc L.exponentEnd .. L.exponentEnd_4
+  scan_pc L.exponentEnd .. L.exponentEnd_4
   by_cases pct : (afterSpaces xs).headD 0 = 37
   · have eq : s.get .X1 = 37 := by rw [h.val, pct]; rfl
     rw [ite_eq_right (by simp [compared_eq, eq]), more (step%L.exponentEnd_8 _), percent, ite_eq_left pct]
@@ -135,7 +137,7 @@ theorem end_exponent (h : Gap w n i xs (out ++ stage p ds) target s)
 theorem power_sign (state : Exponent out p ds negative width i es s) (gas : Nat) :
     ∃ g t, gas ≤ g ∧ exec (gas+5) pc%L.powerSign s = exec g pc%L.autoPrecision t ∧
       Frame s t [.X0, .X16] ∧ t.get .X16 = bias (signed negative es) := by
-  execute_pc L.powerSign .. L.powerSign_4
+  scan_pc L.powerSign .. L.powerSign_4
   cases negative with
   | false =>
     have zero : s.get .X14 = 0 := state.sign
@@ -146,7 +148,7 @@ theorem power_sign (state : Exponent out p ds negative width i es s) (gas : Nat)
   | true =>
     have one : s.get .X14 = 1 := state.sign
     rw [ite_eq_right (by simp [compared_eq, one])]
-    execute_pc L.powerSign_8 .. L.powerSign_16
+    scan_pc L.powerSign_8 .. L.powerSign_16
     refine ⟨_, _, by omega, rfl, ?_, ?_⟩
     · keep_registers
     · simp [get_put, get_compared, state.exponent]
@@ -170,7 +172,7 @@ theorem read_exponent (h : Tape w n i (b :: xs) (out ++ stage p ds) false s)
       (floor+3024*xs.length+8) (by omega)
   rw [List.nil_append] at final
   have lead := leading_le rest
-  have bound := gap.saved.legal.bound
+  have bound := gap.saved.bound
   obtain ⟨l, rfl⟩ : ∃ l, g = l+5+3 := ⟨g-8, by omega⟩
   obtain ⟨j', g', v, room', next, rv, done⟩ := end_exponent gap final (l+5)
   obtain ⟨l', rfl⟩ : ∃ l', g' = l'+5 := ⟨g'-5, by omega⟩
@@ -182,4 +184,6 @@ theorem read_exponent (h : Tape w n i (b :: xs) (out ++ stage p ds) false s)
   unfold allowance
   omega
 
-end GWBasic.Proofs.Interactive.Entry.Scan.Decimal
+end_images
+
+end GWBasic.Proofs.Interactive.Entry.Scan

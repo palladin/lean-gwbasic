@@ -3,12 +3,15 @@ import GWBasic.Proofs.Interactive.Format.Fraction
 /-! Emit digits to the left of the decimal point. If X20 has
 already reached X21 the loop continues with zeroes. -/
 
-namespace GWBasic.Proofs.Interactive.Entry.Format
+namespace GWBasic.Proofs.Interactive.Entry
+
+both_images_in Scan.Extended
+namespace Format
 
 open GWBasic.AArch64
 open Kraken.AArch64 (XReg)
 open Spec.MBF
-open Packed (Number Normal Storable)
+open_packed
 
 variable {p : Precision} {x : Magnitude} {s t : CPU.State} {gas reserve : Nat}
 
@@ -32,10 +35,10 @@ theorem wholePart_succ (cs : List Char) (k : Nat) :
 abbrev wholeRegs : List XReg := [.X0,.X16,.X19,.X20,.X27]
 
 private theorem next (src : Input i cs s) (pos : s.get .X19 = .ofNat 64 a)
-    (lt : a < 64700) (gas : Nat) :
+    (lt : a < 65472) (gas : Nat) :
     ∃ g t j, gas ≤ g ∧ segment (gas+9) pc%L.fixedWhole s = segment g pc%L.fixedPad_12 t ∧
       Wrote s t a [firstDigit cs] copyRegs ∧ Input j cs.tail t := by
-  segment_pc L.fixedWhole .. L.fixedWhole_8
+  scan_segment L.fixedWhole .. L.fixedWhole_8
   let r := compared (s.put .X0 48) .X20 ((s.put .X0 48).get .X21 <<< 0)
   have init : Frame s r [.X0] := (Frame.refl.put (by decide)).cmp
   cases cs with
@@ -53,7 +56,7 @@ private theorem next (src : Input i cs s) (pos : s.get .X19 = .ofNat 64 a)
     have read : segment (gas+6) pc%L.fixedWhole_12 r = segment (gas+3) pc%L.fixedPad u := by
       have fit := src.hi
       rw [List.length_cons] at fit
-      segment_pc L.fixedWhole_12 .. L.fixedWhole_20
+      scan_segment L.fixedWhole_12 .. L.fixedWhole_20
       have byte : r.read (.ofNat 64 i) = c.toNat.toUInt8 := by
         rw [CPU.State.read, init.mem]; exact src.byte
       simp [u, get_put, read_put, init.reg .X20 (by decide), src.start,
@@ -73,7 +76,7 @@ private theorem countDown (count : s.get .X16 = bias (k+1)) (bound : k ≤ 16) (
   have test : bias k = 128#64 ↔ k = 0 := by
     change bias k = 128 ↔ _
     rw [bias_zero (by omega) (by omega)]; simp
-  segment_pc L.fixedPad_12 .. L.fixedPad_20
+  scan_segment L.fixedPad_12 .. L.fixedPad_20
   rw [pred]
   by_cases eq : k = 0
   · rw [ite_eq_right (by simp [compared_eq, get_put, eq]; rfl), ite_eq_left eq]
@@ -82,7 +85,7 @@ private theorem countDown (count : s.get .X16 = bias (k+1)) (bound : k ≤ 16) (
     exact ⟨_, rfl, (Frame.refl.put (by decide)).cmp, by simp [get_put, get_compared]⟩
 
 theorem wholeLoop (src : Input i cs s) (pos : s.get .X19 = .ofNat 64 a)
-    (count : s.get .X16 = bias k) (lo : 0 < k) (bound : k ≤ 16) (fit : a+k ≤ 64700)
+    (count : s.get .X16 = bias k) (lo : 0 < k) (bound : k ≤ 16) (fit : a+k ≤ 65472)
     (gas : Nat) :
     ∃ g t j, gas ≤ g ∧ segment (gas+12*k) pc%L.fixedWhole s = segment g pc%L.fixedPad_24 t ∧
       Wrote s t a (glyphs (wholePart cs k)) wholeRegs ∧ Input j (cs.drop k) t ∧
@@ -111,4 +114,7 @@ theorem wholeLoop (src : Input i cs s) (pos : s.get .X19 = .ofNat 64 a)
       rw [← List.drop_one, List.drop_drop, Nat.add_comm 1] at input
       exact ⟨g, t, j', by omega, run.trans (endRun.trans done), one.join wr, input, exp⟩
 
-end GWBasic.Proofs.Interactive.Entry.Format
+end Format
+end_images
+
+end GWBasic.Proofs.Interactive.Entry

@@ -3,19 +3,21 @@ import GWBasic.Proofs.Interactive.Conversion.Convert
 /-! A pair of BL instructions invokes convert and checkValue at
 every conversion site, including the integer check for CLS. -/
 
-namespace GWBasic.Proofs.Interactive.Entry.Conversion
+namespace GWBasic.Proofs.Interactive.Entry
+
+both_images_in Scan.Extended
+namespace Conversion
 
 open GWBasic.AArch64
 open Kraken.AArch64 (XReg)
 open Spec (NumericType Value Evaluation)
 open Spec.MBF
-open Packed
+open_packed
 
 variable {s t : CPU.State} {v : Value} {kind : NumericType} {p : Precision}
   {x : Magnitude} {gas n : Nat} {neg : Bool} {rs : List XReg}
 
 verify_pc L.clsMode_4 .. L.clsMode_8
-verify_pc L.popOperator_52 .. L.popOperator_56
 verify_pc L.assignConvert .. L.assignConvert_4
 
 abbrev callRegs : List XReg := .X30 :: regs
@@ -26,9 +28,6 @@ structure Calls (pc mid dst : Int64) : Prop where
 
 theorem cls : Calls pc%L.clsMode_4 pc%L.clsMode_8 pc%L.clsMode_12 :=
   ⟨fun _ _ => more (step%L.clsMode_4 _), fun _ _ => more (step%L.clsMode_8 _)⟩
-
-theorem atom : Calls pc%L.popOperator_52 pc%L.popOperator_56 pc%L.popOperator_60 :=
-  ⟨fun _ _ => more (step%L.popOperator_52 _), fun _ _ => more (step%L.popOperator_56 _)⟩
 
 theorem store : Calls pc%L.assignConvert pc%L.assignConvert_4 pc%L.assignConvert_8 :=
   ⟨fun _ _ => more (step%L.assignConvert _), fun _ _ => more (step%L.assignConvert_4 _)⟩
@@ -55,4 +54,25 @@ theorem Calls.run {pc mid dst : Int64} (c : Calls pc mid dst) (h : Holds s v)
   · rw [bad]
     exact ⟨g, u, by omega, rfl, prior, .inl rfl⟩
 
-end GWBasic.Proofs.Interactive.Entry.Conversion
+end Conversion
+end_images
+
+namespace Conversion
+
+verify_pc L.popOperator_52 .. L.popOperator_56
+
+theorem atom : Calls pc%L.popOperator_52 pc%L.popOperator_56 pc%L.popOperator_60 :=
+  ⟨fun _ _ => more (step%L.popOperator_52 _), fun _ _ => more (step%L.popOperator_56 _)⟩
+
+end Conversion
+
+namespace Scan.Extended.Conversion
+
+verify_text L.numericPop_28 .. L.numericPop_32
+
+theorem atom : Calls textpc%L.numericPop_28 textpc%L.numericPop_32 textpc%L.numericPop_36 :=
+  ⟨fun _ _ => more (textstep%L.numericPop_28 _), fun _ _ => more (textstep%L.numericPop_32 _)⟩
+
+end Scan.Extended.Conversion
+
+end GWBasic.Proofs.Interactive.Entry

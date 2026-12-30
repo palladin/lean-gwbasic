@@ -5,6 +5,8 @@ listing. Each store falls strictly above the unread source bytes. -/
 
 namespace GWBasic.Proofs.Interactive.Entry.Store
 
+both_images
+
 open GWBasic.AArch64
 open Kraken.AArch64 (XReg)
 
@@ -23,7 +25,7 @@ private theorem backByte (gas : Nat) (hi : i < 65536) (ha : a < 65536)
     rw [BitVec.ofNat_add]
     generalize BitVec.ofNat 64 n = v
     bv_decide
-  execute_pc L.moveBack .. L.moveBack_20
+  store_pc L.moveBack .. L.moveBack_20
   simp [get_put, read_put, src, dst, byte, small_mask hi, small_mask ha, byte_widen, pred]
   refine ⟨_, rfl, ?_, ?_, ?_⟩
   · refine Writes.before (Writes.byte _) ?_
@@ -66,5 +68,7 @@ theorem shiftRight (gas : Nat) (right : i ≤ a) (fits : a + bs.length ≤ 65536
         (step.preserve (by rw [List.length_singleton]; omega) init (by omega) (by omega))
       rw [ite_eq_left test, List.length_append, List.length_singleton, show gas+8*(xs.reverse.length + 1) = gas+2+8*xs.reverse.length+6 by omega]
       exact ⟨t, copy.trans run, step.snoc writes (by omega)⟩
+
+end_images
 
 end GWBasic.Proofs.Interactive.Entry.Store

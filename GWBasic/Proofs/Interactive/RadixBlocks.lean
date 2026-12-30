@@ -1,7 +1,10 @@
 import GWBasic.Proofs.Interactive.Chunk
 import GWBasic.Proofs.Interactive.VerifyDecision
 
-namespace GWBasic.Proofs.Interactive.Entry.Scan.Radix
+namespace GWBasic.Proofs.Interactive.Entry.Scan
+
+both_images
+namespace Radix
 
 open GWBasic.Core GWBasic.AArch64
 open Kraken.AArch64 (XReg)
@@ -21,4 +24,7 @@ theorem copy : Copies pc%L.radixCopy pc%L.radixCopy_16 := by
   rw [more (step%L.radixCopy _), more (step%L.radixCopy_4 _), more (step%L.radixCopy_8 _), more (step%L.radixCopy_12 _)]
   simp [get_put, get_write, copying]
 
-end GWBasic.Proofs.Interactive.Entry.Scan.Radix
+end Radix
+end_images
+
+end GWBasic.Proofs.Interactive.Entry.Scan

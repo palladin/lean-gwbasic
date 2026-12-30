@@ -47,7 +47,7 @@ theorem scalar (cur : Cursor stop xs m) (src : Reach xs) (valid : letter (head x
   refine ⟨g,t,ys,kind,i,by omega,run,fr,next,?_,sp.shape,pos⟩
   rw [Spec.variable?,ite_eq_left ((upperChar (src.shape.char rfl)).mpr upper),sp.whole,ch]; rfl
 
-private theorem slotEq {i j : Fin 26} {k d : NumericType} :
+theorem slotEq {i j : Fin 26} {k d : NumericType} :
     (BitVec.ofNat 64 (slot i k) = BitVec.ofNat 64 (slot j d)) ↔ name i k = name j d := by
   have code : ∀ i : Fin 26, (Char.ofNat (65+i.val)).toNat = 65+i.val := by decide +kernel
   simp only [← BitVec.toNat_inj,BitVec.toNat_ofNat,name,Spec.Variable.mk.injEq]

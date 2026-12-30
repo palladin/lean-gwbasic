@@ -5,6 +5,8 @@ PRINT already knows the width when it calls digits. -/
 
 namespace GWBasic.Proofs.Interactive.Entry.Display
 
+display_images
+
 open GWBasic.AArch64
 open Kraken.AArch64 (XReg)
 
@@ -53,5 +55,7 @@ theorem unsigned (gas reserve : Nat) (budget : reserve + 76 ≤ gas) (small : n 
     ((fr.weaken (by decide)).trans (keep.weaken (by decide))).trans (keep'.weaken (by decide))⟩
   exact (internal (step%L.unsigned _)).trans ((internal (step%L.unsigned_4 _)).trans
     (measured.trans ((internal (step%L.unsigned_8 _)).trans printed)))
+
+end_images
 
 end GWBasic.Proofs.Interactive.Entry.Display

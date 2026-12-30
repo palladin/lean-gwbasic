@@ -1,4 +1,5 @@
 import GWBasic.Proofs.Interactive.Display.Digits
+import GWBasic.Proofs.Text.Display
 import GWBasic.Proofs.Interactive.Store.Find
 
 /-! The power loop compares n / 10 with successive powers of ten.
@@ -6,6 +7,8 @@ The unsigned inputs here are the magnitudes of 16-bit integers and
 line numbers. -/
 
 namespace GWBasic.Proofs.Interactive.Entry.Display
+
+display_images
 
 open GWBasic.AArch64
 open Kraken.AArch64 (XReg)
@@ -76,7 +79,7 @@ private theorem power (small : n ≤ 65535) (w : Width n k) (bound : k ≤ 4)
     refine ⟨u, ?_, fr.trans fr', count, high⟩
     rw [Nat.mul_succ, ← Nat.add_assoc, internal (step%L.power _), BitVec.shiftLeft_zero,
       internal (step%L.power_4 _), compared_ge, ite_eq_right test]
-    segment_pc L.power_8 .. L.power_16
+    display_pc L.power_8 .. L.power_16
     simpa [t, a, get_put, get_compared] using run
 
 theorem measure (small : n ≤ 65535) (w : Width n k) (bound : k ≤ 4)
@@ -90,9 +93,11 @@ theorem measure (small : n ≤ 65535) (w : Width n k) (bound : k ≤ 4)
   rw [fr.ret] at run
   refine ⟨t, ?_, fr.trans fr', size, p⟩
   rw [show gas+7+5*k = gas+3+5*k+4 by omega]
-  segment_pc L.measure .. L.measure_12
+  display_pc L.measure .. L.measure_12
   have div : BitVec.ofNat 64 n / 10#64 = .ofNat 64 (n/10) :=
     divNat (by omega) (by decide : 10 < 2^64)
   simpa [a, get_put, value, div] using run
+
+end_images
 
 end GWBasic.Proofs.Interactive.Entry.Display

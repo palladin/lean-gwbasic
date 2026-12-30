@@ -154,7 +154,7 @@ theorem preserve {endAt cap : Nat} (h : Status s p stop m) (cur : Cursor endAt x
     | overflow _ ih | divisionByZero _ ih => exact ih converted
   have a := h.active
   have bound := fits (coerced_kind converted) i
-  refine ⟨⟨⟨⟨a.valid.toListing,a.valid.size,a.valid.order,a.valid.current⟩,
+  refine ⟨⟨⟨⟨a.valid.toListing,a.valid.size,a.valid.order,a.valid.current,a.valid.plain⟩,
     update a.stored assigned converted write, (write.reg _ (by decide)).trans a.limit,
     a.width, (write.reg _ (by decide)).trans a.column, (write.reg _ (by decide)).trans a.direct,
     a.frames.preserve ?_, ?_⟩, h.place.keep (write.reg _ (by decide)) rfl, h.source⟩,

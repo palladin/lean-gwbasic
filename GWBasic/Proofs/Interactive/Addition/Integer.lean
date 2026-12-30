@@ -2,12 +2,16 @@ import GWBasic.Proofs.Interactive.Addition.Operands
 
 /-! Two's-complement arithmetic for integer operands. Adding a bias of 32768 gives an unsigned range test. -/
 
-namespace GWBasic.Proofs.Interactive.Entry.Arithmetic
+namespace GWBasic.Proofs.Interactive.Entry
+
+both_images_in Scan.Extended
+namespace Arithmetic
 
 open GWBasic.Core GWBasic.AArch64
 open Kraken.AArch64 (XReg)
 open Spec (BinaryOp NumericType Value)
-open Spec.MBF Spec.MBF.Add Packed
+open Spec.MBF Spec.MBF.Add
+open_packed
 
 variable {s t : CPU.State} {p : Precision} {gas n : Nat} {neg : Bool} {x : Magnitude}
 
@@ -31,7 +35,7 @@ private theorem signed {v : Word} (z : Int16) (mag : v.toNat = z.toInt.natAbs) :
 private theorem first (h : Holds s (.integer a)) (gas : Nat) :
     ∃ g t, gas ≤ g ∧ exec (gas+5) pc%L.sumInt s = exec g pc%L.sumIntRight t ∧
       Frame s t [.X20] ∧ t.get .X20 = .ofInt 64 a.toInt := by
-  execute_pc L.sumInt .. L.sumInt_8
+  scan_pc L.sumInt .. L.sumInt_8
   have val := signed _ h.2.2
   rw [← h.1] at val
   by_cases test : s.get .X23 = 0#64
@@ -40,7 +44,7 @@ private theorem first (h : Holds s (.integer a)) (gas : Nat) :
     exact ⟨_,_,by omega,rfl,(Frame.refl.put (by decide)).cmp,by simp [get_put,get_compared,val]⟩
   rw [ite_eq_right (by simp [compared_eq,get_put,test])]
   rw [ite_eq_right test] at val
-  execute_pc L.sumInt_12 .. L.sumInt_16
+  scan_pc L.sumInt_12 .. L.sumInt_16
   refine ⟨_,_,by omega,rfl,?_,?_⟩
   · keep_registers
   · simp only [get_put,get_compared,ite_true,reduceCtorEq,ite_false,BitVec.shiftLeft_zero]; exact val
@@ -48,7 +52,7 @@ private theorem first (h : Holds s (.integer a)) (gas : Nat) :
 private theorem second (h : Other s (.integer b)) (gas : Nat) :
     ∃ g t, gas ≤ g ∧ exec (gas+5) pc%L.sumIntRight s = exec g pc%L.sumIntOp t ∧
       Frame s t [.X21] ∧ t.get .X21 = .ofInt 64 b.toInt := by
-  execute_pc L.sumIntRight .. L.sumIntRight_8
+  scan_pc L.sumIntRight .. L.sumIntRight_8
   have val := signed b h.man
   rw [← h.sign] at val
   by_cases test : s.get .X3 = 0#64
@@ -57,7 +61,7 @@ private theorem second (h : Other s (.integer b)) (gas : Nat) :
     exact ⟨_,_,by omega,rfl,(Frame.refl.put (by decide)).cmp,by simp [get_put,get_compared,val]⟩
   rw [ite_eq_right (by simp [compared_eq,get_put,test])]
   rw [ite_eq_right test] at val
-  execute_pc L.sumIntRight_12 .. L.sumIntRight_16
+  scan_pc L.sumIntRight_12 .. L.sumIntRight_16
   refine ⟨_,_,by omega,rfl,?_,?_⟩
   · keep_registers
   · simp only [get_put,get_compared,ite_true,reduceCtorEq,ite_false,BitVec.shiftLeft_zero]; exact val
@@ -66,21 +70,21 @@ private theorem calculate (opCode : s.get .X8 = opWord op)
     (l : s.get .X20 = .ofInt 64 a.toInt) (r : s.get .X21 = .ofInt 64 b.toInt) (gas : Nat) :
     ∃ g t, gas ≤ g ∧ exec (gas+6) pc%L.sumIntOp s = exec g pc%L.sumIntFit t ∧
       Frame s t [.X20] ∧ t.get .X20 = .ofInt 64 (op.integer a b) := by
-  execute_pc L.sumIntOp .. L.sumIntOp_4
+  scan_pc L.sumIntOp .. L.sumIntOp_4
   by_cases mul : op = .times
   · subst op
     rw [ite_eq_left (by simp [compared_eq,opCode,isTimes])]
-    execute_pc L.productInt .. L.productInt_4
+    scan_pc L.productInt .. L.productInt_4
     refine ⟨_,_,by omega,rfl,?_,?_⟩
     · keep_registers
     · simp [get_put,get_compared,l,r,BinaryOp.integer,BitVec.ofInt_mul]
   rw [ite_eq_right (by simp [compared_eq,opCode,isTimes,mul])]
-  execute_pc L.sumIntAdd .. L.sumIntAdd_4
+  scan_pc L.sumIntAdd .. L.sumIntAdd_4
   cases op with
   | times => contradiction
   | plus =>
     rw [ite_eq_right (by simp [compared_eq,get_compared,opCode,isMinus])]
-    execute_pc L.sumIntAdd_8 .. L.sumIntAdd_12
+    scan_pc L.sumIntAdd_8 .. L.sumIntAdd_12
     refine ⟨_,_,by omega,rfl,?_,?_⟩
     · keep_registers
     · simp [get_put,get_compared,l,r,BinaryOp.integer,BitVec.ofInt_add]
@@ -101,7 +105,7 @@ private theorem test {z : Int} (sum : s.get .X20 = .ofInt 64 z) (bias : s.get .X
     (lo : -1073741824 ≤ z) (hi : z ≤ 1073741824) (gas : Nat) :
     ∃ t, exec (gas+4) pc%L.sumIntFit s =
       exec gas (if inRange z then pc%L.sumIntFit_16 else pc%L.sumFloat) t ∧ Frame s t [.X21,.X22] := by
-  execute_pc L.sumIntFit .. L.sumIntFit_12
+  scan_pc L.sumIntFit .. L.sumIntFit_12
   have ok : (BitVec.ofInt 64 z + 32768 < 65536) ↔ inRange z := by
     rw [BitVec.lt_def,BitVec.toNat_add,BitVec.toNat_ofInt]
     change (_ + 32768)%2^64 < 65536 ↔ _
@@ -138,4 +142,7 @@ theorem intRun (l : Holds s (.integer a)) (r : Other s (.integer b))
   exact ⟨i,t,by omega,run.trans (run'.trans (run''.trans check)),frame.trans (ft.weaken (by decide)),
     (ft.reg _ (by decide)).trans z⟩
 
-end GWBasic.Proofs.Interactive.Entry.Arithmetic
+end Arithmetic
+end_images
+
+end GWBasic.Proofs.Interactive.Entry

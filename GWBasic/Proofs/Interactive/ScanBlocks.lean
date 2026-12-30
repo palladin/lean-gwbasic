@@ -1,4 +1,4 @@
-import GWBasic.Proofs.Interactive.Tape
+import GWBasic.Proofs.Text.ScanRegion
 
 /-! Common instruction sequences in the scanner. All copies read X1,
 store one byte, and advance both pointers. A leading NUL is never
@@ -9,6 +9,16 @@ namespace GWBasic.Proofs.Interactive.Entry.Scan
 open GWBasic.Core GWBasic.AArch64
 open Kraken.AArch64 (XReg)
 
+local macro "block4 " x:term:max y:term:max z:term:max w:term:max : tactic => do
+  let advance := Lean.mkIdent `more
+  let peek := Lean.mkIdent `peeking
+  let copy := Lean.mkIdent `copying
+  `(tactic| (
+    intro gas s
+    rw [$advance ($x _), $advance ($y _), $advance ($z _), $advance ($w _)]
+    simp [get_put, get_write, read_put, $peek:ident, $copy:ident] <;> rfl))
+
+both_images
 verify_pc L.scan .. L.scan_60
 verify_pc L.foldCase .. L.copyByte_16
 verify_pc L.quoted .. L.literalTail_32
@@ -30,11 +40,6 @@ def copying (s : CPU.State) :=
 
 def Copies (pc next : Int64) : Prop :=
   ∀ gas s, exec (gas + 4) pc s = exec gas next (copying s)
-
-local macro "block4 " x:term:max y:term:max z:term:max w:term:max : tactic => `(tactic| (
-  intro gas s
-  rw [more ($x _), more ($y _), more ($z _), more ($w _)]
-  simp [get_put, get_write, read_put, peeking, copying] <;> rfl))
 
 theorem scan : Reads pc%L.scan pc%L.scan_16 := by block4 step%L.scan step%L.scan_4 step%L.scan_8 step%L.scan_12
 theorem inQuote : Reads pc%L.inQuote pc%L.inQuote_16 := by block4 step%L.inQuote step%L.inQuote_4 step%L.inQuote_8 step%L.inQuote_12
@@ -93,5 +98,7 @@ theorem push_reg (s : CPU.State) (i : Nat) (out : List UInt8) (v : UInt8) (r : X
     (free : r ≠ .X2 ∧ r ≠ .X3 ∧ r ≠ .X27 := by decide) :
     (push s i out v).get r = s.get r := by
   simp [push, get_put, get_write, Ne.symm free.1, Ne.symm free.2.1, Ne.symm free.2.2]
+
+end_images
 
 end GWBasic.Proofs.Interactive.Entry.Scan

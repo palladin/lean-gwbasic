@@ -10,10 +10,12 @@ private def editor := Kraken.AArch64.print AArch64.Keyboard.nativeCode
 #guard (Kraken.AArch64.print AArch64.Keyboard.code).contains "put_byte:\nret"
 
 -- Splice at the device labels. No post-processing of the instruction stream.
-private def command := Kraken.AArch64.print AArch64.Interpreter.code
-private def nativeCommand := Kraken.AArch64.print AArch64.Interpreter.nativeCode
+private def command := Kraken.AArch64.print AArch64.Interpreter.textCode
+private def nativeCommand := Kraken.AArch64.print AArch64.Interpreter.nativeTextCode
 #guard (command.splitOn "device_put:").head? == (nativeCommand.splitOn "device_put:").head?
 #guard command.contains "bl device_put" && command.contains "device_put:\nret"
+#guard command.contains "bl device_inkey" && command.contains "device_inkey:\nret"
+#guard nativeCommand.contains "device_inkey:\nb host_inkey"
 #guard nativeCommand.contains "device_put:\nb host_put"
 #guard nativeCommand.contains "device_tick:\nb host_tick"
 #guard nativeCommand.contains "device_accept:\nb Laccept"
@@ -23,8 +25,8 @@ private def nativeCommand := Kraken.AArch64.print AArch64.Interpreter.nativeCode
 #guard AArch64.Native.source.contains "_gwbasic:" && AArch64.Native.source.contains "b Lsubmit"
 #guard !(AArch64.Native.source.contains "blr ") && !(AArch64.Native.source.contains "\nnop\n")
 
--- The command code reserves X26 for native I/O, X18 for Darwin and X29 for frames.
-#guard !command.contains "x26" && !command.contains "w26"
+-- X26 is the fixed device base. X18 and X29 are reserved for Darwin and frames.
+#guard !command.contains "mov x26," && !command.contains "mov w26,"
 #guard !command.contains "x18" && !command.contains "x29"
 
 end GWBasic.Tests

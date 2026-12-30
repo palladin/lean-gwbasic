@@ -4,13 +4,21 @@ import GWBasic.Proofs.Interactive.Conversion.Integer
 display. An exponent above the integer range jumps directly to the
 overflow diagnostic without entering the loop. -/
 
-namespace GWBasic.Proofs.Interactive.Entry.Conversion
+namespace GWBasic.Proofs.Interactive.Entry
+
+namespace Scan.Extended.Conversion
+export GWBasic.Proofs.Interactive.Entry.Conversion
+  (signed integerResult integerCoercion tiny positive large asInt)
+end Scan.Extended.Conversion
+
+both_images_in Scan.Extended
+namespace Conversion
 
 open GWBasic.AArch64
 open Kraken.AArch64 (XReg)
 open Spec (NumericType Value Evaluation)
 open Spec.MBF
-open Packed
+open_packed
 
 variable {s t : CPU.State} {v : Value} {kind : NumericType} {p : Precision}
   {x : Magnitude} {gas n : Nat} {neg : Bool} {rs : List XReg}
@@ -21,18 +29,18 @@ private theorem prepare (code : s.get .X15 = widthCode p) (gas : Nat) :
     ∃ g t, gas ≤ g ∧ exec (gas+7) pc%L.toInteger_16 s = exec g pc%L.shiftToUnits t ∧
       Frame s t [.X0,.X15,.X20] ∧ (t.get .X20).toNat = 128+p.width+7 ∧
         t.get .X15 = 2 ∧ t.get .X0 = 2 := by
-  execute_pc L.toInteger_16 .. L.toInteger_24
+  scan_pc L.toInteger_16 .. L.toInteger_24
   cases p with
   | single =>
     rw [ite_eq_right (by simp [compared_eq, get_put, code, widthCode])]
-    execute_pc L.toInteger_28 .. L.integerShift_4
+    scan_pc L.toInteger_28 .. L.integerShift_4
     rw [more (step%Format.L.nearestShift _)]
     refine ⟨_, _, by omega, rfl, ?_, ?_, ?_, ?_⟩
     · keep_registers
     all_goals simp [get_put, Precision.width]
   | double =>
     rw [ite_eq_left (by simp [compared_eq, get_put, code, widthCode])]
-    execute_pc L.integerShift .. L.integerShift_4
+    scan_pc L.integerShift .. L.integerShift_4
     rw [more (step%Format.L.nearestShift _)]
     refine ⟨_, _, by omega, rfl, ?_, ?_, ?_, ?_⟩
     · keep_registers
@@ -71,17 +79,17 @@ theorem toInteger (num : Number p x s) (valid : Storable p x) (sg : s.get .X23 =
     · exact hi
   have lo := valid.nonnegative
   have exp := Format.exponent_nat num lo hi
-  execute_pc L.toInteger .. L.toInteger_4
+  scan_pc L.toInteger .. L.toInteger_4
   by_cases small : x.e < 128
   · rw [ite_eq_left (by simp [compared_ge, BitVec.le_def, exp]; omega), tiny valid small]
-    execute_pc L.integerZero .. L.converted
+    scan_pc L.integerZero .. L.converted
     have result : integerResult neg 0 = .ok (.integer 0) := by cases neg <;> rfl
     simp only [CPU.returnPC, get_put, get_compared, reduceCtorEq, ite_false, result]
     refine ⟨_, _, _, by omega, rfl, ?_, .inl ⟨rfl, .ordinary ⟨?_, ?_, ?_⟩⟩⟩
     · keep_registers
     all_goals simp [get_put, signWord, Value.negative]
   rw [ite_eq_right (by simp [compared_ge, BitVec.le_def, exp]; omega)]
-  execute_pc L.toInteger_8 .. L.toInteger_12
+  scan_pc L.toInteger_8 .. L.toInteger_12
   by_cases largeExp : 145 ≤ x.e
   · rw [ite_eq_left (by simp [compared_ge, get_compared, BitVec.le_def, exp]; omega)]
     have value := large valid largeExp
@@ -93,4 +101,7 @@ theorem toInteger (num : Number p x s) (valid : Storable p x) (sg : s.get .X23 =
       ((fr.reg _ (by decide)).trans sg) (by omega) (by omega) gas
     exact ⟨g, t, _, fuel, run, (fr.weaken (by decide)).trans ft, .inl ⟨fr.ret, stage⟩⟩
 
-end GWBasic.Proofs.Interactive.Entry.Conversion
+end Conversion
+end_images
+
+end GWBasic.Proofs.Interactive.Entry

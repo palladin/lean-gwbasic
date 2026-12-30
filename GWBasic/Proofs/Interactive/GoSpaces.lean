@@ -4,19 +4,57 @@ import GWBasic.Proofs.Interactive.Recognize
 keywords fail. X20 looks ahead, leaving the true cursor X2 untouched
 until both letters and the boundary test have succeeded. -/
 
-namespace GWBasic.Proofs.Interactive.Entry.Scan.Names
+namespace GWBasic.Proofs.Interactive.Entry.Scan
 
 open GWBasic.Core GWBasic.AArch64
 open Kraken.AArch64 (XReg)
 
+/- The comparison for GO follows the final reserved word of each image. -/
+namespace Names
+
 verify_pc L.scan_after_MOD .. L.scan_after_MOD_48
 verify_pc L.scan_after_MOD_52 .. L.goSpaces_20
+
+abbrev goSuffix : Int64 := pc%L.scan_after_MOD_52
+abbrev goCursor : Int64 := pc%L.scan_after_MOD_68
+abbrev goPeek : Int64 := pc%L.scan_after_MOD_60
+abbrev goStep52 := step%L.scan_after_MOD_52
+abbrev goStep56 := step%L.scan_after_MOD_56
+abbrev goStep60 := step%L.scan_after_MOD_60
+abbrev goStep64 := step%L.scan_after_MOD_64
+abbrev goStep68 := step%L.scan_after_MOD_68
+
+theorem compareGO : Compare pc%L.scan_after_MOD goSuffix pc%L.scan [71, 79] :=
+  verify_compare L.scan_after_MOD 2
+
+end Names
+
+namespace Extended.Names
+
+verify_text L.scan_after_OR .. L.scan_after_OR_48
+verify_text L.scan_after_OR_52 .. L.goSpaces_20
+
+abbrev goSuffix : Int64 := textpc%L.scan_after_OR_52
+abbrev goCursor : Int64 := textpc%L.scan_after_OR_68
+abbrev goPeek : Int64 := textpc%L.scan_after_OR_60
+abbrev goStep52 := textstep%L.scan_after_OR_52
+abbrev goStep56 := textstep%L.scan_after_OR_56
+abbrev goStep60 := textstep%L.scan_after_OR_60
+abbrev goStep64 := textstep%L.scan_after_OR_64
+abbrev goStep68 := textstep%L.scan_after_OR_68
+
+theorem compareGO : Compare textpc%L.scan_after_OR goSuffix textpc%L.scan [71, 79] :=
+  verify_text_compare L.scan_after_OR 2
+
+end Extended.Names
+
+both_images
+namespace Names
+
 verify_pc L.foldT .. L.expectO_8
 verify_pc L.expectO_12 .. L.checkGotoSuffix_20
 verify_pc L.wideGoto .. L.wideGoto_20
 verify_pc L.scanTarget
-
-theorem compareGO : Compare pc%L.scan_after_MOD pc%L.scan_after_MOD_52 pc%L.scan [71, 79] := verify_compare L.scan_after_MOD 2
 
 namespace Go
 
@@ -40,7 +78,7 @@ theorem Probe.keep {t} (h : Probe w n i xs out target k rest s)
     Probe w n i xs out target k rest t :=
   ⟨ok, start.trans h.start, pos.trans h.cursor, h.ahead.same mem, h.len, h.suffix⟩
 
-theorem Probe.more (h : Probe w n i xs out target k (b :: rest) s) :
+theorem Probe.advance (h : Probe w n i xs out target k (b :: rest) s) :
     Probe w n i xs out target (k+1) rest (s.put .X20 (s.get .X20 + 1)) := by
   refine ⟨h.toTape.put .X20 _, ?_, ?_, ?_, ?_, (List.suffix_cons _ _).trans h.suffix⟩
   · rw [get_put, ite_eq_right (by decide), h.start]
@@ -96,13 +134,13 @@ theorem spaces (count : Nat) (h : Probe w n i xs out target k (List.replicate co
     rw [List.replicate_succ, List.cons_append] at h
     have on_ : (peek20 s 32).equal = true := beq_iff_eq.mpr h.peek.2
     rw [Nat.succ_mul, ← Nat.add_assoc (gas+4), read_space, on_, ite_eq_right (by decide),
-      Entry.more (step%L.goSpaces_16 _), Entry.more (step%L.goSpaces_20 _), show k + a.succ = k+1+a by omega]
-    exact ih h.peek.1.more
+      more (step%L.goSpaces_16 _), more (step%L.goSpaces_20 _), show k + a.succ = k+1+a by omega]
+    exact ih h.peek.1.advance
 
 theorem firstByte (h : Candidate w n i xs out [71, 79] target s) (gas : Nat) :
     ∃ t, Tape w n i xs (raw out) target t ∧
       Probe w n i xs out target 0 xs (t.put .X20 (t.get .X2)) ∧
-      exec (gas + 4) pc%L.scan_after_MOD_52 s = exec gas (if xs.headD 0 = 32 then pc%L.scan_after_MOD_68 else pc%L.scan) t := by
+      exec (gas + 4) goSuffix s = exec gas (if xs.headD 0 = 32 then goCursor else pc%L.scan) t := by
   let t := compared (loaded s) .X1 32
   have ready := h.toTape.load.cmp .X1 32
   refine ⟨t, ready, ⟨ready.put .X20 _, ?_, ?_, h.input, Nat.zero_add _, ⟨[], rfl⟩⟩, ?_⟩
@@ -111,11 +149,14 @@ theorem firstByte (h : Candidate w n i xs out [71, 79] target s) (gas : Nat) :
   · have test : t.equal = true ↔ xs.headD 0 = 32 := by
       change ((loaded s).get .X1 == 32) = true ↔ _
       rw [loaded_byte h.toTape, beq_iff_eq]; exact byte_eq (v := 32)
-    rw [more (step%L.scan_after_MOD_52 _), more (step%L.scan_after_MOD_56 _), get_put, ite_eq_left rfl, read_put]
-    change exec (gas+2) pc%L.scan_after_MOD_60 (loaded s) = _
-    rw [more (step%L.scan_after_MOD_60 _), more (step%L.scan_after_MOD_64 _)]
-    change exec gas (if !t.equal then pc%L.scan else pc%L.scan_after_MOD_68) t = _
+    rw [more (goStep52 _), more (goStep56 _), get_put, ite_eq_left rfl, read_put]
+    change exec (gas+2) goPeek (loaded s) = _
+    rw [more (goStep60 _), more (goStep64 _)]
+    change exec gas (if !t.equal then pc%L.scan else goCursor) t = _
     simp only [Bool.not_eq_true', ← Bool.not_eq_true, test, ite_not]
 
 end Go
-end GWBasic.Proofs.Interactive.Entry.Scan.Names
+end Names
+end_images
+
+end GWBasic.Proofs.Interactive.Entry.Scan

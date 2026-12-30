@@ -5,12 +5,15 @@ import GWBasic.Proofs.Interactive.Display.Check
 carry boundary. There, dividing by ten removes a trailing zero,
 which will be discarded by the formatter in either case. -/
 
-namespace GWBasic.Proofs.Interactive.Entry.Format
+namespace GWBasic.Proofs.Interactive.Entry
+
+both_images_in Scan.Extended
+namespace Format
 
 open GWBasic.AArch64
 open Kraken.AArch64 (XReg)
 open Spec.MBF
-open Packed
+open_packed
 
 variable {p : Precision} {x : Magnitude} {s t : CPU.State} {gas reserve : Nat}
 
@@ -140,4 +143,7 @@ theorem trim_raw (h : Sized k n) :
     rw [size, Nat.sub_self]
     rfl
 
-end GWBasic.Proofs.Interactive.Entry.Format
+end Format
+end_images
+
+end GWBasic.Proofs.Interactive.Entry

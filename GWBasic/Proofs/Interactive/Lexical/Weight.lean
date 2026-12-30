@@ -99,10 +99,10 @@ theorem suffix_size (cs : List Char) :
     · exact ⟨Nat.le_refl _, fun _ => rfl⟩
   · exact ⟨Nat.le_refl _, fun _ => rfl⟩
 
-theorem reprint (ok : ∀ c ∈ cs, c.isDigit) (ne : cs ≠ []) :
-    (toString (coefficient cs)).toList.length ≤ cs.length := by
+theorem reprint_digits (ok : ∀ c ∈ cs, c.isDigit) :
+    (toString (coefficient cs)).toList =
+      Reader.chars (Scan.Decimal.reference (cs.map (fun c => c.toNat.toUInt8))) := by
   let bs := cs.map (fun c => c.toNat.toUInt8)
-  have length : bs.length = cs.length := List.length_map _
   have small (c) (mem : c ∈ cs) : 48 ≤ c.toNat ∧ c.toNat ≤ 57 :=
     Char.isDigit_iff_toNat.mp (ok c mem)
   have dig : ∀ b ∈ bs, Reader.digit b := by
@@ -121,7 +121,12 @@ theorem reprint (ok : ∀ c ∈ cs, c.isDigit) (ne : cs ≠ []) :
     rw [Nat.mod_eq_of_lt (by omega), Char.ofNat_toNat]
   have source := Scan.Decimal.reference_spec dig
   rw [eq] at source
-  rw [source, Reader.chars, List.length_map, Scan.Decimal.reference]
+  exact source
+
+theorem reprint (ok : ∀ c ∈ cs, c.isDigit) (ne : cs ≠ []) :
+    (toString (coefficient cs)).toList.length ≤ cs.length := by
+  have length : (cs.map fun c => c.toNat.toUInt8).length = cs.length := List.length_map _
+  rw [reprint_digits ok, Reader.chars, List.length_map, Scan.Decimal.reference]
   split
   · have := List.length_pos_iff.mpr ne
     exact this

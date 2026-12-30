@@ -3,12 +3,15 @@ import GWBasic.Proofs.Interactive.Format.Exponent
 /-! The two comparisons select exponential notation when the
 whole or fractional part would exceed the decimal width. -/
 
-namespace GWBasic.Proofs.Interactive.Entry.Format
+namespace GWBasic.Proofs.Interactive.Entry
+
+both_images_in Scan.Extended
+namespace Format
 
 open GWBasic.AArch64
 open Kraken.AArch64 (XReg)
 open Spec.MBF
-open Packed (Number Normal Storable)
+open_packed
 
 variable {p : Precision} {x : Magnitude} {s t : CPU.State} {gas reserve : Nat}
 
@@ -44,7 +47,7 @@ private theorem room (src : Input i cs s) (n : s.get .X6 = .ofNat 64 p.digits)
       n, BitVec.toNat_ofNat, BitVec.toNat_ofNat, BitVec.toNat_ofNat]
     change (cs.length % 2^64 + 127) % 2^64 ≤ _ ↔ _
     omega
-  segment_pc L.testExponent_20 .. L.testExponent_36
+  scan_segment L.testExponent_20 .. L.testExponent_36
   simp only [get_put, compared_ge, diff, BitVec.shiftLeft_zero, ite_true,
     show XReg.X8 ≠ .X16 by decide, show XReg.X8 ≠ .X6 by decide, show XReg.X0 ≠ .X8 by decide, ite_false]
   by_cases large : (cs.length : Int)-power > (p.digits : Int)+1
@@ -58,20 +61,20 @@ private theorem room (src : Input i cs s) (n : s.get .X6 = .ofNat 64 p.digits)
 theorem select (src : Input i cs s) (n : s.get .X6 = .ofNat 64 p.digits)
     (val : s.get .X16 = bias power) (lo : -56 ≤ power) (hi : power ≤ 50) (gas : Nat) :
     ∃ g t, gas ≤ g ∧ segment (gas+12) pc%L.testExponent_4 s = segment g (layoutPC p power cs) t ∧
-      Frame s t selectRegs ∧ t.get .X19 = 64512 ∧ t.get .X16 = bias (pointAt p power cs) := by
+      Frame s t selectRegs ∧ t.get .X19 = 65408 ∧ t.get .X16 = bias (pointAt p power cs) := by
   have count := digitCount p
   have test : s.get .X6 + 128#64 ≤ s.get .X16 ↔ power ≥ (p.digits : Int) := by
     rw [BitVec.le_def, BitVec.toNat_add, val, bias_nat (by omega) (by omega), n, BitVec.toNat_ofNat]
     change (p.digits % 2^64 + 128) % 2^64 ≤ _ ↔ _
     omega
-  let r := (s.put .X19 64512).put .X0 (s.get .X6 + 128)
+  let r := (s.put .X19 65408).put .X0 (s.get .X6 + 128)
   let t := compared r .X16 (r.get .X0)
   have prefixRun : segment (gas+12) pc%L.testExponent_4 s =
       segment (gas+8) (if power ≥ (p.digits : Int) then pc%L.scientific else pc%L.testExponent_20) t := by
-    segment_pc L.testExponent_4 .. L.testExponent_16
+    scan_segment L.testExponent_4 .. L.testExponent_16
     simp [t, r, get_put, compared_ge, test]
   have fr : Frame s t [.X0,.X19] := by unfold t r; keep_registers
-  have pos : t.get .X19 = 64512 := by simp [t, r, get_compared, get_put]
+  have pos : t.get .X19 = 65408 := by simp [t, r, get_compared, get_put]
   have exp := (fr.reg .X16 (by decide)).trans val
   rw [prefixRun, layoutPC, pointAt]
   by_cases wide : power ≥ (p.digits : Int)
@@ -91,7 +94,7 @@ theorem select (src : Input i cs s) (n : s.get .X6 = .ofNat 64 p.digits)
   have fixed : useExp p power cs = false := by simp [useExp]; omega
   rw [ite_eq_right large, fixed, fixedPC]
   simp only [Bool.false_eq_true, ite_false]
-  segment_pc L.testExponent_40 .. L.testExponent_48
+  scan_segment L.testExponent_40 .. L.testExponent_48
   have check : 129#64 ≤ bias (power+1) ↔ 0 < power+1 := by
     rw [BitVec.le_def, bias_nat (by omega) (by omega)]
     change 129 ≤ _ ↔ _
@@ -105,4 +108,7 @@ theorem select (src : Input i cs s) (n : s.get .X6 = .ofNat 64 p.digits)
     exact ⟨gas, _, Nat.le_refl _, rfl, (first.put (by decide)).cmp,
       by simp [get_compared, get_put, start], by simp [get_compared, get_put]⟩
 
-end GWBasic.Proofs.Interactive.Entry.Format
+end Format
+end_images
+
+end GWBasic.Proofs.Interactive.Entry

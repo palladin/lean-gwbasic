@@ -5,7 +5,10 @@ import GWBasic.Proofs.Interactive.Decimal.Accumulate
 digits following the leading zeroes. After it, X6 counts trailing
 zeroes that will be excluded when choosing the precision. -/
 
-namespace GWBasic.Proofs.Interactive.Entry.Scan.Decimal
+namespace GWBasic.Proofs.Interactive.Entry.Scan
+
+both_images
+namespace Decimal
 
 open GWBasic.AArch64
 open Kraken.AArch64 (XReg)
@@ -71,12 +74,7 @@ theorem plus_digit (p : Part) (ds : List UInt8) (d : digit b) :
   rw [eq]
   simp [coefficient, chars, raw, List.foldl_append, Reader.char_code]
 
-structure Registers (i : Nat) (out : List UInt8) (p : Part) (ds : List UInt8) (s : CPU.State) : Prop where
-  start : s.get .X23 = .ofNat 64 (61440 + out.length)
-  digits : s.get .X5 = .ofNat 64 (count p ds)
-  zeros : s.get .X6 = .ofNat 64 (count p ds - significant p ds)
-  point : s.get .X8 = .ofNat 64 (places p ds)
-  value : Coefficient (s.get .X17) (s.get .X21) (coefficient (chars (raw p ds)))
-  size : (raw p ds).length ≤ i
+end Decimal
+end_images
 
-end GWBasic.Proofs.Interactive.Entry.Scan.Decimal
+end GWBasic.Proofs.Interactive.Entry.Scan

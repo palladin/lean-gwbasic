@@ -1,9 +1,11 @@
-import GWBasic.Proofs.Interactive.Decimal.Mantissa
+import GWBasic.Proofs.Interactive.Decimal.ValTape
 
 /-! The two paths to accumulateDigit. X5 counts all digits after
 the first nonzero digit. X6 only advances on fractional zeroes. -/
 
-namespace GWBasic.Proofs.Interactive.Entry.Scan.Decimal
+namespace GWBasic.Proofs.Interactive.Entry.Scan
+
+decimal_images
 
 open GWBasic.AArch64
 open Kraken.AArch64 (XReg)
@@ -12,6 +14,14 @@ open Spec.Tokenizer (coefficient)
 
 variable {w : Environment} {n i gas : Nat} {xs out ds : List UInt8}
   {target : Bool} {s t : CPU.State} {b : UInt8} {p : Part}
+
+structure Registers (i : Nat) (out : List UInt8) (p : Part) (ds : List UInt8) (s : CPU.State) : Prop where
+  start : s.get .X23 = .ofNat 64 (stagingBase + out.length)
+  digits : s.get .X5 = .ofNat 64 (count p ds)
+  zeros : s.get .X6 = .ofNat 64 (count p ds - significant p ds)
+  point : s.get .X8 = .ofNat 64 (places p ds)
+  value : Coefficient (s.get .X17) (s.get .X21) (coefficient (chars (raw p ds)))
+  size : (raw p ds).length ≤ i
 
 theorem widen_zero (b : UInt8) : CPU.widen b = 48 ↔ b = 48 :=
   byte_eq (v := 48)
@@ -22,10 +32,10 @@ theorem word_zero {n : Nat} (small : n < 2^64) : BitVec.ofNat 64 n = 0 ↔ n = 0
 theorem counter (s : CPU.State) (gas : Nat) :
     ∃ g t, gas ≤ g ∧ exec (gas+5) pc%L.significantDigit s = exec g pc%L.accumulateDigit t ∧ Frame s t [.X5] ∧
       t.get .X5 = if s.get .X5 = 0 ∧ s.get .X1 = 48 then 0 else s.get .X5 + 1 := by
-  execute_pc L.significantDigit .. L.significantDigit_4
+  scan_pc L.significantDigit .. L.significantDigit_4
   by_cases empty : s.get .X5 = 0
   · rw [ite_eq_right (by simp [compared_eq, empty])]
-    execute_pc L.significantDigit_8 .. L.significantDigit_12
+    scan_pc L.significantDigit_8 .. L.significantDigit_12
     by_cases zero : s.get .X1 = 48
     · rw [ite_eq_left (by simp [compared_eq, get_compared, zero])]
       refine ⟨_, _, by omega, rfl, Frame.refl.cmp.cmp, ?_⟩
@@ -69,11 +79,11 @@ theorem fraction_counter (val : s.get .X1 = CPU.widen b)
     rw [regs.point]
     simp only [places, Option.isSome_some, ite_true, List.length_append, List.length_singleton]
     simp only [BitVec.ofNat_add]
-  execute_pc L.fractionalDigit .. L.fractionalDigit_8
+  scan_pc L.fractionalDigit .. L.fractionalDigit_8
   by_cases zero : b = 48
   · subst b
     rw [ite_eq_right (by simp [compared_eq, get_put, val]; rfl)]
-    execute_pc L.fractionalDigit_12 .. L.fractionalDigit_16
+    scan_pc L.fractionalDigit_12 .. L.fractionalDigit_16
     have test : s.get .X5 = 0 ↔ count (some whole) ds = 0 := by
       rw [regs.digits, word_zero (by omega)]
     by_cases empty : count (some whole) ds = 0
@@ -85,7 +95,7 @@ theorem fraction_counter (val : s.get .X1 = CPU.widen b)
         empty, point]
     · have ne : s.get .X5 ≠ 0#64 := mt test.mp empty
       rw [ite_eq_right (by simp [compared_eq, get_compared, get_put, ne])]
-      execute_pc L.fractionalDigit_20 .. L.fractionalDigit_24
+      scan_pc L.fractionalDigit_20 .. L.fractionalDigit_24
       rw [more (step%L.countDigit _)]
       refine ⟨_, _, by omega, rfl, ?_, ?_, ?_, ?_⟩
       · keep_registers
@@ -108,4 +118,6 @@ theorem fraction_counter (val : s.get .X1 = CPU.widen b)
     · rw [fu.reg _ (by decide)]
       simp [t, get_put, get_compared, point]
 
-end GWBasic.Proofs.Interactive.Entry.Scan.Decimal
+end_images
+
+end GWBasic.Proofs.Interactive.Entry.Scan

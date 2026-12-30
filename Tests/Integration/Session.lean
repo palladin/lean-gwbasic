@@ -16,7 +16,8 @@ private def c : Key := .text 67 (by decide)
 private def replayWithBreak (stop : Bool) : Freer Effect α → List Key → Option (List UInt8 × α)
   | .pure result, [] => some ([], result)
   | .pure _, _ :: _ => none
-  | .impure (.notice _) _, _ => none
+  | .impure (.notice _) _, _ | .impure .pollKey _, _ => none
+  | .impure (.loadText _) _, _ | .impure (.saveText _ _) _, _ => none
   | .impure .checkBreak k, keys => replayWithBreak false (k stop) keys
   | .impure .step k, keys => replayWithBreak stop (k ()) keys
   | .impure .clearScreen k, keys => do

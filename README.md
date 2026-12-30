@@ -3,28 +3,28 @@
 The project targets **GW-BASIC 3.23 for DOS in text mode only**. Graphics
 modes, drawing commands and graphics viewports are outside the project scope.
 
-Two interpreters read BASIC text at runtime. Both handle the interactive
+Two interpreters read BASIC programs at runtime. Both handle the interactive
 prompt and numbered files, store lines in memory and execute them with `RUN`.
 
-- `lake exe gwbasic` runs the independent [Lean specification](GWBasic/Spec/Session.lean).
-- `lake exe gwbasic --kraken` runs the [AArch64 interpreter](GWBasic/AArch64/Interpreter/Code.lean)
+- `lake exe gwbasic` runs the independent [Lean specification](GWBasic/Spec/Commands.lean).
+- `lake exe gwbasic --kraken` runs the [AArch64 interpreter](GWBasic/AArch64/Interpreter/TextMode.lean)
   through Kraken's instruction semantics.
 - [Native execution](#native-interpreter-on-apple-silicon) runs the quoted
   AArch64 interpreter on macOS arm64 with real device handlers.
 
-There is one Lean session and one linked Kraken program.
-[Lean proves their agreement from boot](#unrestricted-interactive-agreement)
-for every keyboard reply, both answers to every break poll, and every
-finite observation depth. The [file and session checker](#verify-a-listing-or-session)
-can also verify a particular listing or script.
+The [interactive agreement theorem](#unrestricted-interactive-agreement)
+proves that the Lean specification and the Kraken semantics of the quoted
+interpreter agree from boot for every keyboard, interrupt, poll and file
+reply. It covers finite and infinite sessions. The [session and file
+checkers](#verify-a-listing-or-session) also let you inspect specific runs.
 
 The [compatibility notes](docs/GW-BASIC.md) record GW-BASIC
 behavior and the PC-BASIC comparisons.
 
 ## Project layout
 
-Start with [Spec/Session.lean](GWBasic/Spec/Session.lean) for the Lean session
-or [AArch64/Interpreter/Code.lean](GWBasic/AArch64/Interpreter/Code.lean)
+Start with [Spec/Commands.lean](GWBasic/Spec/Commands.lean) for the Lean session
+or [AArch64/Interpreter/TextMode.lean](GWBasic/AArch64/Interpreter/TextMode.lean)
 for the corresponding Kraken quotation.
 
 | Directory | Responsibility |
@@ -32,7 +32,7 @@ for the corresponding Kraken quotation.
 | [GWBasic/Core](GWBasic/Core) | Effect requests, shared fuel, observations, limits and file input. |
 | [GWBasic/Spec](GWBasic/Spec) | The independent Lean interpreter, from keystrokes and tokenization through parsing, storage, execution and display. |
 | [GWBasic/AArch64](GWBasic/AArch64) | Kraken quotations in `Keyboard/` and `Interpreter/`, the semantic runner and native device splices in `Native/`. |
-| [GWBasic/Proofs](GWBasic/Proofs) | Monad laws, productivity, CPU simulation, [interactive agreement](GWBasic/Proofs/Interactive/Interpreter.lean) and [validation](GWBasic/Proofs/Correctness.lean). |
+| [GWBasic/Proofs](GWBasic/Proofs) | Monad laws, productivity, CPU simulation, [interactive agreement](GWBasic/Proofs/Text/Simulation.lean) and [validation](GWBasic/Proofs/Correctness.lean). |
 | [App](App) | Terminal I/O and inspection commands for the CLI. |
 | [Tests](Tests) | Tests for each directory and comparisons of both interpreters in [Integration](Tests/Integration). |
 
@@ -78,6 +78,42 @@ Native runs are unbounded by default. `--steps` sets a file statement
 limit. Ctrl-C interrupts a running program at the interactive prompt.
 Use `lake exe native -o PATH` for a new output path. On a case-insensitive
 filesystem the source directory `GWBasic/` already occupies `./gwbasic`.
+
+### Run IBM's MORTGAGE.BAS
+
+Use a terminal with at least 40 columns and 25 rows. The
+[unprotected IBM listing in Microsoft's MS-DOS archive](https://github.com/microsoft/MS-DOS/blob/main/v1.25/bin/MORTGAGE.BAS)
+is a binary BASIC program. The interpreter reads the original file directly.
+To get a local copy and try the three runners, use the following commands.
+
+```sh
+mkdir -p .lake/samples
+curl -fL https://raw.githubusercontent.com/microsoft/MS-DOS/main/v1.25/bin/MORTGAGE.BAS -o .lake/samples/MORTGAGE.BAS
+lake exe native
+./bin/gwbasic .lake/samples/MORTGAGE.BAS
+lake exe gwbasic .lake/samples/MORTGAGE.BAS
+lake exe gwbasic --kraken .lake/samples/MORTGAGE.BAS
+```
+
+Press **Space** at the title. Choose **1** to compare payments or **2**
+for an amortization schedule. The menu takes one key immediately. Use
+**Enter** after each number. For option 2 try `100000`, `6`, `30` and
+starting payment `1`. The monthly payment is `599.55` and interest for the
+first 12 payments is `5966.60`. Press **Space** for another period, enter
+`0` to return to the menu or press **Esc** at the results screen to leave.
+
+[The mortgage regression](Tests/Mortgage.lean) checks all 60 comparison
+cells and the first and last pages of the schedule. It runs the supplied
+file through the CLI and compares complete output, including cursor moves.
+
+```sh
+lake exe compare_pcbasic --native ./bin/gwbasic --mortgage .lake/samples/MORTGAGE.BAS
+printf ' 2100000\n6\n30\n1\n\033' | lake exe verify --input - .lake/samples/MORTGAGE.BAS
+```
+
+The example runs standalone from the first line. Its optional return to
+the separate IBM `SAMPLES` launcher via `CHAIN` requires disk commands
+outside this subset. The sample is downloaded separately and stays out of Git.
 
 ### Find the divisors of a number
 
@@ -157,6 +193,8 @@ The semicolon keeps the next value on the same row, so `RUN` prints
 | `EDIT 20`, `EDIT .` | Reopen a line or the current line. Backspace edits from the end. Enter saves the result. |
 | `20` | Delete line 20. |
 | `LIST`, `LIST 20`, `LIST -20`, `LIST 10-30`, `LIST 20-` | Show all or part of the program. A period stands for the current line. |
+| `SAVE "demo"`, `SAVE "demo",A` | Write the current program as numbered text to `demo.BAS`. |
+| `LOAD "demo"` | Replace the program from `demo.BAS`, clear variables and return to the prompt. |
 | `RUN`, `RUN 20` | Reset variables and execute from the first line or a chosen line. |
 | `GOTO 20`, `STOP`, `END` | Jump without resetting variables, break, or finish. |
 | `CLS` | Clear the text area and keep the program. `CLS 0` and `CLS 2` also clear it. `CLS 1` leaves it unchanged. |
@@ -169,21 +207,54 @@ and opens `20 BAD` for correction. Press Backspace three times, type
 `PRINT 7`, press Enter, then try `RUN` again. A direct error returns to a
 fresh prompt.
 
-- F1 types `LIST ` and F2 types `RUN` followed by Enter. Other key captions
-  are decorative. Esc erases the current input. Ctrl-C interrupts a running
-  program or listing. At the prompt, Ctrl-D or Ctrl-C closes the session.
+The bottom row shows the four active shortcuts. F1 types `LIST ` and F2
+types `RUN` followed by Enter. F3 types `LOAD"` and F4 types `SAVE"`.
+For either file key, type a filename and press Enter. The closing quote
+is optional at the end of the line.
+
+Try a round trip in any of the three interactive runners.
+
+```basic
+10 PRINT "HELLO"
+SAVE "demo"
+NEW
+LOAD "demo"
+LIST
+RUN
+```
+
+- A quoted path without a filename extension gets `.BAS`. Relative names
+  use the process's working directory. Both save forms write the expanded
+  `LIST` text with CRLF endings. Saving replaces any existing file at that
+  path only after the new listing has been written successfully.
+- `LOAD` accepts numbered ASCII text with CRLF, LF or CR endings and an
+  optional DOS Ctrl-Z. A missing file, an invalid row or a workspace
+  error leaves the current program and variables in place. A successful
+  load waits for `RUN`. File commands stand alone at the prompt.
+  Answers to `INPUT` and `LINE INPUT` never issue file requests.
+- Esc erases the current input. Ctrl-C interrupts a running program or
+  listing. At the prompt, Ctrl-D or Ctrl-C closes the session.
 - The editor accepts up to 255 printable ASCII bytes. It supports typing
   and erasing at the end of one logical line. A full buffer rings the bell.
-  Edits are kept in memory until `NEW` or exit. Disk commands and
-  full-screen cursor movement remain unimplemented.
+  Use `SAVE` to keep edits across `NEW`, `LOAD` or exit.
 - Statements can share a line using `:`. Assignments accept optional `LET`
-  and single-letter names from A through Z. Expressions support numeric
-  literals, variables, signs, arithmetic, numeric comparisons, parentheses
-  and conversions. Exponentiation, longer names, string variables and
-  `DEFINT` remain open.
+  and names up to 40 characters. Numeric scalars and strings, one- and
+  two-dimensional arrays with inclusive bounds, and `DEFDBL` are supported.
+  Expressions include `^`, `AND`, `OR`, comparisons, string concatenation,
+  `INT`, `CHR$`, `STRING$`, `ASC`, `MID$`, `STR$`, `VAL` and `LEN`.
+  Loop counters and numeric `INPUT` retain the single-letter syntax.
   Quoted text, `REM`, apostrophe comments and skipping `DATA` are supported.
 - `PRINT` starts a value on the next row if it would cross the right
-  margin. Its layout assumes 80 columns. `LIST` normalises simple numeric
+  margin. `WIDTH` accepts 40 or 80 columns. `PRINT USING` supports one
+  repeating fixed decimal field with `#` placeholders and literal margins.
+  `SPC`, `KEY ON` / `OFF`, `COLOR`, `LOCATE` and `SCREEN 0` control the
+  text display. CP437 box drawing characters occupy one column each.
+- `LINE INPUT` reads a line into a string. `INKEY$` polls without waiting
+  for Enter. Redirected input supplies an idle poll before each key so that
+  a program draining pending input can still be driven by a script.
+- `DEF SEG`, `PEEK` and `POKE` use an isolated emulated address space with
+  up to 512 written bytes. The BIOS equipment byte selects a color display.
+- `LIST` normalises simple numeric
   spellings, so `?&H000a;3.40` becomes `PRINT &HA;3.4`.
 
 Replay the [sample session](examples/session.txt) on both sides, or inspect a
@@ -406,8 +477,9 @@ lake exe gwbasic --trace --steps 4 examples/silent.bas
 lake exe gwbasic --kraken --trace --steps 4 examples/silent.bas
 ```
 
-This produces four steps and `outOfFuel`. The Lean and Kraken file commands stop after 1,000
-cycles by default. Each key read for `INPUT` and each submitted answer also
+This produces four steps and `outOfFuel`. The Lean and Kraken file commands
+allow unlimited cycles at a live terminal. With redirected input the default
+is 20,000 cycles. Each key read for `INPUT` and each submitted answer also
 consume one cycle. Use `--steps N` to set the budget. Reaching the limit
 ends a bounded run with exit status 0. In normal mode the limit notice goes
 to stderr, leaving stdout for program output. File, syntax, encoding,
@@ -422,15 +494,18 @@ joins Kraken quotations for the entire executable, from
 [`_main`](GWBasic/AArch64/Native/Process.lean) through the
 [keyboard](GWBasic/AArch64/Native/Keyboard.lean), [screen](GWBasic/AArch64/Native/Screen.lean),
 [editor](GWBasic/AArch64/Keyboard/Code.lean) and
-[command interpreter](GWBasic/AArch64/Interpreter/Code.lean).
+[command interpreter](GWBasic/AArch64/Interpreter/TextMode.lean).
 Only the Mach-O section, alignment and export directives surround the
 printed quotations. The result links to macOS libSystem. BASIC source
 arrives as data at runtime.
 
 The editor types into the first 256 bytes of the workspace. Enter writes
-a zero terminator and branches to `Lsubmit`. The file reader fills that
-same buffer with each numbered row and finally submits `RUN`. Both paths
-use the same [scanner](GWBasic/AArch64/Interpreter/Scanner.lean),
+a zero terminator. At the prompt a [quoted parser](GWBasic/AArch64/Keyboard/Files.lean)
+recognizes standalone file commands. The [native file handlers](GWBasic/AArch64/Native/ProgramFile.lean)
+route `LIST` to a temporary file for `SAVE` and keep a workspace snapshot
+until every row of a `LOAD` succeeds. The command-line file reader also
+submits `RUN` after the last row. Ordinary commands and numbered rows
+enter at `Lsubmit` and use the same [scanner](GWBasic/AArch64/Interpreter/Scanner.lean),
 [store](GWBasic/AArch64/Interpreter/Store.lean) and
 [statement dispatcher](GWBasic/AArch64/Interpreter/Control.lean).
 
@@ -458,12 +533,16 @@ and contains a single splice.
 
 The semantic instance supplies `⸨dir| ret ⸩`. At that PC the
 [Kraken runner](GWBasic/AArch64/Execution.lean) issues a `writeByte`
-request and Kraken executes the return.
+request and Kraken executes the return. The [console runner](GWBasic/AArch64/Console.lean)
+handles `device_inkey` in exactly the same way, then writes the `pollKey`
+reply into X0. Values 0–255 carry a byte, 256 means idle and 257 means
+closed. The native splice branches directly to `host_inkey`.
 
-A Kraken execution slice allows up to 5 × 1,024 × 1,024 instructions.
-The proof accounts for scanning the entire stored program within a single
-`FOR` statement. This internal instruction budget is separate from the
-fuel used to observe the two interactive sessions.
+Kraken emits one observable step per interpreter cycle. A text-mode
+cycle allows up to 128 × 1,024 × 1,024 instructions. The allowance
+includes repeated symbol searches and fractional powers on a full line.
+The numeric core uses 5 × 1,024 × 1,024 instructions per cycle. Both
+budgets are separate from the fuel used to observe the sessions.
 
 The native instance supplies `⸨dir| b host_put ⸩`.
 The [native handler](GWBasic/AArch64/Native/Devices.lean) appends the byte
@@ -472,8 +551,9 @@ calls Darwin's `write`. Statement polls check the interrupt flag or the
 remaining step budget in assembly.
 
 X25 points to the 64 KiB workspace. The byte address calculation uses
-`uxth` to wrap offsets at 16 bits. X26 points to a separate 8 KiB device
-area. Darwin reserves X18, and X29 holds the frame pointer. The native
+`uxth` to wrap offsets at 16 bits. X26 points to 8 KiB for devices and
+interpreter state, 64 KiB for temporary byte strings and 4 KiB for emulated
+memory entries. Darwin reserves X18, and X29 holds the frame pointer. The native
 device code, assembler, linker and OS are outside the Lean proofs.
 
 Inspect the semantic command engine, editor, native assembly or final machine
@@ -492,7 +572,10 @@ otool -tvV ./bin/gwbasic
 editor, the editor for an `INPUT` reply and a running BASIC program.
 The [tokenizer](GWBasic/Spec/Tokenizer.lean) recognizes reserved words and
 inserts the implicit colon before `ELSE`. The [parser](GWBasic/Spec/Parser.lean)
-constructs expressions one precedence level at a time.
+recognizes the numeric core. [Typed expressions](GWBasic/Spec/Expression.lean)
+read both strings and numbers in the same precedence parser. [Commands](GWBasic/Spec/Commands.lean)
+combines this with the [variable environment](GWBasic/Spec/Variables.lean)
+and [text display](GWBasic/Spec/Text.lean).
 [Control](GWBasic/Spec/Control.lean), [loops](GWBasic/Spec/Loops.lean) and
 [input](GWBasic/Spec/Input.lean) store resumable cursors in the session state.
 The corresponding quotations are [Branches](GWBasic/AArch64/Interpreter/Branches.lean),
@@ -550,27 +633,269 @@ of the three scalar banks and the factors listing after running Kraken.
 
 ## Unrestricted interactive agreement
 
-The [main theorem](GWBasic/Proofs/Interactive/Interpreter.lean) covers the
-implemented text environment from startup through exit. It has no premises.
-`END` returns to the prompt, so the proof continues through later edits and
-runs. `SYSTEM` closes the session. If the session runs forever, every finite
-prefix still agrees once each interpreter has enough fuel.
+The [main theorem](GWBasic/Proofs/Text/Simulation.lean) has no premises.
+It compares the interactive runners behind `lake exe gwbasic` and
+`lake exe gwbasic --kraken`. Both start with an empty workspace.
+`END` returns to the prompt, so the proof continues through later edits
+and runs. `SYSTEM` closes the session.
 
 ```lean
-import GWBasic.Proofs
-open GWBasic GWBasic.Core GWBasic.Proofs
+import GWBasic.Proofs.Text
+open GWBasic GWBasic.Core
 
 example :
     Agree
-      (Spec.Session.run Spec.Session.boot).run
-      (AArch64.runKraken AArch64.initial).run :=
-  interpreter_correct
+      (Spec.Session.runText {}).run
+      (AArch64.Console.runKraken AArch64.Console.initial).run :=
+  Proofs.Text.interpreter_correct
 
-#print axioms GWBasic.Proofs.interpreter_correct
+#print axioms GWBasic.Proofs.Text.interpreter_correct
 ```
 
-The [statement proof](GWBasic/Proofs/Interactive/Control.lean) covers every
-token in the implemented language. [GOSUB](GWBasic/Proofs/Interactive/Control/GoSub.lean)
+[The simulation](GWBasic/Proofs/Simulation.lean) matches each request
+and proves that **every possible reply** leads to related states. The
+relation covers the prompt, direct and stored statements, listings and
+suspended input. A machine fault cannot match a successful transition.
+
+`Text.interpreter_correspond` gives explicit fuel bounds. At depth `n`,
+any two fuel budgets of at least `n` yield complete, equal prefixes.
+Equal budgets give identical effect trees, including remaining fuel at a
+leaf. This also covers a session that never terminates. The
+[architecture test](Tests/Architecture.lean) checks that the proof uses
+only `propext`, `Classical.choice` and `Quot.sound`.
+
+The endpoints are the two effect trees. The proof covers requests to
+read and write files and the responses they receive. OS file handling,
+terminal escape decoding and execution of the linked native binary are
+tested separately. Agreement concerns the implemented text-mode language.
+Compatibility with GW-BASIC 3.23 is a [separate question](docs/GW-BASIC.md).
+
+[The loader proof](GWBasic/Proofs/Text/Loader.lean) verifies both entry
+vectors and every device marker in the text-mode quotation. The shared
+loader indexes UTF-8 label names with a [provably injective encoding](GWBasic/Proofs/AArch64/Labels.lean).
+[The editor proof](GWBasic/Proofs/Text/Boot.lean) connects boot to every
+possible first submission.
+Each submitted line must fit in the editor and contain printable ASCII.
+The comparison continues through all later commands, break replies and
+keyboard polls, file contents and save results. The proof covers arbitrary
+editing before Enter, including
+a full buffer, backspace, EOF and sessions that never submit a line.
+
+[The transfer proof](GWBasic/Proofs/Text/Submission.lean) covers the input
+buffer, its terminating zero and preservation of the rest of the mapped
+workspace. [The entry proof](GWBasic/Proofs/Text/Entry.lean) follows the
+first ordinary line through 11 actual instructions. The CPU saves the stack pointer
+and skips both input continuations, reaching PC 48 before the stack reset.
+No external event occurs in these 11 instructions.
+
+[The dispatch proof](GWBasic/Proofs/Text/Dispatch.lean) starts at any
+represented prompt and covers every line sent to the BASIC command vector.
+Blank lines and invalid line numbers return to the editor with exactly
+the specified output. For direct commands and numbered lines, the
+[scanner proof](GWBasic/Proofs/Text/Packing.lean) checks each token,
+including the 28 additional reserved words, decimal conversion and
+overflow messages. The [mode selection proof](GWBasic/Proofs/Text/Select.lean)
+checks the final zero byte, skips leading spaces and reaches either
+`statement` or `edit` with the exact remaining machine fuel.
+
+[The numbered-line proof](GWBasic/Proofs/Text/Saved.lean) follows the
+edit through the next keyboard request. [Record sizing](GWBasic/Proofs/Text/RecordSize.lean)
+matches the specification's `textSize` to the stored bytes, including
+keywords inside strings, comments and DATA fields. [Table.edit](GWBasic/Proofs/Text/Table.lean)
+proves that insertion, replacement and deletion preserve the correspondence
+and ordering of the two listings. Missing-line and memory errors preserve
+the workspace. A successful edit [resets variables](GWBasic/Proofs/Text/Scalars.lean)
+and DEF SEG while preserving POKEs, width and the function-key bar.
+
+[Direct dispatch](GWBasic/Proofs/Text/Statement/Direct.lean) follows the
+separator loop and the [branch table](GWBasic/Proofs/Text/Statement/Branches.lean)
+to the handler selected by the first token. The table proof checks all
+256 byte values. [End of line](GWBasic/Proofs/Text/Statement/EndLine.lean)
+covers comments and skipped `ELSE` arms. The [standalone command proof](GWBasic/Proofs/Text/Statement/Exit.lean)
+follows `END`, `NEW`, `STOP` and `SYSTEM` through the prompt or exit,
+including the syntax error for unexpected arguments. The
+[`CHAIN` proof](GWBasic/Proofs/Text/Statement/Chain.lean) accounts for
+the file error in the current environment. [DATA](GWBasic/Proofs/Text/Statement/Data.lean)
+visits literal fields, including quoted colons. A statement on the same
+line resumes on the corresponding suffix in [direct](GWBasic/Proofs/Text/Statement/Advance.lean)
+or [stored](GWBasic/Proofs/Text/Control/Advance.lean) execution.
+
+[Line references](GWBasic/Proofs/Text/Control/Reference.lean) are read
+from packed bytes and matched against the source parser. [GOTO](GWBasic/Proofs/Text/Control/GoTo.lean)
+can enter a record, report an undefined line, or, in stored execution,
+[reuse the current record](GWBasic/Proofs/Text/Control/Restart.lean).
+Strict ordering justifies that shortcut. [RUN and RUN n](GWBasic/Proofs/Text/Control/RunAction.lean)
+clear variables and frame depth before entering the program.
+[The break proof](GWBasic/Proofs/Text/Control/Stored.lean) covers both
+replies to the request before a stored statement. With no active frames,
+[RETURN and NEXT](GWBasic/Proofs/Text/Control/Underflow.lean) check the
+stack byte and report the missing GOSUB or FOR before reading arguments.
+
+[KEY](GWBasic/Proofs/Text/Screen/Key.lean) checks whole names and changes
+the visibility flag before testing for trailing characters. The proof
+covers a syntax error after the flag has changed. [CLS](GWBasic/Proofs/Text/Screen/Clear.lean)
+without an argument reads the flag and either calls the clear-screen
+device or emits the terminal escape sequence. Both paths return to the
+same [statement boundary](GWBasic/Proofs/Text/Control/Completion.lean).
+
+[DEFDBL](GWBasic/Proofs/Text/Defaults/Command.lean) checks each letter and
+updates the inclusive range of type bytes. A bad second endpoint leaves
+the entire range untouched. An error after a comma keeps earlier ranges.
+For example, `DEFDBL A-LEN` leaves A unchanged and `DEFDBL A,LEN` makes A
+double. Both report a syntax error because `LEN` is a reserved name.
+
+[CLS with an argument](GWBasic/Proofs/Text/Screen/Call.lean) and
+[RUN with a filename](GWBasic/Proofs/Text/Expression/File.lean) reduce to
+the [same expression call](GWBasic/Proofs/Text/Expression/Call.lean).
+Given the returned value and cursor, Lean checks the `CLS` conversion,
+range checks, optional comma, and the order of the screen effect and
+any error. For `RUN` it checks the type tag and the length byte in
+the string temporary. The environment reports `Bad file number` for
+an empty filename and `File not found` for a nonempty one.
+
+[DEF SEG](GWBasic/Proofs/Text/Segment/Command.lean) checks the `SEG`
+marker, the optional expression and the 16-bit conversion. The assembly
+stores zero for the default segment and one plus the unsigned value for
+an explicit segment. The proof checks this write before the final
+syntax check, so a trailing error preserves the selected segment.
+
+[DIM](GWBasic/Proofs/Text/Dimension/Command.lean) checks successive
+array declarations, including duplicates and exhaustion of the shared
+workspace. [POKE](GWBasic/Proofs/Text/Poke/Command.lean) checks both
+updates to an existing byte and insertion of a new address.
+[Assignments](GWBasic/Proofs/Text/Assignment/Command.lean) with or
+without `LET` resolve the destination before evaluating the right-hand
+side. New bindings created by that evaluation leave the selected cell
+in place. The proof follows the numeric or string write and checks that
+the other cells keep their values.
+
+[Expression induction](GWBasic/Proofs/Text/Expression/Read.lean) uses
+the parser's local depth and separately accounts for the number of
+instructions executed. The [operand proof](GWBasic/Proofs/Text/Expression/First.lean)
+covers packed numbers, decimal and radix digits, quoted strings, all
+`INKEY$` replies, syntax errors, unary signs, groups and the conversions
+`CINT`, `CSNG` and `CDBL`. Each recursive call stops at the operator
+that belongs to its caller. The caller pops its own tag. For instance,
+`2^+3^2` evaluates to 512 because the unary plus waits for the second
+power, while `2^3^2` evaluates to 64.
+
+[Expression.correct](GWBasic/Proofs/Text/Expression/Correct.lean)
+combines the induction with [all nine built-ins](GWBasic/Proofs/Text/Expression/Names.lean)
+and [variable reads](GWBasic/Proofs/Text/Expression/Symbols/Variable.lean).
+The proof follows nested arguments on the AArch64 stack, checks array
+bounds and proves [heap lookup and allocation](GWBasic/Proofs/Text/Expression/Symbols/Heap/Correct.lean)
+against the stored names, dimensions and cells.
+
+[Binary expressions](GWBasic/Proofs/Text/Expression/Binary/Resume.lean)
+use the same induction. The proof checks operator decoding, including
+two-character comparisons, and the precedence decision. It follows
+the [push](GWBasic/Proofs/Text/Expression/Binary/Push.lean), evaluates
+the right operand and [restores](GWBasic/Proofs/Text/Expression/Binary/Restore.lean)
+the left operand. A saved string index points to a slot that survives
+the nested call. Lean checks [string operations](GWBasic/Proofs/Text/Expression/Binary/Strings/Correct.lean),
+[arithmetic](GWBasic/Proofs/Text/Expression/Binary/Arithmetic.lean) and
+[logical operators](GWBasic/Proofs/Text/Expression/Binary/Logic/Correct.lean).
+For `AND` and `OR` the machine converts the left operand first. This
+explains why `40000 AND "A"` reports overflow, while `1 AND "A"` reports
+a type mismatch.
+
+[Exponentiation](GWBasic/Proofs/Text/Expression/Binary/Power/Correct.lean)
+selects the algorithm by the type of the exponent. The
+[integer loop](GWBasic/Proofs/Text/Expression/Binary/Power/Integer/Loop.lean)
+rounds each square and product and stops on the first overflow.
+The [real path](GWBasic/Proofs/Text/Expression/Binary/Power/Floating.lean)
+converts both operands, saves the base and signs on the physical stack,
+and computes the fractional part with successive square roots. The proof
+accounts for each conversion warning, every bit of the square roots and
+reciprocal, and the final truncation to single precision.
+
+The [text operator stack](GWBasic/Proofs/Text/Expression/Top.lean)
+starts at offset 64,000. A pending sign or group uses one byte, and a
+binary operator with its saved operand uses at most eleven bytes for
+at least two source tokens. The invariant bounds the stack at 1,402
+bytes on a 255-character line. The formatter and native disk loader
+share the output address 65,408, above the stack, so `STR$` can format
+a number while earlier operands are still live.
+
+[Row rendering](GWBasic/Proofs/Text/Listing/Render.lean) proves that the
+machine emits the source listing from each packed row. [EDIT capture](GWBasic/Proofs/Text/Listing/Accept.lean)
+keeps the first 255 bytes and starts the keyboard with that exact line.
+[Stored syntax correction](GWBasic/Proofs/Text/Listing/Correction.lean)
+combines the diagnostic, line number, stack restoration, prompt, search,
+and prefill. The proof uses the failing record's position to rule out
+the missing-line branch. [EDIT](GWBasic/Proofs/Text/Listing/EditCommand.lean)
+handles explicit line references and the current line in either execution mode.
+[LIST](GWBasic/Proofs/Text/Listing/Command.lean) selects the same rows for
+every range. [Its poll proof](GWBasic/Proofs/Text/Listing/Resume.lean)
+covers continuing, updating the current line and stopping with a break at
+the location of the LIST command.
+
+[The simulation rule](GWBasic/Proofs/Text/Simulation.lean) uses these
+results at each prompt and handles keyboard editing during `INPUT` and
+`LINE INPUT`. [The device proof](GWBasic/Proofs/Text/Devices.lean)
+covers the submission branch and the `BL` and `RET` at each marker.
+Every `device_inkey` reply reaches the next instruction with the reply
+in X0 and the return address in X30.
+
+The [file command proof](GWBasic/Proofs/Text/Files/Command.lean) reduces
+`LOAD` and `SAVE` to the ordinary command simulation. It covers every
+file reply, including arbitrary source text. [LOAD](GWBasic/Proofs/Text/Files/Load.lean)
+starts with `NEW`, applies the accepted rows and rolls back on the first
+error. [SAVE](GWBasic/Proofs/Text/Files/Listing.lean) follows `LIST`
+through every row and proves that the bytes sent to the device match
+the specification, without the final prompt.
+
+[The screen command proof](GWBasic/Proofs/Text/Terminal/Command.lean)
+covers `SCREEN`, `COLOR`, `WIDTH` and `LOCATE`. The [argument reader](GWBasic/Proofs/Text/Terminal/Loop.lean)
+preserves omitted fields and checks the order of expression effects and
+errors. For example, an invalid background color can follow a successful
+foreground change. Both interpreters emit the same bytes before the error.
+
+[LINE INPUT](GWBasic/Proofs/Text/LineInput/Command.lean) checks the optional
+quoted prompt and resolves a string target before accepting input. The
+[answer proof](GWBasic/Proofs/Text/LineInput/Arrival.lean) covers every
+legal editor line, including empty and 255-byte answers. The machine
+stores the answer in the selected cell before checking the saved cursor
+for a statement delimiter or a trailing syntax error.
+
+[INPUT](GWBasic/Proofs/Text/NumericInput/Command.lean) validates the
+targets and emits the same prompt for direct and stored commands.
+The [reply proof](GWBasic/Proofs/Text/NumericInput/Receive.lean) covers
+normalization, tokenization and warnings. The [first pass](GWBasic/Proofs/Text/NumericInput/Row.lean)
+validates the whole row without writing any variable. A malformed field
+restarts the original prompt. The [second pass](GWBasic/Proofs/Text/NumericInput/Commit.lean)
+converts and stores each accepted value in order. If a later conversion
+fails, earlier assignments remain in effect.
+
+[FOR](GWBasic/Proofs/Text/Loop/For.lean) checks the counter, evaluates and
+converts the start, limit and optional step in order, and searches for
+the matching `NEXT`. The proof covers nested loops, a missing `NEXT`,
+and skipping a loop whose counter already exceeds its limit in the
+direction of the step.
+
+[NEXT](GWBasic/Proofs/Text/Loop/Next.lean) searches the control stack by
+[comparing source positions](GWBasic/Proofs/Text/Loop/Position.lean).
+A matching frame supplies the counter, bound and stride. The proof covers
+the increment, overflow, the limit test and comma-separated counter lists.
+
+[PRINT](GWBasic/Proofs/Text/Print/Command.lean) uses one list loop for
+both direct and stored commands. The proof covers [numeric values](GWBasic/Proofs/Text/Print/Number.lean),
+strings, CP437 display, `SPC`, comma zones, semicolons and line endings
+at either screen width.
+
+[PRINT USING](GWBasic/Proofs/Text/Print/Using/Command.lean) checks the
+mask expression, rejects invalid fields and preserves the mask across
+each subsequent expression. The [formatter](GWBasic/Proofs/Text/Print/Using/Value.lean)
+proves rounding, sign, padding and the `%` overflow marker for integer,
+single and double values. The [list proof](GWBasic/Proofs/Text/Print/Using/Values.lean)
+combines both literal margins and the number into one display item,
+including wrapping and the effect of a trailing separator.
+
+The [numeric core theorem](GWBasic/Proofs/Interactive/Interpreter.lean)
+`GWBasic.Proofs.interpreter_correct` covers the earlier
+`Spec.Session.run` and `AArch64.runKraken` pair.
+For that core, the [statement proof](GWBasic/Proofs/Interactive/Control.lean)
+covers every supported token. [GOSUB](GWBasic/Proofs/Interactive/Control/GoSub.lean)
 and [RETURN](GWBasic/Proofs/Interactive/Control/ReturnSub.lean) cover direct
 and stored calls, quoted delimiters, comments, stack overflow and unwinding
 past loop frames.
@@ -651,6 +976,38 @@ return to a fresh editor.
 
 ## Verify a listing or session
 
+Use `--text-session KEYS [DEPTH]` to check the text-mode interpreters
+from boot. Only `readKey` is scripted. Each `INKEY$` branches over idle,
+closed and all 256 bytes. Break polls branch over both replies. The checker
+compares `SAVE` paths and contents and follows both success and failure.
+It leaves unrestricted `LOAD` requests unverified since a file can contain
+arbitrary text. Verification never reads or writes a prompt file. For example,
+the second command checks the possibility of waiting forever as well as
+getting a byte or closing the input.
+
+```sh
+printf '?INT\nKEY OFF:CLS 0\nSYSTEM\n' | lake exe verify --text-session -
+printf '10 A$=INKEY$:IF A$="" THEN 10 ELSE PRINT ASC(A$)\nRUN\n' | lake exe verify --text-session -
+```
+
+[The session theorem](GWBasic/Proofs/Text/Session.lean) proves agreement at
+every observation depth when the check succeeds. The search limit defaults
+to 1,000 cycles per branch. A failed search is inconclusive unless a
+distinguishing prefix is found. The checker also looks for such a prefix
+using idle polls and no breaks. [The counterexample theorem](GWBasic/Proofs/Text/Observation.lean)
+shows why a single difference at the canonical fuel disproves agreement.
+
+For text-mode files, `--input KEYS FILE [DEPTH]` reads a
+binary or ASCII listing and the keys for one terminating session. Use
+`-` as the keys filename to read from stdin. The default limit is 20,000
+cycles. The [script theorem](GWBasic/Proofs/Script.lean) gives `Agree`
+for every observation depth under these fixed replies and no interrupts.
+The checker compares the two drivers on the decoded rows, including
+the actual Kraken CPU. Hitting the limit or a CPU fault fails the check.
+The disk decoder, OS drivers and native binary are tested separately.
+
+The following commands check the numeric core for all break replies.
+
 ```sh
 lake exe verify examples/hello.bas
 lake exe verify examples/numeric.bas
@@ -694,7 +1051,7 @@ example {rows : Batch.Rows} {limit : Nat}
 [`Proofs.session_correct`](GWBasic/Proofs/Correctness.lean) proves the corresponding result for a fixed
 key sequence. Native linkage and the OS device handlers are tested separately.
 
-### How the checker reaches Kraken
+### How the numeric core checker reaches Kraken
 
 The checker evaluates the [instruction model](GWBasic/Proofs/AArch64/Model.lean)
 to compare full machine states efficiently. A separate proof connects this
@@ -737,6 +1094,11 @@ still prints `42`.
 
 ## Supported file source
 
+The [Lean reader](GWBasic/Spec/Disk.lean) and [native reader](GWBasic/AArch64/Native/Disk.lean)
+recognize unprotected tokenized files with an initial `FF` byte. They decode
+line links, little-endian numeric payloads and the [supported DOS tokens](GWBasic/Core/DiskTokens.lean)
+into numbered lines before submitting them. Protected files are unsupported.
+
 [Batch.read](GWBasic/Core/Batch.lean) accepts numbered ASCII text with
 up to 255 bytes per line. It handles CRLF, LF and CR, ignores blank lines
 and treats Ctrl-Z as end of file. A direct command in a file is an error.
@@ -761,7 +1123,7 @@ the exact strings.
 
 [Batch.load](GWBasic/Core/Batch.lean) submits the file rows to either
 interpreter. [Tests/Proofs/Validation.lean](Tests/Proofs/Validation.lean) checks agreement
-of their effect trees for all 144 recorded file cases. It also checks each
+of the numeric core effect trees for all 144 recorded file cases. It also checks each
 of the 871 numeric commands as a separate one-line stored program. File
 decoding and OS stream handling are outside the agreement theorem.
 
@@ -775,7 +1137,7 @@ lake exe compare_pcbasic
 ```
 
 [CompareSession.lean](CompareSession.lean) compares both interactive CLIs
-with [22 recorded PC-BASIC sessions](Tests/Transcripts.lean) covering 305
+with [43 recorded PC-BASIC sessions](Tests/Transcripts.lean) covering 490
 input lines, including exact numeric padding and CRLF. To check a live
 PC-BASIC installation or exercise the full 60,300-byte program store, run
 these optional checks.

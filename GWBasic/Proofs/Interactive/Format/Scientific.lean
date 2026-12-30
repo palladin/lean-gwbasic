@@ -3,12 +3,15 @@ import GWBasic.Proofs.Interactive.Format.Fixed
 /-! Scientific notation puts one digit before the point. A single
 significant digit goes straight to the exponent marker. -/
 
-namespace GWBasic.Proofs.Interactive.Entry.Format
+namespace GWBasic.Proofs.Interactive.Entry
+
+both_images_in Scan.Extended
+namespace Format
 
 open GWBasic.AArch64
 open Kraken.AArch64 (XReg)
 open Spec.MBF
-open Packed (Number Normal Storable)
+open_packed
 
 variable {p : Precision} {x : Magnitude} {s t : CPU.State} {gas reserve : Nat}
 
@@ -26,35 +29,35 @@ verify_pc L.scientific_52
 abbrev bodyRegs : List XReg := [.X0,.X3,.X19,.X20,.X27,.X30]
 
 private theorem initial {c : Char} (src : Input i (c :: cs) s)
-    (pos : s.get .X19 = 64512) (gas : Nat) :
+    (pos : s.get .X19 = 65408) (gas : Nat) :
     ∃ t, segment (gas+7) pc%L.scientific s = segment gas pc%L.scientific_28 t ∧
-      Wrote s t 64512 [c.toNat.toUInt8] bodyRegs ∧ Input (i+1) cs t ∧ t.get .X3 = 0 := by
+      Wrote s t 65408 [c.toNat.toUInt8] bodyRegs ∧ Input (i+1) cs t ∧ t.get .X3 = 0 := by
   let r := (((s.put .X3 0).put .X27 (.ofNat 64 i)).put .X0
     (CPU.widen c.toNat.toUInt8)).put .X20 (.ofNat 64 (i+1))
   have fr : Frame s r [.X0,.X3,.X20,.X27] := by unfold r; keep_registers
   have fit := src.hi
   rw [List.length_cons] at fit
   have load : segment (gas+7) pc%L.scientific s = segment (gas+3) pc%L.scientific_16 r := by
-    segment_pc L.scientific .. L.scientific_12
+    scan_segment L.scientific .. L.scientific_12
     simp [r, get_put, read_put, src.start, src.byte, small_mask (by omega : i < 65536), BitVec.ofNat_add]
-  obtain ⟨t, put, wr⟩ := emit9304 (a := 64512) (b := c.toNat.toUInt8)
+  obtain ⟨t, put, wr⟩ := emit9304 (a := 65408) (b := c.toNat.toUInt8)
     ((fr.reg _ (by decide)).trans pos) (by decide) (by simp [r, get_put, byte_widen]) gas
-  have w : Wrote s t 64512 [c.toNat.toUInt8] bodyRegs :=
+  have w : Wrote s t 65408 [c.toNat.toUInt8] bodyRegs :=
     (wr.weaken (by decide)).before (fr.weaken (by decide))
   exact ⟨t, load.trans put, w, src.tail w (by simp)
     (by rw [wr.reg _ (by decide)]; simp [r, get_put]), by rw [wr.reg _ (by decide)]; simp [r, get_put]⟩
 
 theorem scientificBody (src : Input i cs s) (ne : cs ≠ []) (len : cs.length ≤ 16)
-    (pos : s.get .X19 = 64512) (gas : Nat) :
+    (pos : s.get .X19 = 65408) (gas : Nat) :
     ∃ g t, gas ≤ g ∧ segment (gas+135) pc%L.scientific s = segment g pc%L.expMarker t ∧
-      Wrote s t 64512 (encoded (fixed cs 1)) bodyRegs ∧ t.get .X3 = 0 := by
+      Wrote s t 65408 (encoded (fixed cs 1)) bodyRegs ∧ t.get .X3 = 0 := by
   cases cs with
   | nil => contradiction
   | cons c cs =>
     rw [List.length_cons] at len
     obtain ⟨a, pre, wr, input, flag⟩ := initial src pos (gas+128)
     rw [pre, fixed, ite_eq_right (by decide)]
-    segment_pc L.scientific_28 .. L.scientific_32
+    scan_segment L.scientific_28 .. L.scientific_32
     rw [BitVec.shiftLeft_zero]
     have cmp : Frame a (compared a .X20 (a.get .X21)) [] := Frame.refl.cmp
     have part := wr.after (cmp.weaken (by decide)) (cmp.reg _ (by decide))
@@ -85,4 +88,7 @@ theorem scientificBody (src : Input i cs s) (ne : cs ≠ []) (len : cs.length �
         exact point.trans last
       · rw [w.reg _ (by decide), dot.reg _ (by decide), fr.reg _ (by decide), flag]
 
-end GWBasic.Proofs.Interactive.Entry.Format
+end Format
+end_images
+
+end GWBasic.Proofs.Interactive.Entry

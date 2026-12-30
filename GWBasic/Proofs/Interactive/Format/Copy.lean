@@ -3,12 +3,15 @@ import GWBasic.Proofs.Interactive.Format.Write
 /-! Copy the nonempty suffix of the significant digits. Both fixed
 and scientific notation call this routine. -/
 
-namespace GWBasic.Proofs.Interactive.Entry.Format
+namespace GWBasic.Proofs.Interactive.Entry
+
+both_images_in Scan.Extended
+namespace Format
 
 open GWBasic.AArch64
 open Kraken.AArch64 (XReg)
 open Spec.MBF
-open Packed
+open_packed
 
 variable {p : Precision} {x : Magnitude} {s t : CPU.State} {gas reserve : Nat}
 
@@ -22,12 +25,12 @@ verify_pc L.copyDigits .. L.copyDigits_32
 abbrev copyRegs : List XReg := [.X0,.X19,.X20,.X27]
 
 private theorem copyByte {c : Char} (src : Input i (c :: cs) s)
-    (pos : s.get .X19 = .ofNat 64 a) (lt : a < 64700) (gas : Nat) :
+    (pos : s.get .X19 = .ofNat 64 a) (lt : a < 65472) (gas : Nat) :
     ∃ t, segment (gas+6) pc%L.copyDigits s = segment gas pc%L.copyDigits_24 t ∧
       Wrote s t a [c.toNat.toUInt8] copyRegs ∧ Input (i+1) cs t := by
   have fit := src.hi
   rw [List.length_cons] at fit
-  segment_pc L.copyDigits .. L.copyDigits_20
+  scan_segment L.copyDigits .. L.copyDigits_20
   simp [get_put, read_put, src.start, pos, src.byte, small_mask (by omega : i < 65536),
     small_mask (by omega : a < 65536), byte_widen, get_write]
   let r := ((s.put .X27 (.ofNat 64 i)).put .X0 (CPU.widen c.toNat.toUInt8)).put .X27 (.ofNat 64 a)
@@ -41,7 +44,7 @@ private theorem copyByte {c : Char} (src : Input i (c :: cs) s)
   exact ⟨t, rfl, w, src.tail w (by simp; omega) (by simp [t, get_put, BitVec.ofNat_add])⟩
 
 theorem copyDigits (src : Input i cs s) (ne : cs ≠ [])
-    (pos : s.get .X19 = .ofNat 64 a) (bound : a+cs.length ≤ 64700) (gas : Nat) :
+    (pos : s.get .X19 = .ofNat 64 a) (bound : a+cs.length ≤ 65472) (gas : Nat) :
     ∃ t, segment (gas+1+8*cs.length) pc%L.copyDigits s = segment gas (CPU.returnPC s .X30) t ∧
       Wrote s t a (glyphs cs) copyRegs := by
   induction cs generalizing s i a with
@@ -50,7 +53,7 @@ theorem copyDigits (src : Input i cs s) (ne : cs ≠ [])
     rw [List.length_cons] at bound ⊢
     obtain ⟨u, run, w, rest⟩ := copyByte src pos (by omega) (gas+1+8*cs.length+2)
     rw [Nat.mul_succ, ← Nat.add_assoc, run]
-    segment_pc L.copyDigits_24 .. L.copyDigits_28
+    scan_segment L.copyDigits_24 .. L.copyDigits_28
     have cmp : Frame u (compared u .X20 (u.get .X21 <<< 0)) [] := Frame.refl.cmp
     have part := w.after (cmp.weaken (by decide)) (cmp.reg _ (by decide))
     rw [BitVec.shiftLeft_zero] at part ⊢
@@ -68,7 +71,7 @@ theorem copyDigits (src : Input i cs s) (ne : cs ≠ [])
 abbrev callRegs : List XReg := .X30 :: copyRegs
 
 theorem copyCall (src : Input i cs s) (ne : cs ≠ [])
-    (pos : s.get .X19 = .ofNat 64 a) (bound : a+cs.length ≤ 64700) (pc : Int64) (gas : Nat) :
+    (pos : s.get .X19 = .ofNat 64 a) (bound : a+cs.length ≤ 65472) (pc : Int64) (gas : Nat) :
     ∃ t, segment (gas+1+8*cs.length) pc%L.copyDigits (s.put .X30 pc.toUInt64.toBitVec) = segment gas pc t ∧
       Wrote s t a (glyphs cs) callRegs := by
   let r := s.put .X30 pc.toUInt64.toBitVec
@@ -77,4 +80,7 @@ theorem copyCall (src : Input i cs s) (ne : cs ≠ [])
   rw [show CPU.returnPC r .X30 = pc by unfold CPU.returnPC r; rw [get_put, ite_eq_left rfl]] at run
   exact ⟨t, run, (wr.weaken (by decide)).before (link.weaken (by decide))⟩
 
-end GWBasic.Proofs.Interactive.Entry.Format
+end Format
+end_images
+
+end GWBasic.Proofs.Interactive.Entry

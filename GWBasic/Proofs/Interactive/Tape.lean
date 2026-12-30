@@ -34,16 +34,33 @@ structure Base (w : Environment) (n : Nat) (s : CPU.State) : Prop where
   column : s.get .X13 = 0
   number : s.get .X7 = .ofNat 64 n
   protectedBytes : bytesAt s w.start w.saved
+  /-- 65533 is the return convention for VAL. Keyboard and INPUT
+  submissions always store their literals on the token tape. -/
+  notVal : BitVec.ofNat 64 n ≠ 65533#64
 
 theorem Base.keep {w n} {s t : CPU.State} (h : Base w n s) (mem : t.mem = s.mem)
     (keep : ∀ r ∈ [XReg.X9,.X11,.X24,.X13,.X7], t.get r = s.get r) : Base w n t := by
   have limit := (keep .X11 (by decide)).trans h.limit
   exact ⟨transfer h.stored mem (keep _ (by decide)) limit,limit,
     (keep _ (by decide)).trans h.direct,(keep _ (by decide)).trans h.column,
-    (keep _ (by decide)).trans h.number,h.protectedBytes.same mem⟩
+    (keep _ (by decide)).trans h.number,h.protectedBytes.same mem, h.notVal⟩
 
-theorem Base.ofCommand {w n s} (h : Context w n s) : Base (command w) n s :=
-  ⟨h.stored,h.limit,h.direct,h.column,h.number,h.empty⟩
+theorem notVal {w line reserved minimum} (sc : Scanner w line reserved minimum) :
+    BitVec.ofNat 64 (sc.number.getD 65535) ≠ 65533#64 := by
+  cases eq : sc.number with
+  | none => decide
+  | some n =>
+    have bound := sc.bound n eq
+    change BitVec.ofNat 64 n ≠ 65533#64
+    intro h
+    have := congrArg BitVec.toNat h
+    rw [BitVec.toNat_ofNat] at this
+    change n % 2^64 = 65533 at this
+    omega
+
+theorem Base.ofCommand {w n s} (h : Context w n s) (valid : BitVec.ofNat 64 n ≠ 65533#64) :
+    Base (command w) n s :=
+  ⟨h.stored,h.limit,h.direct,h.column,h.number,h.empty,valid⟩
 
 /-- Only the unread suffix is live. X2 and X3 advance independently. -/
 structure Tape (w : Environment) (n i : Nat) (xs out : List UInt8)
@@ -66,7 +83,7 @@ theorem Tape.keep (h : Tape w n i xs out target s) (mem : t.mem = s.mem)
   have limit := (keep .X11 (by decide)).trans h.limit
   exact ⟨⟨transfer h.stored mem (keep _ (by decide)) limit, limit,
     (keep _ (by decide)).trans h.direct, (keep _ (by decide)).trans h.column,
-    (keep _ (by decide)).trans h.number,h.protectedBytes.same mem⟩,
+    (keep _ (by decide)).trans h.number,h.protectedBytes.same mem, h.notVal⟩,
     h.legal, h.bound, h.space, h.input.same mem, h.staged.same mem,
     (keep _ (by decide)).trans h.source, (keep _ (by decide)).trans h.dest,
     (keep _ (by decide)).trans h.flag⟩
@@ -85,7 +102,7 @@ theorem Tape.setMode (h : Tape w n i xs out target s) (new : Bool) :
     Tape w n i xs out new (s.put .X12 (mode new)) := by
   have limit : (s.put .X12 (mode new)).get .X11 = .ofNat 64 (1024 + Spec.used w.work.lines) := by
     simp [get_put, h.limit]
-  refine ⟨⟨transfer h.stored rfl ?_ limit, limit, ?_, ?_, ?_, h.protectedBytes.same rfl⟩, h.legal, h.bound,
+  refine ⟨⟨transfer h.stored rfl ?_ limit, limit, ?_, ?_, ?_, h.protectedBytes.same rfl, h.notVal⟩, h.legal, h.bound,
     h.space, h.input, h.staged, ?_, ?_, ?_⟩
   all_goals simp [get_put, h.source, h.dest, h.direct, h.column, h.number]
 
@@ -120,7 +137,7 @@ theorem Tape.push (h : Tape w n i (b :: xs) out target s) (v : UInt8) :
   have limit : (Scan.push s i out v).get .X11 = .ofNat 64 (1024 + Spec.used w.work.lines) := by
     simp [Scan.push, get_put, get_write, h.limit]
   refine ⟨⟨transfer stored rfl ?_ limit, limit, ?_, ?_, ?_,
-    (h.protectedBytes.write (b := v) (Nat.le_trans w.low (by decide)) room (.inr (by have := w.low; omega))).same rfl⟩,
+    (h.protectedBytes.write (b := v) (Nat.le_trans w.low (by decide)) room (.inr (by have := w.low; omega))).same rfl, h.notVal⟩,
     ⟨by unfold capacity; omega, fun c hc => h.legal.printable c (List.mem_cons_of_mem _ hc)⟩,
     by unfold capacity; omega, by simp only [List.length_append, List.length_singleton]; omega,
     input.write (by simp; omega) room (.inr (by simp; omega)), h.staged.push room v, ?_, ?_, ?_⟩
@@ -136,7 +153,7 @@ theorem begin_scan {w : Spec.Workspace} {line} (sc : Scanner w line) (ok : LineO
   obtain ⟨xs, i, t, g, src, ok', work, bound, input,
     x2, x3, x12, enough, run⟩ := Trim.prepare sc ok
   have := ok'.bound
-  exact ⟨xs, i, t, g, src, ⟨Base.ofCommand work, ok', bound,
+  exact ⟨xs, i, t, g, src, ⟨Base.ofCommand work (notVal sc), ok', bound,
     by unfold capacity at this; simp; omega, input, bytesAt.nil, x2, x3, x12⟩, enough, run⟩
 
 end Scan

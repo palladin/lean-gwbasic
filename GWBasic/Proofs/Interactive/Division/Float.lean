@@ -2,24 +2,28 @@ import GWBasic.Proofs.Interactive.Division.Normalize
 import GWBasic.Proofs.Interactive.Division.Zero
 import GWBasic.Proofs.Interactive.Comparison.Run
 
-namespace GWBasic.Proofs.Interactive.Entry.Arithmetic.Divide
+namespace GWBasic.Proofs.Interactive.Entry
+
+both_images_in Scan.Extended
+namespace Arithmetic.Divide
 
 open GWBasic.Core GWBasic.AArch64
 open Spec (Value)
-open Spec.MBF Packed
+open Spec.MBF
+open_packed
 
 variable {s : CPU.State} {p : Precision} {gas n : Nat} {neg : Bool} {x y : Magnitude} {l r : Value}
 
 verify_pc L.sumPromote_72 .. L.sumPromote_116
 
-private theorem quotient {e : Int} (code : s.get .X15 = widthCode p)
+theorem quotient {e : Int} (code : s.get .X15 = widthCode p)
     (sign : s.get .X23 = signWord neg) (exp : s.get .X14 = BitVec.ofInt 64 e)
     (rem : (s.get .X16).toNat = x.m) (div : (s.get .X17).toNat = y.m)
     (nx : Normal p x.m) (ny : Normal p y.m) (pos : 0 < e) (hi : e ≤ 383)
     (lo : n+599 ≤ gas) :
     let m := divideDigits (p.width+8) x.m y.m 0
     Done s (exec gas pc%L.divideStart s) n
-      (finish p neg (if m < 2^(p.width+7) then ⟨2*m,e-1⟩ else ⟨m,e⟩)) := by
+      (Spec.MBF.finish p neg (if m < 2^(p.width+7) then ⟨2*m,e-1⟩ else ⟨m,e⟩)) := by
   obtain ⟨g,t,left,run,fr,mant,cap⟩ := bits rem div code ny (by omega : n+78+521 ≤ gas)
   dsimp only
   rw [run]
@@ -32,12 +36,12 @@ private theorem signed {u v : Bool} (lhs : s.get .X3 = signWord u)
     (sign : s.get .X23 = signWord v) (nx : Normal p x.m) (ny : Normal p y.m)
     (pos : 0 < x.e-y.e+129) (hi : x.e-y.e+129 ≤ 383)
     (lo : n+604 ≤ gas) :
-    Done s (exec gas pc%L.sumPromote_100 s) n (finish p (u != v) (divide p x y)) := by
+    Done s (exec gas pc%L.sumPromote_100 s) n (Spec.MBF.finish p (u != v) (divide p x y)) := by
   obtain ⟨j,rfl⟩ := splitGas gas 5
   unfold divide
   simp only [beq_eq_false_iff_ne.mpr nx.nonzero, decide_eq_false (by omega : ¬ x.e-y.e+129 ≤ 0),
     Bool.or_self, Bool.false_eq_true, ite_false]
-  execute_pc L.sumPromote_100 .. L.sumPromote_112
+  scan_pc L.sumPromote_100 .. L.sumPromote_112
   simp only [BitVec.shiftLeft_zero]
   let a := s.put .X14 (s.get .X7 - s.get .X14)
   let b := (compared a .X3 (a.get .X23)).put .X23 0
@@ -59,7 +63,7 @@ private theorem signed {u v : Bool} (lhs : s.get .X3 = signWord u)
   · rw [ite_eq_left (test.mpr eq)]
     exact (preserve fb exp (by simp [b,get_put,eq,signWord]) (by omega : n+599 ≤ j+1)).before fb
   rw [ite_eq_right (mt test.mp eq)]
-  execute_pc L.sumPromote_116 .. L.sumPromote_116
+  scan_pc L.sumPromote_116 .. L.sumPromote_116
   have ft : Frame s (b.put .X23 1) [.X14,.X23] := fb.put (by decide)
   exact (preserve ft (by simp [get_put,exp]) (by simp [get_put,eq,signWord])
     (by omega : n+599 ≤ j)).before ft
@@ -67,9 +71,9 @@ private theorem signed {u v : Bool} (lhs : s.get .X3 = signWord u)
 private theorem nonzero {u v : Bool} (left : Second s x u) (right : Number p y s)
     (sign : s.get .X23 = signWord v) (a : Storable p x) (b : Storable p y) (nz : y.m ≠ 0)
     (lo : n+609 ≤ gas) :
-    Done s (exec gas pc%L.sumPromote_80 s) n (finish p (u != v) (divide p x y)) := by
+    Done s (exec gas pc%L.sumPromote_80 s) n (Spec.MBF.finish p (u != v) (divide p x y)) := by
   obtain ⟨j,rfl⟩ := splitGas gas 2
-  execute_pc L.sumPromote_80 .. L.sumPromote_84
+  scan_pc L.sumPromote_80 .. L.sumPromote_84
   let c := compared s .X16 0
   have cmp : Frame s c [] := Frame.refl.cmp
   by_cases z : x.m = 0
@@ -82,7 +86,7 @@ private theorem nonzero {u v : Bool} (left : Second s x u) (right : Number p y s
   rcases b with rfl | ⟨ny,ly,hy⟩
   · exact False.elim (nz rfl)
   obtain ⟨k,rfl⟩ := splitGas j 3
-  execute_pc L.sumPromote_88 .. L.sumPromote_96
+  scan_pc L.sumPromote_88 .. L.sumPromote_96
   simp only [BitVec.shiftLeft_zero]
   let d := c.put .X7 (c.get .X7 + 129)
   let t := compared d .X14 (d.get .X7)
@@ -118,10 +122,10 @@ theorem run (left : Holds s l) (right : Other s r)
   rw [promoteSign fit₂] at sg
   obtain ⟨k,rfl⟩ := splitGas g 5
   rw [run]
-  execute_pc L.sumPromote_60 .. L.sumPromote_64
+  scan_pc L.sumPromote_60 .. L.sumPromote_64
   rw [ite_eq_right (by rw [compared_ge,tag]; decide)]
   rw [more (step%L.sumPromote_68 _),ite_eq_right (by rw [compared_eq,tag]; decide)]
-  execute_pc L.sumPromote_72 .. L.sumPromote_76
+  scan_pc L.sumPromote_72 .. L.sumPromote_76
   let u := compared (compared t .X5 47) .X17 0
   have fu : Frame t u [] := Frame.refl.cmp.cmp
   have saved : Second u (magnitude (promote p l)) l.negative := ⟨lhs.sign,lhs.expo,lhs.man⟩
@@ -135,4 +139,7 @@ theorem run (left : Holds s l) (right : Other s r)
   rw [ite_eq_right (mt test.mp z),ite_eq_right (mt beq_iff_eq.mp z)]
   exact (nonzero saved (rhs.frame fu) sg a b z (by omega : n+609 ≤ k)).outcome.before fr.cmp.cmp
 
-end GWBasic.Proofs.Interactive.Entry.Arithmetic.Divide
+end Arithmetic.Divide
+end_images
+
+end GWBasic.Proofs.Interactive.Entry

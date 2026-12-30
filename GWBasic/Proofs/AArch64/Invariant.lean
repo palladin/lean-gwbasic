@@ -9,7 +9,7 @@ open Kraken.AArch64 (MachineState MachineData Reg64s XReg)
 open GWBasic.AArch64 (loadBytes_written loadBytes_disjoint)
 
 /-- All 64 KiB are mapped even though the abstract workspace is sparse.
-The CPU model needs only the zero and carry flags for its comparisons. -/
+Zero and carry select unsigned branches. Signed less-than tests N ≠ V. -/
 structure DataRep (s : State) (d : MachineData) : Prop where
   vars : ∀ r, (d.regs.getXReg r).toBitVec = s.get r
   mem : ∀ a : Word, a.toNat < 65536 →
@@ -17,6 +17,7 @@ structure DataRep (s : State) (d : MachineData) : Prop where
 
   equal : d.status.z = s.equal
   ge : d.status.c = s.ge
+  signedLT : (d.status.n != d.status.v) = s.signedLT
 
 structure Represents (s : State) (t : MachineState) : Prop where
   pc : t.pc = s.pc
@@ -29,7 +30,7 @@ theorem mask_lt (a : Word) : (mask a).toNat < 65536 := by
   exact Nat.lt_succ_of_le Nat.and_le_right
 
 theorem initial_represents : Represents {} initial := by
-  refine ⟨rfl, ?_, ?_, rfl, rfl⟩
+  refine ⟨rfl, ?_, ?_, rfl, rfl, rfl⟩
   · intro r; simp [State.get]; cases r <;> rfl
   · intro a ha
     have read := loadBytes_written ∅ (List.replicate 65536 0) 0 a.toNat 1
@@ -38,11 +39,11 @@ theorem initial_represents : Represents {} initial := by
       Nat.min_eq_left (show 1 ≤ 65536 - a.toNat by omega)] using read
 
 theorem DataRep.pc (h : DataRep s d) (p : Int64) : DataRep { s with pc := p } d :=
-  ⟨h.vars, h.mem, h.equal, h.ge⟩
+  ⟨h.vars, h.mem, h.equal, h.ge, h.signedLT⟩
 
 theorem DataRep.write (h : DataRep s d) (a : Word) (b : UInt8) :
     DataRep (s.write a b) (transfer d a b) := by
-  refine ⟨h.vars, ?_, h.equal, h.ge⟩
+  refine ⟨h.vars, ?_, h.equal, h.ge, h.signedLT⟩
   intro i hi
   have ha := mask_lt a
   change Mem.loadBytes (Mem.storeBytes d.dmem (mask a) [b]) i 1 = _
@@ -87,7 +88,7 @@ private theorem get_set (rs : Reg64s) (r q : XReg) (v : Word) :
 
 theorem DataRep.put (h : DataRep s d) (r : XReg) (v : Word) :
     DataRep (s.put r v) (assign d r v) := by
-  refine ⟨?_, h.mem, h.equal, h.ge⟩
+  refine ⟨?_, h.mem, h.equal, h.ge, h.signedLT⟩
   intro q
   rw [assign, get_set, h.vars]
   by_cases same : r = q <;> simp [same, State.put, State.get, Std.ExtHashMap.getElem?_insert]

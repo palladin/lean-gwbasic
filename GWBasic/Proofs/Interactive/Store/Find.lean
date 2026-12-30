@@ -6,6 +6,8 @@ At end of program X5 holds the reserved sentinel 65535. -/
 
 namespace GWBasic.Proofs.Interactive.Entry.Store
 
+both_images
+
 open GWBasic.AArch64
 open Kraken.AArch64 (XReg)
 open Spec (Line)
@@ -61,7 +63,7 @@ private theorem readNumber (gas : Nat) (small : i + 1 < 65536) (bound : n ≤ 65
   obtain ⟨lo, hi⟩ := bytesAt.cons.mp buf
   have high := (bytesAt.cons.mp hi).1
   have next : BitVec.ofNat 64 i + 1 = .ofNat 64 (i+1) := by rw [BitVec.ofNat_add]; rfl
-  execute_pc L.seekRecord_8 .. L.seekRecord_28
+  store_pc L.seekRecord_8 .. L.seekRecord_28
   refine ⟨_, rfl, ?_, ?_⟩
   · keep_registers
   · simp only [get_put, read_put, pos, ite_true, show XReg.X20 ≠ .X5 by decide,
@@ -166,5 +168,7 @@ theorem findLine (gas reserve : Nat) (ok : Listing ls) (bound : n ≤ 65535)
     ((fr.reg _ (by decide)).trans number) (buf.same fr.mem)
   rw [fr.ret] at run
   exact ⟨g, a, lo, (more (step%L.findLine s)).trans run, fr.trans frame, idx, val⟩
+
+end_images
 
 end GWBasic.Proofs.Interactive.Entry.Store

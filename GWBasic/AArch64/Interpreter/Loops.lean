@@ -12,9 +12,26 @@ open Kraken.AArch64 Kraken.AArch64.Parser
 set_option maxRecDepth 8192
 set_option maxHeartbeats 3000000
 
+def numericOperand (extended : Bool) : Kraken.AArch64.Program :=
+  if extended then ⸨prog|
+    cmp x15, #1
+    b.eq typeMismatch⸩ else []
+
+def requireTo : Kraken.AArch64.Program := ⸨prog|
+  cmp x1, #204
+  b.ne syntax⸩
+
+def requireEnd (ready : String) : Kraken.AArch64.Program := ⸨prog|
+  cmp x1, #0
+  b.eq ❰ready❱
+  cmp x1, #39
+  b.eq ❰ready❱
+  cmp x1, #58
+  b.ne syntax⸩
+
 /-- X2 holds the destination across the header. Keep the start value
 outside the scalar bank until the entire header and NEXT are checked. -/
-def forHeader : Kraken.AArch64.Program := ⸨prog|
+def forHeaderFor (extended : Bool) : Kraken.AArch64.Program := ⸨prog|
 counterWidth:
   movz x8, #2
   cmp x2, #564
@@ -31,17 +48,15 @@ forLoop:
   cmp x1, #61
   b.ne syntax
   bl nextChar
-  bl atom
-  cmp x1, #204
-  b.ne syntax
+  bl atom⸩ ++ (if extended then numericOperand true else requireTo) ++ ⸨prog|
   bl counterWidth
   cmp x8, #8
   b.eq typeMismatch⸩ ++ convertValue "saveStart" ++ ⸨prog|
-saveStart:
+saveStart:⸩ ++ (if extended then requireTo else []) ++ ⸨prog|
   movz x19, #880
   bl writePacked
   bl nextChar
-  bl atom
+  bl atom⸩ ++ numericOperand extended ++ ⸨prog|
   bl counterWidth⸩ ++ convertValue "saveLimit" ++ ⸨prog|
 saveLimit:
   bl availableFrame
@@ -56,16 +71,11 @@ saveLimit:
   b forStride
 forStep:
   bl nextChar
-  bl atom
-forStride:
-  cmp x1, #0
-  b.eq strideValue
-  cmp x1, #39
-  b.eq strideValue
-  cmp x1, #58
-  b.ne syntax
+  bl atom⸩ ++ numericOperand extended ++ ⸨prog|
+forStride:⸩ ++ (if extended then [] else requireEnd "strideValue") ++ ⸨prog|
 strideValue:
-  bl counterWidth⸩ ++ convertValue "saveStride" ++ ⸨prog|
+  bl counterWidth⸩ ++ convertValue (if extended then "checkStride" else "saveStride") ++
+  (if extended then ⸨prog| checkStride:⸩ ++ requireEnd "saveStride" else []) ++ ⸨prog|
 saveStride:
   bl availableFrame
   movz x0, #2
@@ -86,9 +96,11 @@ saveStride:
   movz x5, #0
   b findNext⸩
 
+def forHeader := forHeaderFor false
+
 /-- Look ahead through packed records before entering the loop. X6
 counts nested FORs, X5 marks the variable list of a nested NEXT. -/
-def matchNext : Kraken.AArch64.Program := ⸨prog|
+def matchNextFor (extended : Bool) : Kraken.AArch64.Program := ⸨prog|
 scanLoop:
   bl skipToken
 findNext:
@@ -151,11 +163,17 @@ matchingNext:
   udiv x3, x4, x0
   add x0, x8, #13
   add x27, x25, w0, uxth
-  strb w3, [x27]
+  strb w3, [x27]⸩ ++ (if extended then ⸨prog|
+  cmp x1, #0
+  b.eq initCounter
+  cmp x1, #39
+  b.eq initCounter
+  cmp x1, #58
+  b.eq initCounter⸩ else ⸨prog|
   cmp x1, #65
   b.cc initCounter
   cmp x1, #91
-  b.cs initCounter
+  b.cs initCounter⸩) ++ ⸨prog|
   bl scalar
   cmp x19, x2
   b.ne noFor
@@ -169,6 +187,8 @@ initCounter:
   bl writePacked
   movz x6, #63997
   b loopTest⸩
+
+def matchNext := matchNextFor false
 
 /-- Match a NEXT by source address. The special X6 continuations below
 the expression stack let NEXT reuse ordinary checked addition and

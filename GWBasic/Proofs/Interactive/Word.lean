@@ -5,7 +5,10 @@ import GWBasic.Proofs.Interactive.Keywords
 X14 remains at its beginning, so the recognizer can replace it with a
 single token or leave the name unchanged. -/
 
-namespace GWBasic.Proofs.Interactive.Entry.Scan.Names
+namespace GWBasic.Proofs.Interactive.Entry.Scan
+
+both_images
+namespace Names
 
 open GWBasic.Core GWBasic.AArch64
 open Reader (chars tokens)
@@ -100,4 +103,7 @@ theorem read (h : Tape w n i (b :: xs) out target s)
     rw [kept.dest, start, List.length_append, ← Nat.add_assoc, BitVec.ofNat_add (x := 61440 + out.length)]
     rw [BitVec.add_comm, BitVec.add_sub_cancel]
 
-end GWBasic.Proofs.Interactive.Entry.Scan.Names
+end Names
+end_images
+
+end GWBasic.Proofs.Interactive.Entry.Scan

@@ -2,6 +2,7 @@ module
 
 import Kraken.AArch64.Parser
 public import GWBasic.AArch64.Native.Process
+public import GWBasic.AArch64.Native.Devices
 
 @[expose] public section
 
@@ -12,10 +13,69 @@ open Kraken.AArch64 Kraken.AArch64.Parser
 set_option maxRecDepth 8192
 set_option maxHeartbeats 1500000
 
+/-- INKEY$ polls without entering the line editor. X0 is a byte, 256
+for idle, or 257 for closed. A pipe supplies an idle poll between keys,
+so a keyboard drain loop cannot discard an entire scripted session. -/
+def pollKey : Kraken.AArch64.Program := ⸨prog|
+host_inkey:⸩ ++ save ++ ⸨prog|
+  bl flush_output
+  ldr x0, [x26, #152]
+  cbnz x0, poll_tty
+  ldr x0, [x26, #448]
+  cbnz x0, poll_pipe
+  bl setup_terminal
+  cbnz w0, poll_end
+  ldr x0, [x26, #152]
+  cbnz x0, poll_tty
+  mov x0, #1
+  str x0, [x26, #448]
+  b poll_idle
+poll_pipe:
+  str xzr, [x26, #448]
+  b poll_read
+poll_tty:
+  movz x0, #1, lsl #32
+  str x0, [x26, #360]
+  add x0, x26, #360
+  mov x1, #1
+  mov x2, #5
+  bl _poll
+  cmp w0, #0
+  b.le poll_idle
+poll_read:
+  mov x0, #0
+  add x1, x26, #352
+  mov x2, #1
+  bl _read
+  cmp x0, #1
+  b.ne poll_end
+  ldrb w0, [x26, #352]
+  ldr x1, [x26, #176]
+  str xzr, [x26, #176]
+  cmp w0, #10
+  b.ne poll_byte
+  cbnz x1, poll_read
+  mov x0, #13
+poll_byte:
+  cmp w0, #3
+  b.eq poll_end
+  cmp w0, #4
+  b.eq poll_end
+  b poll_return
+poll_idle:
+  mov x0, #256
+  b poll_return
+poll_end:
+  mov x0, #257
+poll_return:
+  str x0, [sp]⸩ ++ restore ++ ⸨prog|
+  ret⸩
+
 /-- Flush the echo before blocking. Map CR, LF and CRLF to one Enter.
 Return 256 on EOF. The editor owns the line, including an EDIT prefill. -/
 def keyboard : Kraken.AArch64.Program := ⸨prog|
 _read_key:
+  str xzr, [x26, #448]
   ldr x27, [x26, #80]
   cbz x27, read_key_start
   mov x28, x30
@@ -143,31 +203,48 @@ escape_more:
   b.cc escape_next
 escape_end:
   cbz x23, erase_line
-  strb wzr, [x24, x23]
-  mov x0, x24
-  adr x1, key_op
-  bl _strcmp
+  cmp x23, #2
+  b.cc key_next
+  ldrb w0, [x24]
+  cmp w0, #79
+  b.eq key_ss3
+  ldrb w0, [x24, #1]
+  cmp w0, #91
+  b.eq key_linux
+  cmp x23, #4
+  b.ne key_next
+  cmp w0, #49
+  b.ne key_next
+  ldrb w0, [x24, #3]
+  cmp w0, #126
+  b.ne key_next
+  ldrb w0, [x24, #2]
+  sub w0, w0, #49
+  b key_function
+key_ss3:
+  cmp x23, #2
+  b.ne key_next
+  ldrb w0, [x24, #1]
+  sub w0, w0, #80
+  b key_function
+key_linux:
+  cmp x23, #3
+  b.ne key_next
+  ldrb w0, [x24, #2]
+  sub w0, w0, #65
+key_function:
   cbz w0, key_list
-  mov x0, x24
-  adr x1, key_11
-  bl _strcmp
-  cbz w0, key_list
-  mov x0, x24
-  adr x1, key_a
-  bl _strcmp
-  cbz w0, key_list
-  mov x0, x24
-  adr x1, key_oq
-  bl _strcmp
-  cbz w0, key_run
-  mov x0, x24
-  adr x1, key_12
-  bl _strcmp
-  cbz w0, key_run
-  mov x0, x24
-  adr x1, key_b
-  bl _strcmp
-  cbnz w0, key_next
+  cmp w0, #1
+  b.eq key_run
+  cmp w0, #2
+  b.eq key_load
+  cmp w0, #3
+  b.ne key_next
+  adr x0, save_keys
+  b key_expand
+key_load:
+  adr x0, load_keys
+  b key_expand
 key_run:
   adr x0, run_keys
   b key_expand
@@ -181,9 +258,8 @@ erase_line:
   str x0, [x26, #184]
   b key_next⸩
 
-def keys : Kraken.AArch64.Program :=
-  cstring "key_op" "OP" ++ cstring "key_11" "[11~" ++ cstring "key_a" "[[A" ++
-  cstring "key_oq" "OQ" ++ cstring "key_12" "[12~" ++ cstring "key_b" "[[B" ++
-  cstring "list_keys" "LIST " ++ cstring "run_keys" "RUN\r"
+def keys (shortcut : String → String) : Kraken.AArch64.Program :=
+  cstring "list_keys" (shortcut "OP") ++ cstring "run_keys" (shortcut "OQ") ++
+  cstring "load_keys" (shortcut "OR") ++ cstring "save_keys" (shortcut "OS")
 
 end GWBasic.AArch64.Native

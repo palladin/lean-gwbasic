@@ -72,7 +72,7 @@ def loadByte (r : XReg) (off : Int64) : Option (Rule L n i ⟨.W32, .LDRB r (cel
       subst i
       rw [ok.2.2, load d _ r _ (hd.mapped hs)]
       exact ⟨_, rfl, ⟨rfl, (hd.pc _).put _ _⟩,
-        (hs.atPC (addressOK.next hs.pc bound ok.1)).put ok.2.1 _⟩⟩
+        .assign d r _ ok.2.1.2.2.2.2.1, (hs.atPC (addressOK.next hs.pc bound ok.1)).put ok.2.1 _⟩⟩
   else none
 
 def storeByte (r : XReg) (off : Int64) : Option (Rule L n i ⟨.W32, .STRB r (cell off)⟩) :=
@@ -82,7 +82,7 @@ def storeByte (r : XReg) (off : Int64) : Option (Rule L n i ⟨.W32, .STRB r (ce
       subst i
       rw [ok.2, store d _ r _ (by rw [hd.values, hs.scratch]) (hd.mapped hs), hd.values]
       exact ⟨_, rfl, ⟨rfl, (hd.pc _).write _ _⟩,
-        addressOK.next hs.pc bound ok.1, hs.lr, hs.link, hs.base, hs.scratch⟩⟩
+        .write d _ _, addressOK.next hs.pc bound ok.1, hs.lr, hs.link, hs.base, hs.scratch⟩⟩
   else none
 
 end GWBasic.AArch64.CPU

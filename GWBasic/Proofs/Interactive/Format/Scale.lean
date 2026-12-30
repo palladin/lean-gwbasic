@@ -3,12 +3,15 @@ import GWBasic.Proofs.Interactive.Format.Constants
 /-! Composition of both scale loops. Only the path with no division
 can require the full multiplication budget. -/
 
-namespace GWBasic.Proofs.Interactive.Entry.Format
+namespace GWBasic.Proofs.Interactive.Entry
+
+both_images_in Scan.Extended
+namespace Format
 
 open GWBasic.AArch64
 open Kraken.AArch64 (XReg)
 open Spec.MBF
-open Packed
+open_packed
 
 variable {p : Precision} {x : Magnitude} {s t : CPU.State} {gas reserve : Nat}
 
@@ -69,7 +72,17 @@ theorem scaling (regs : Number p x s) (h : Normal p x.m) (pos : 0 < x.e) (bound 
   exact (fa.weaken (by decide)).trans ((fc.weaken (by decide)).trans
     ((fd.weaken (by decide)).trans ((fe.weaken (by decide)).trans (ft.weaken (by decide)))))
 
-private theorem toDigits (code : s.get .X15 = widthCode p) (gas : Nat) :
+end Format
+end_images
+
+namespace Format
+
+open GWBasic.AArch64 Spec.MBF
+variable {p : Precision} {s : CPU.State}
+
+abbrev extra : Nat := 0
+
+private theorem toDigits (code : s.get .X15 = widthCode p) (_ordinary : s.get .X7 ≠ 2) (gas : Nat) :
     ∃ g t, gas ≤ g ∧ segment (gas+4) pc%L.lowerDone_8 s = segment g pc%L.toDigits t ∧
       Frame s t [.X6] ∧ t.get .X6 = .ofNat 64 p.digits := by
   segment_pc L.lowerDone_8 .. L.lowerDone_16
@@ -83,6 +96,46 @@ private theorem toDigits (code : s.get .X15 = widthCode p) (gas : Nat) :
     refine ⟨_, _, by omega, rfl, (Frame.refl.put (by decide) |>.cmp).put (by decide), ?_⟩
     simp [get_put, Precision.digits]
 
+end Format
+
+namespace Scan.Extended.Format
+
+open GWBasic.AArch64 Spec.MBF
+variable {p : Precision} {s : CPU.State}
+
+/-- The text formatter tests for PRINT USING before making digits. -/
+abbrev extra : Nat := 2
+
+verify_text L.lowerDone_24 .. L.lowerDone_28
+
+private theorem toDigits (code : s.get .X15 = widthCode p) (ordinary : s.get .X7 ≠ 2) (gas : Nat) :
+    ∃ g t, gas ≤ g ∧ segment (gas+6) textpc%L.lowerDone_8 s = segment g textpc%L.toDigits t ∧
+      Frame s t [.X6] ∧ t.get .X6 = .ofNat 64 p.digits := by
+  scan_segment L.lowerDone_8 .. L.lowerDone_12
+  rw [compared_eq,ite_eq_right (by simp; exact ordinary)]
+  scan_segment L.lowerDone_16 .. L.lowerDone_24
+  cases p with
+  | single =>
+    rw [ite_eq_left (by simp [compared_eq, get_put, get_compared, code, widthCode])]
+    refine ⟨_, _, by omega, rfl, (Frame.refl.cmp.put (by decide)).cmp, ?_⟩
+    simp [get_put, get_compared, Precision.digits]
+  | double =>
+    rw [ite_eq_right (by simp [compared_eq, get_put, get_compared, code, widthCode]), internal (textstep%L.lowerDone_28 _)]
+    refine ⟨_, _, by omega, rfl, (Frame.refl.cmp.put (by decide) |>.cmp).put (by decide), ?_⟩
+    simp [get_put, Precision.digits]
+
+end Scan.Extended.Format
+
+both_images_in Scan.Extended
+namespace Format
+
+open GWBasic.AArch64
+open Kraken.AArch64 (XReg)
+open Spec.MBF
+open_packed
+
+variable {p : Precision} {x : Magnitude} {s t : CPU.State} {gas reserve : Nat}
+
 structure Decimal (p : Precision) (n : Nat) (power : Int) (s : CPU.State) : Prop where
   count : s.get .X6 = .ofNat 64 p.digits
   exp : s.get .X16 = bias power
@@ -93,10 +146,10 @@ structure Decimal (p : Precision) (n : Nat) (power : Int) (s : CPU.State) : Prop
 
 set_option maxHeartbeats 600000 in
 theorem scale (regs : Number p x s) (h : Normal p x.m) (pos : 0 < x.e) (bound : x.e ≤ 255)
-    (gas : Nat) :
-    ∃ g t, gas ≤ g ∧ segment (gas+2029) pc%L.format_16 s = segment g pc%L.toDigits t ∧ Frame s t scaleRegs ∧
+    (ordinary : s.get .X7 ≠ 2) (gas : Nat) :
+    ∃ g t, gas ≤ g ∧ segment (gas+extra+2029) pc%L.format_16 s = segment g pc%L.toDigits t ∧ Frame s t scaleRegs ∧
       Decimal p (decimalDigits p x).1 (decimalDigits p x).2 t := by
-  obtain ⟨i, a, fi, init, fa, num, val, ok, lo, hi, stop⟩ := scaling regs h pos bound (gas+109)
+  obtain ⟨i, a, fi, init, fa, num, val, ok, lo, hi, stop⟩ := scaling regs h pos bound (gas+extra+109)
   let z := (scaled p x).1
   have final : Ready p (z.rounded p false) := ready ok stop
   obtain ⟨i', rfl⟩ := splitGas i 29
@@ -112,9 +165,12 @@ theorem scale (regs : Number p x s) (h : Normal p x.m) (pos : 0 < x.e) (bound : 
     (by omega) (by omega) k
   rw [show CPU.returnPC (b.put .X30 pc%L.lowerDone_8) .X30 = pc%L.lowerDone_8 by
     rw [CPU.returnPC, get_put, ite_eq_left rfl]; rfl] at near
-  obtain ⟨l', rfl⟩ := splitGas l 4
+  have mode : c.get .X7 ≠ 2 := by
+    rw [fc.reg _ (by decide),link.reg _ (by decide),fb.reg _ (by decide),fa.reg _ (by decide)]
+    exact ordinary
+  obtain ⟨l', rfl⟩ := splitGas l (extra+4)
   obtain ⟨g, t, fuel, last, ft, count⟩ := toDigits
-    ((fc.reg _ (by decide)).trans ((link.reg _ (by decide)).trans num'.code)) l'
+    ((fc.reg _ (by decide)).trans ((link.reg _ (by decide)).trans num'.code)) mode l'
   have fr : Frame a t scaleRegs := (fb.weaken (by decide)).trans
     ((link.weaken (by decide)).trans ((fc.weaken (by decide)).trans (ft.weaken (by decide))))
   refine ⟨g, t, by omega, ?_, fa.trans fr, count, ?_, ?_, lo, hi, final.digits⟩
@@ -125,4 +181,7 @@ theorem scale (regs : Number p x s) (h : Normal p x.m) (pos : 0 < x.e) (bound : 
   · rw [ft.reg _ (by decide)]
     exact value
 
-end GWBasic.Proofs.Interactive.Entry.Format
+end Format
+end_images
+
+end GWBasic.Proofs.Interactive.Entry

@@ -22,7 +22,7 @@ theorem transition_correct (device : Device) (g : Checked) {s t}
   unfold AArch64.supported at supported
   have checked := rule_supported supported
   obtain ⟨spec, rule_eq⟩ := Option.isSome_iff_exists.mp checked
-  obtain ⟨t', action, rep, safe⟩ := spec.correct s t.data h.data hs g.bounds.2 rfl
+  obtain ⟨t', action, rep, _, safe⟩ := spec.correct s t.data h.data hs g.bounds.2 rfl
   have act : step g.image t = .ok t' := by
     have same : (⟨t.data, s.pc⟩ : MachineState) = t := by rw [← h.pc]
     rw [same] at action

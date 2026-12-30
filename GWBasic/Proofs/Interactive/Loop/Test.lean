@@ -11,11 +11,12 @@ open Spec (NumericType Counter)
 variable {s : Spec.State} {p : Spec.Cursor} {m : CPU.State} {gas budget : Nat} {c : Counter}
   {i : Nat} {j : Fin 26} {kind : NumericType}
 
+both_images_in TestBranch
+
 verify_pc L.atomReady .. L.atomReady_8
 verify_pc L.specialResult .. L.specialResult_12
 verify_pc L.incremented .. L.incremented_8
 verify_pc L.loopResult .. L.loopResult_16
-verify_pc L.resumeFrame .. L.resumeFrame_4
 
 abbrev Phase (m : CPU.State) (initial : Bool) :=
   m.get .X6 = if initial then 63997 else 63998
@@ -23,9 +24,9 @@ abbrev Phase (m : CPU.State) (initial : Bool) :=
 theorem special (mode : m.get .X6 = 63997 ∨ m.get .X6 = 63998 ∨ m.get .X6 = 63999)
     (gas : Nat) :
     ∃ t, exec (gas+7) pc%L.atomReady m = exec gas pc%L.incremented t ∧ Frame m t [.X0] := by
-  execute_pc L.atomReady .. L.atomReady_8
+  loop_pc L.atomReady .. L.atomReady_8
   rw [ite_eq_left (by rcases mode with h|h|h <;> simp [compared_ge,get_put,h])]
-  execute_pc L.specialResult .. L.specialResult_8
+  loop_pc L.specialResult .. L.specialResult_8
   rw [ite_eq_right (by rcases mode with h|h|h <;> simp [compared_ge,get_put,get_compared,h]),
     more (step%L.specialResult_12 _)]
   refine ⟨_,rfl,?_⟩
@@ -36,13 +37,13 @@ variable {initial done : Bool}
 def resultPC (initial done : Bool) : Int64 :=
   if done then if initial then pc%L.increment else pc%L.loopResult_20 else pc%L.resumeFrame
 
-private theorem result (mode : Phase m initial) (zero : m.get .X17 = 0 ↔ done = false)
+theorem result (mode : Phase m initial) (zero : m.get .X17 = 0 ↔ done = false)
     (gas : Nat) :
     ∃ g t, gas ≤ g ∧ exec (gas+8) pc%L.incremented m = exec g (resultPC initial done) t ∧
       Frame m t [.X0] := by
-  execute_pc L.incremented .. L.incremented_8
+  loop_pc L.incremented .. L.incremented_8
   rw [ite_eq_left (by cases initial <;> simp [compared_eq,get_put,mode,BitVec.shiftLeft_zero])]
-  execute_pc L.loopResult .. L.loopResult_4
+  loop_pc L.loopResult .. L.loopResult_4
   simp only [compared_eq,get_compared,get_put,reduceCtorEq,ite_false,beq_iff_eq,
     zero,resultPC]
   cases done with
@@ -52,9 +53,13 @@ private theorem result (mode : Phase m initial) (zero : m.get .X17 = 0 ↔ done 
     keep_registers
   | true =>
     rw [ite_eq_right (by decide)]
-    execute_pc L.loopResult_8 .. L.loopResult_16
+    loop_pc L.loopResult_8 .. L.loopResult_16
     cases initial <;> simp only [compared_eq,get_put,get_compared,mode,ite_true,reduceCtorEq,
       ite_false,BitVec.shiftLeft_zero] <;> refine ⟨_,_,by omega,rfl,?_⟩ <;> keep_registers
+
+end_images
+
+verify_pc L.resumeFrame .. L.resumeFrame_4
 
 abbrev testRegs : List XReg := [.X0,.X3,.X5,.X7,.X14,.X15,.X16,.X17,.X19,.X20,.X21,.X22,.X23,.X27,.X30]
 

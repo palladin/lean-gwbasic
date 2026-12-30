@@ -4,11 +4,15 @@ import GWBasic.Proofs.Interactive.Addition.Finish
 /-! Apply the sign, adjust the guard digit, then use the common storage
 rounding and overflow paths. -/
 
-namespace GWBasic.Proofs.Interactive.Entry.Arithmetic.Multiply
+namespace GWBasic.Proofs.Interactive.Entry
+
+both_images_in Scan.Extended
+namespace Arithmetic.Multiply
 
 open GWBasic.Core GWBasic.AArch64
 open Kraken.AArch64 (XReg)
-open Spec.MBF Spec.MBF.Product Packed
+open Spec.MBF Spec.MBF.Product
+open_packed
 
 variable {s t : CPU.State} {p : Precision} {gas n m e : Nat} {neg other : Bool} {x y : Magnitude}
 
@@ -18,7 +22,7 @@ private theorem signs (a : s.get .X3 = signWord neg) (b : s.get .X23 = signWord 
     (gas : Nat) :
     ∃ g t, gas ≤ g ∧ exec (gas+4) pc%L.productSign s = exec g pc%L.productGuard t ∧
       Frame s t [.X23] ∧ t.get .X23 = signWord (neg != other) := by
-  execute_pc L.productSign .. L.productSign_8
+  scan_pc L.productSign .. L.productSign_8
   by_cases same : neg = other
   · rw [ite_eq_left (by simp [CPU.State.put,compared_eq,a,b,same])]
     refine ⟨_,_,by omega,rfl,?_,?_⟩
@@ -37,17 +41,17 @@ private theorem guard (man : (s.get .X17).toNat = m) (gas : Nat) :
   have fits := (s.get .X17).isLt
   have test : s.get .X17 / 16 - s.get .X17 / 16 / 16 * 16 = 9 ↔ m/16%16 = 9 := by
     rw [← BitVec.toNat_inj, mod_msub, BitVec.toNat_udiv, man]; rfl
-  execute_pc L.productGuard .. L.productGuard_20
+  scan_pc L.productGuard .. L.productGuard_20
   by_cases nine : m/16%16 = 9
   · rw [ite_eq_right (by simp [compared_eq,get_put]; exact test.mpr nine)]
-    execute_pc L.productGuard_24 .. L.productRound_4
+    scan_pc L.productGuard_24 .. L.productRound_4
     refine ⟨_,_,by omega,rfl,?_,?_⟩
     · keep_registers
     · simp [get_put,get_compared,guardBits,BitVec.toNat_mul,BitVec.toNat_sub,
         BitVec.toNat_udiv,man,nine]
       omega
   rw [ite_eq_left (by simp [compared_eq,get_put]; exact mt test.mp nine)]
-  execute_pc L.productRound .. L.productRound_4
+  scan_pc L.productRound .. L.productRound_4
   refine ⟨_,_,by omega,rfl,?_,?_⟩
   · keep_registers
   · simp [get_put,get_compared,guardBits,BitVec.toNat_mul,BitVec.toNat_udiv,man,nine]
@@ -58,7 +62,7 @@ theorem finishRun (code : s.get .X15 = widthCode p)
     (expo : s.get .X14 = .ofInt 64 x.e) (man : (s.get .X17).toNat = x.m)
     (norm : Normal p x.m) (pos : 0 < x.e) (hi : x.e ≤ 382) (lo : n+85 ≤ gas) :
     Done s (exec gas pc%L.productSign s) n
-      (finish p (neg != other) ⟨guardBits x.m, x.e⟩) := by
+      (Spec.MBF.finish p (neg != other) ⟨guardBits x.m, x.e⟩) := by
   obtain ⟨j,rfl⟩ := splitGas gas 4
   obtain ⟨g,u,fuel,run,fr,sign⟩ := signs a b j
   obtain ⟨k,rfl⟩ := splitGas g 9
@@ -71,4 +75,7 @@ theorem finishRun (code : s.get .X15 = widthCode p)
   exact (rounded num ((ft.reg _ (by decide)).trans sign)
     (.inr ⟨guardNormal norm,pos,hi⟩) (by omega)).before frame
 
-end GWBasic.Proofs.Interactive.Entry.Arithmetic.Multiply
+end Arithmetic.Multiply
+end_images
+
+end GWBasic.Proofs.Interactive.Entry

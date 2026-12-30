@@ -84,9 +84,16 @@ def expand : Code → String
 structure Line where
   number : Nat
   body : Code
+  /-- Text mode retains the listing produced at tokenization. A reserved
+  word occupies one slot but its spelling alone loses its boundaries. -/
+  listing : Option String := none
   deriving Repr, DecidableEq
 
-def Line.text (line : Line) := s!"{line.number} {expand line.body}"
+def Line.text (line : Line) :=
+  let body := match line.listing with
+    | some text => text
+    | none => expand line.body
+  s!"{line.number} {body}"
 
 inductive Input where
   | blank

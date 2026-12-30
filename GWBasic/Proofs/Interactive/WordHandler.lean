@@ -3,31 +3,39 @@ import GWBasic.Proofs.Interactive.Destination
 /-! Finish a whole word. The central result combines the negative
 lookup, spaced GO TO, the two literal modes and ordinary keywords. -/
 
-namespace GWBasic.Proofs.Interactive.Entry.Scan.Names
+namespace GWBasic.Proofs.Interactive.Entry.Scan
 
 open GWBasic.Core GWBasic.AArch64
 open Reader (chars tokens)
 open Spec.Tokenizer (chunk nextMode)
 
+abbrev Names.tryGO : Int64 := pc%L.scan_after_MOD
+abbrev Extended.Names.tryGO : Int64 := textpc%L.scan_after_OR
+
 variable {w : Environment} {n i gas reserve : Nat} {xs out name : List UInt8}
   {target : Bool} {s : CPU.State} {b : UInt8}
 
-private def Resolved (w : Environment) (n : Nat) (b : UInt8) (xs out name : List UInt8)
-    (target : Bool) (reserve : Nat) (choice : Option Spec.Keyword) (run : Cycle Model.State) : Prop :=
+both_images
+namespace Names
+
+def Resolved (w : Environment) (n : Nat) (b : UInt8) (xs out name : List UInt8)
+    (target : Bool) (reserve : Nat) (choice : Option Spec.Keyword) (run : Outcome) : Prop :=
   ∃ (ts : Spec.Code) (tail : List UInt8) (actual : Bool), tail.length ≤ xs.length ∧
     resolve name xs choice = (ts, chars tail) ∧ ModeOK (nextMode target (char b) ts (chars tail)) actual tail ∧
     Reached w n tail (out ++ ts.flatMap tokenBytes) actual pc%L.scan (reserve + allowance tail) run
 
-private theorem unmatched (h : Candidate w n i xs out name target s)
+theorem unmatched (h : Candidate w n i xs out name target s)
     (ordinary : nextMode target (char b) (tokens name) (chars xs) = target)
-    (first : char b ≠ '?') (enough : reserve + allowance xs + 1597 ≤ gas) :
-    Resolved w n b xs out name target reserve none (exec gas pc%L.scan_after_MOD s) := by
+    (first : char b ≠ '?') (small : reserve + allowance xs + 13 ≤ gas)
+    (enough : name = [71,79] → reserve + allowance xs + 1597 ≤ gas) :
+    Resolved w n b xs out name target reserve none (exec gas tryGO s) := by
   obtain ⟨k, rfl⟩ := splitGas gas 13
   obtain ⟨g, t, room, ready, run⟩ := compareGO.run h (by decide) k
-  change exec (k+13) pc%L.scan_after_MOD s = _ at run
+  change exec (k+13) tryGO s = _ at run
   rw [run]
   by_cases go : name = [71,79]
-  · subst name
+  · specialize enough go
+    subst name
     rw [ite_eq_left rfl]
     obtain ⟨choice, spec, sub, result⟩ := Go.check ready (gas := g) (reserve := reserve) (by omega)
     cases choice with
@@ -95,10 +103,35 @@ private theorem regular {keyword : Spec.Keyword}
     rw [pc, show [Spec.Token.keyword keyword].flatMap tokenBytes = [keywordByte keyword] from rfl]
     obtain ⟨k, rfl⟩ := splitGas gas 2
     cases keyword.expectsLine
-    · rw [ite_eq_right (by decide), more (step%Trim.L.scanPlain _), more (step%Trim.L.scanPlain_4 _)]
+    · rw [ite_eq_right (by decide), more (step%L.scanPlain _), more (step%L.scanPlain_4 _)]
       exact ⟨_, k, _, h.setMode false, by omega, rfl⟩
     · rw [ite_eq_left rfl, more (step%L.scanTarget _)]
       exact ⟨_, k+1, _, h.setMode true, by omega, rfl⟩
+
+theorem matched {keyword : Spec.Keyword} {k : Nat} {run : Outcome}
+    (result : Result w n i xs out name target k run (some keyword))
+    (first : char b ≠ '?') (enough : reserve + allowance xs + 1597 ≤ k) :
+    Resolved w n b xs out name target reserve (some keyword) run := by
+  obtain ⟨g, t, kept, pos, val, cap, spare, go⟩ := result
+  rw [go]
+  by_cases rem : keyword = .rem
+  · subst keyword
+    exact remark kept (by omega)
+  by_cases dat : keyword = .data
+  · subst keyword
+    exact data kept (by omega)
+  by_cases other : keyword = .otherwise
+  · subst keyword
+    refine ⟨[.char ':', .keyword .otherwise], xs, destination xs, Nat.le_refl _, rfl, Or.inl rfl, ?_⟩
+    rw [show [Spec.Token.char ':', .keyword .otherwise].flatMap tokenBytes =
+      [58, 161] by change [58, keywordByte .otherwise] = _; rw [else_byte]]
+    exact else_correct kept pos val cap (by omega)
+  exact regular kept first rem dat other (by omega)
+
+end Names
+end_images
+
+namespace Names
 
 private theorem resolveName (h : Candidate w n i xs out name target s)
     (ordinary : nextMode target (char b) (tokens name) (chars xs) = target)
@@ -112,23 +145,9 @@ private theorem resolveName (h : Candidate w n i xs out name target s)
   | none =>
     obtain ⟨g, t, spare, kept, go⟩ := result
     rw [go]
-    exact unmatched kept ordinary first (by omega)
+    exact unmatched kept ordinary first (by omega) (by intro; omega)
   | some keyword =>
-    obtain ⟨g, t, kept, pos, val, cap, spare, go⟩ := result
-    rw [go]
-    by_cases rem : keyword = .rem
-    · subst keyword
-      exact remark kept (by omega)
-    by_cases dat : keyword = .data
-    · subst keyword
-      exact data kept (by omega)
-    by_cases other : keyword = .otherwise
-    · subst keyword
-      refine ⟨[.char ':', .keyword .otherwise], xs, destination xs, Nat.le_refl _, rfl, Or.inl rfl, ?_⟩
-      rw [show [Spec.Token.char ':', .keyword .otherwise].flatMap tokenBytes =
-        [58, 161] by change [58, keywordByte .otherwise] = _; rw [else_byte]]
-      exact else_correct kept pos val cap (by omega)
-    exact regular kept first rem dat other (by omega)
+    exact matched result first (by omega)
 
 set_option maxRecDepth 8192 in
 theorem correct : Handler pc%L.word := by
@@ -157,4 +176,6 @@ theorem correct : Handler pc%L.word := by
   rw [spec] at eq
   exact eq
 
-end GWBasic.Proofs.Interactive.Entry.Scan.Names
+end Names
+
+end GWBasic.Proofs.Interactive.Entry.Scan

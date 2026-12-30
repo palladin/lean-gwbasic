@@ -7,12 +7,15 @@ alone can grow by only three per multiplication. Counting quarters of
 the normalized significand as well gives the needed bound at the
 smallest double. -/
 
-namespace GWBasic.Proofs.Interactive.Entry.Format
+namespace GWBasic.Proofs.Interactive.Entry
+
+both_images_in Scan.Extended
+namespace Format
 
 open GWBasic.AArch64
 open Kraken.AArch64 (XReg)
 open Spec.MBF
-open Packed
+open_packed
 
 variable {p : Precision} {x : Magnitude} {s t : CPU.State} {gas reserve : Nat}
 
@@ -143,4 +146,7 @@ theorem Ready.digits (h : Ready p x) :
     simp [shifts, upper_s, upper_d, lower_s, lower_d, Normal, Precision.digits,
       Precision.width] at bot top r normal e ⊢ <;> omega
 
-end GWBasic.Proofs.Interactive.Entry.Format
+end Format
+end_images
+
+end GWBasic.Proofs.Interactive.Entry

@@ -1,9 +1,70 @@
 import GWBasic.Proofs.Interactive.Decimal.Value
+import GWBasic.Proofs.Interactive.Packed.Scalar
 
 /-! Composition at literalSuffix. The proof charges the final spaces
 only once. Each fractional digit also pays for one division by ten. -/
 
-namespace GWBasic.Proofs.Interactive.Entry.Scan.Decimal
+namespace GWBasic.Proofs.Interactive.Entry.Scan
+
+both_images
+namespace Decimal
+
+open GWBasic.AArch64 GWBasic.Core
+open Kraken.AArch64 (XReg)
+open Reader (chars digit)
+open Spec.Tokenizer (coefficient)
+
+variable {w : Environment} {n i gas : Nat} {xs out ds : List UInt8}
+  {target : Bool} {s t : CPU.State} {b : UInt8} {p : Part}
+
+variable {reserve : Nat} {whole input rest tail : List UInt8}
+open Spec.Tokenizer (chunk decimal digits)
+
+/-- Tokenization begins at the left margin, even when it is answering INPUT. -/
+abbrev afterWarning (w : Environment) (_ : Bool) := w
+
+theorem clearColumn (h : Tape w n i xs out target s) :
+    Tape (afterWarning w true) n i xs out target (s.put .X13 0) := by
+  apply h.keep (t := s.put .X13 0) rfl
+  intro r _
+  rw [get_put]
+  split
+  · subst r
+    exact h.column.symm
+  · rfl
+
+abbrev Delivered (w : Environment) (n : Nat) (tail out : List UInt8)
+    (v : Spec.Value) (fuel : Nat) (run : Outcome) :=
+  Reached w n tail (out ++ tokenBytes (.numeric v)) false pc%L.scan fuel run
+
+end Decimal
+end_images
+
+namespace Extended.Decimal.Val
+
+open AArch64
+
+/-- VAL can start at any column. An overflow warning ends the current row. -/
+def afterWarning (w : Environment) (warn : Bool) := if warn then w.put .X13 0 else w
+
+theorem clearColumn {w n i xs out target s} (h : Tape w n i xs out target s) :
+    Tape (afterWarning w true) n i xs out target (s.put .X13 0) := by
+  refine ⟨⟨fun buf hi => h.kept.low buf hi,fun buf lo hi => h.kept.high buf lo hi,?_⟩,
+    ?_,h.bound,h.fit,h.input,?_,?_,?_⟩
+  · intro r hr
+    simp [afterWarning,get_put,h.kept.reg r hr]
+  all_goals simp [get_put,h.mark,h.source,h.dest,h.flag]
+
+/-- At the VAL exit no token is written. Its nonnegative numeric value
+is returned in the four expression registers before applying the sign. -/
+def Delivered (w : Environment) (_ : Nat) (_ _ : List UInt8)
+    (v : Spec.Value) (fuel : Nat) (run : Outcome) :=
+  ∃ (g : Nat) (t : CPU.State), fuel ≤ g ∧ Kept w t ∧
+    Entry.Packed.Holds t v ∧ t.get .X23 = 0 ∧ run = exec g textpc%L.valDone t
+
+end Extended.Decimal.Val
+
+decimal_images
 
 open GWBasic.AArch64 GWBasic.Core
 open Kraken.AArch64 (XReg)
@@ -17,13 +78,29 @@ variable {reserve : Nat} {whole input rest tail : List UInt8}
 open Spec.Tokenizer (chunk decimal digits)
 
 def Emitted (w : Environment) (n : Nat) (out : List UInt8) (limit reserve : Nat)
-    (answer : Spec.Code × List Char × Bool) (run : Cycle Model.State) : Prop :=
-  ∃ (v : Spec.Value) (tail : List UInt8) (overflow : Bool) (rest : Cycle Model.State),
+    (answer : Spec.Code × List Char × Bool) (run : Outcome) : Prop :=
+  ∃ (v : Spec.Value) (tail : List UInt8) (overflow : Bool) (rest : Outcome),
     tail.length ≤ limit ∧ answer = ([.numeric v], chars tail, overflow) ∧
-    Reached w n tail (out ++ tokenBytes (.numeric v)) false pc%L.scan
+    Delivered (afterWarning w overflow) n tail out v
       (reserve + 4 + allowance tail) rest ∧ run = if overflow then warning rest else rest
 
-theorem Emitted.chunk {run : Cycle Model.State} {answer}
+end_images
+
+both_images
+namespace Decimal
+
+open GWBasic.AArch64 GWBasic.Core
+open Kraken.AArch64 (XReg)
+open Reader (chars digit)
+open Spec.Tokenizer (coefficient)
+
+variable {w : Environment} {n i gas : Nat} {xs out ds : List UInt8}
+  {target : Bool} {s t : CPU.State} {b : UInt8} {p : Part}
+
+variable {reserve : Nat} {whole input rest tail : List UInt8}
+open Spec.Tokenizer (chunk decimal digits)
+
+theorem Emitted.chunk {run : Outcome} {answer}
     (result : Emitted w n out tail.length reserve answer run)
     (src : chunk false (char b) (chars xs) = answer) (le : tail.length ≤ xs.length) :
     Chunk w n b xs out false reserve run := by
@@ -31,6 +108,22 @@ theorem Emitted.chunk {run : Cycle Model.State} {answer}
   refine ⟨[.numeric v], ys, overflow, by omega, src.trans spec, false, rest,
     Or.inl rfl, ?_, eq⟩
   simpa only [List.flatMap_cons, List.flatMap_nil, List.append_nil] using ready
+
+end Decimal
+end_images
+
+decimal_images
+
+open GWBasic.AArch64 GWBasic.Core
+open Kraken.AArch64 (XReg)
+open Reader (chars digit)
+open Spec.Tokenizer (coefficient)
+
+variable {w : Environment} {n i gas : Nat} {xs out ds : List UInt8}
+  {target : Bool} {s t : CPU.State} {b : UInt8} {p : Part}
+
+variable {reserve : Nat} {whole input rest tail : List UInt8}
+open Spec.Tokenizer (chunk decimal digits)
 
 def SuffixHandler : Prop :=
   ∀ {w n i xs out p ds s gas reserve},
@@ -44,7 +137,7 @@ theorem at_point (h : Tape w n i (46 :: xs) (out ++ stage none whole) false s)
     ∃ t, Tape w n (i+1) xs (out ++ stage (some whole) []) false t ∧
       Registers (i+1) out (some whole) [] t ∧ t.get .X4 = .ofNat 64 (i+1) ∧
       exec (gas+4) pc%L.literalPoint s = exec gas pc%L.literalSpaces t := by
-  execute_pc L.literalPoint .. L.literalPoint_12
+  scan_pc L.literalPoint .. L.literalPoint_12
   have ready := (h.put .X8 1).advance
   refine ⟨_, ready.put .X4 _, ⟨?_, ?_, ?_, ?_, ?_, ?_⟩, ?_, rfl⟩
   · simp [get_put, fields.start]
@@ -65,12 +158,11 @@ theorem Gap.cmp (h : Gap w n i xs out target s) (r v) :
 theorem fraction (finish : SuffixHandler)
     (h : Tape w n i (46 :: tail) (out ++ stage none whole) false s)
     (fields : Registers i out none whole s)
-    (source : chunk false (char b) (chars xs) = decimal false (chars (b :: xs)))
     (src : digits (chars (b :: xs)) = (chars whole, chars rest))
     (dot : afterSpaces rest = 46 :: tail) (len : tail.length ≤ xs.length)
     (room : out.length + 9 + 9*tail.length ≤ 4095)
     (enough : reserve + 4 + allowance tail + 2920 ≤ gas) :
-    Chunk w n b xs out false reserve (exec gas pc%L.literalPoint s) := by
+    Emitted w n out xs.length reserve (decimal false (chars (b :: xs))) (exec gas pc%L.literalPoint s) := by
   unfold allowance at enough
   obtain ⟨k, rfl⟩ := splitGas gas 4
   obtain ⟨t, ready, regs, mark, run⟩ := at_point h fields k
@@ -90,12 +182,14 @@ theorem fraction (finish : SuffixHandler)
     omega
   have := leading_le after
   obtain ⟨l, rfl⟩ := splitGas g 2
-  execute_pc L.literalTailCheck .. L.literalTailCheck_4
+  scan_pc L.literalTailCheck .. L.literalTailCheck_4
   rw [ite_eq_left (by simp [compared_eq, ne])]
   have result := finish (reserve := reserve) (gas := l) (gap.cmp .X8 0)
     (final.cmp .X8 0) (by omega) (by
     simp [allowance, fractional]; omega)
-  exact result.chunk (tail := after) (source.trans (point_source src dot digitText)) (by omega)
+  rw [point_source src dot digitText]
+  obtain ⟨v,ys,over,run,len',spec,reached,eq⟩ := result
+  exact ⟨v,ys,over,run,by omega,spec,reached,eq⟩
 
 theorem spaces_length (xs : List UInt8) :
     leading xs + (afterSpaces xs).length = xs.length := by
@@ -105,22 +199,21 @@ theorem spaces_length (xs : List UInt8) :
 theorem after_whole (finish : SuffixHandler)
     (h : Gap w n i rest (out ++ stage none whole) false s)
     (fields : Registers i out none whole s)
-    (source : chunk false (char b) (chars xs) = decimal false (chars (b :: xs)))
     (src : digits (chars (b :: xs)) = (chars whole, chars rest))
     (len : rest.length ≤ xs.length)
     (room : out.length + 9 + 9*rest.length ≤ 4095)
     (enough : reserve + 4 + allowance rest + 2910 ≤ gas + 6*leading rest) :
-    Chunk w n b xs out false reserve (exec gas pc%L.literalTailCheck s) := by
+    Emitted w n out xs.length reserve (decimal false (chars (b :: xs))) (exec gas pc%L.literalTailCheck s) := by
   have bound := spaces_length rest
   unfold allowance at enough
   obtain ⟨k, rfl⟩ := splitGas gas 6
   have point : s.get .X8 = 0 := fields.point
   have flag : s.get .X12 = 0 := h.look.flag
-  execute_pc L.literalTailCheck .. L.literalTailCheck_4
+  scan_pc L.literalTailCheck .. L.literalTailCheck_4
   rw [ite_eq_right (by simp [compared_eq, point])]
-  execute_pc L.literalTailCheck_8 .. L.literalTailCheck_12
+  scan_pc L.literalTailCheck_8 .. L.literalTailCheck_12
   rw [ite_eq_right (by simp [compared_eq, get_compared, flag])]
-  execute_pc L.literalTailCheck_16 .. L.literalTailCheck_20
+  scan_pc L.literalTailCheck_16 .. L.literalTailCheck_20
   have tape := ((h.cmp .X8 0).cmp .X12 0).cmp .X1 46
   have next := ((fields.cmp .X8 0).cmp .X12 0).cmp .X1 46
   by_cases dot : (afterSpaces rest).headD 0 = 46
@@ -134,13 +227,31 @@ theorem after_whole (finish : SuffixHandler)
     have ready := tape.look
     rw [start] at ready
     exact fraction (gas := k) @finish ready
-      (next.keep (Nat.le_add_right _ _) (fun _ _ => rfl)) source src start
+      (next.keep (Nat.le_add_right _ _) (fun _ _ => rfl)) src start
       (by omega) (by omega) (by unfold allowance; omega)
   · have ne : s.get .X1 ≠ 46#64 := by rw [h.val]; exact mt (point_char _).mp dot
     rw [ite_eq_left (by simp [compared_eq, get_compared, ne])]
     have result := finish (reserve := reserve) (gas := k) tape next room (by
       simp [allowance, fractional]; omega)
-    exact result.chunk (tail := rest) (source.trans (whole_source src dot)) len
+    rw [whole_source src dot]
+    obtain ⟨v,ys,over,run,len',spec,reached,eq⟩ := result
+    exact ⟨v,ys,over,run,by omega,spec,reached,eq⟩
+
+end_images
+
+both_images
+namespace Decimal
+
+open GWBasic.AArch64 GWBasic.Core
+open Kraken.AArch64 (XReg)
+open Reader (chars digit)
+open Spec.Tokenizer (coefficient)
+
+variable {w : Environment} {n i gas : Nat} {xs out ds : List UInt8}
+  {target : Bool} {s t : CPU.State} {b : UInt8} {p : Part}
+
+variable {reserve : Nat} {whole input rest tail : List UInt8}
+open Spec.Tokenizer (chunk decimal digits)
 
 theorem scan_whole (finish : SuffixHandler) (h : Tape w n i (b :: xs) out target s)
     (fields : Registers i out none [] s) (d : digit b) (val : s.get .X1 = CPU.widen b)
@@ -161,8 +272,9 @@ theorem scan_whole (finish : SuffixHandler) (h : Tape w n i (b :: xs) out target
   rw [run, go]
   cases target with
   | false =>
-    exact after_whole (whole := b :: more) @finish gap final source src (by omega)
-      (by omega) (by unfold allowance; omega)
+    exact Emitted.chunk (tail := xs)
+      (after_whole (whole := b :: more) @finish gap final src (by omega)
+        (by omega) (by unfold allowance; omega)) source (Nat.le_refl _)
   | true =>
     have all : ∀ c ∈ b :: more, digit c := by
       intro c hc
@@ -211,11 +323,16 @@ theorem correct_of_suffix (finish : SuffixHandler) : Handler pc%L.decimal := by
         simpa [stage, strip] using ready
       have size := h.space
       rw [List.length_cons] at size
-      exact fraction (gas := l) (rest := 46 :: xs) @finish initial fields start rfl rfl
-        (Nat.le_refl _) (by omega) (Nat.le_trans (Nat.add_le_add_left (by decide) _) fuel)
+      exact Emitted.chunk (tail := xs)
+        (fraction (gas := l) (rest := 46 :: xs) @finish initial fields rfl rfl
+        (Nat.le_refl _) (by omega) (Nat.le_trans (Nat.add_le_add_left (by decide) _) fuel))
+        start (Nat.le_refl _)
     · rename_i ne
       exact scan_whole @finish ready fields ((classify b pc).2.resolve_left ne) head start fuel
   · rename_i no
     exact point_only tape byte no (by unfold allowance; omega)
 
-end GWBasic.Proofs.Interactive.Entry.Scan.Decimal
+end Decimal
+end_images
+
+end GWBasic.Proofs.Interactive.Entry.Scan

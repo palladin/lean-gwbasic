@@ -7,15 +7,18 @@ namespace GWBasic.Proofs.Interactive.Entry.Store
 
 open Spec (Line Workspace)
 
+both_images
+
 def Ordered (ls : List Line) : Prop := ls.Pairwise (fun a b => a.number < b.number)
 
 structure Valid (w : Workspace) : Prop extends Listing w.lines where
   size : ∀ l ∈ w.lines, (body l).length ≤ 2295
   order : Ordered w.lines
   current : w.current ≤ 65529
+  plain : ∀ l ∈ w.lines, l.listing = none
 
 theorem Valid.initial : Valid {} :=
-  ⟨⟨by simp, by simp⟩, by simp, .nil, by decide⟩
+  ⟨⟨by simp, by simp⟩, by simp, .nil, by decide, by simp⟩
 
 variable {w v : Workspace} {ls : List Line} {l : Line} {n : Nat}
 
@@ -45,7 +48,7 @@ theorem after_ge (h : Ordered ls) (mem : l ∈ after ls n) : n ≤ l.number := b
       · exact Nat.le_trans le (Nat.le_of_lt ((List.pairwise_cons.mp h).1 _ rest))
 
 private theorem update_valid (valid : Valid w) (small : l.number ≤ 65529) (src : Source l.body)
-    (len : (body l).length ≤ 2295) {post : List Line}
+    (len : (body l).length ≤ 2295) (plain : l.listing = none) {post : List Line}
     (sub : post.Sublist (right w l)) (gt : ∀ a ∈ post, l.number < a.number) :
     Valid {lines := updated (left w l) post l, current := l.number} := by
   have split : left w l ++ right w l = w.lines := split_lines _ _
@@ -59,7 +62,7 @@ private theorem update_valid (valid : Valid w) (small : l.number ≤ 65529) (src
     · exact .inr (.inl ha)
     · left; unfold addition at ha; split at ha <;> simp_all only [List.mem_singleton, List.not_mem_nil]
     · exact .inr (.inr (sub.subset ha))
-  refine ⟨⟨?_, ?_⟩, ?_, ?_, small⟩
+  refine ⟨⟨?_, ?_⟩, ?_, ?_, small, ?_⟩
   · intro a ha; rcases prev a ha with rfl | h
     · exact small
     · exact valid.number _ h
@@ -89,15 +92,19 @@ private theorem update_valid (valid : Valid w) (small : l.number ≤ 65529) (src
         exact before_lt ha
       · exact both a ha b (sub.subset rest)
 
+  · intro a ha; rcases prev a ha with rfl | h
+    · exact plain
+    · exact valid.plain _ h
+
 theorem Valid.edit (valid : Valid w) (small : l.number ≤ 65529) (src : Source l.body)
-    (len : (body l).length ≤ 2295) (saved : w.edit l = .ok v) : Valid v ∧ v.vars = [] := by
+    (len : (body l).length ≤ 2295) (saved : w.edit l = .ok v) (plain : l.listing = none) : Valid v ∧ v.vars = [] := by
   have sorted : Ordered (right w l) := valid.order.sublist (List.dropWhile_suffix _).sublist
   rw [edit_spec small] at saved
   split at saved
   · rename_i hit
     unfold resized at saved
     split at saved <;> cases saved
-    refine ⟨update_valid valid small src len (List.tail_sublist _) ?_, rfl⟩
+    refine ⟨update_valid valid small src len plain (List.tail_sublist _) ?_, rfl⟩
     generalize right w l = post at *
     cases post with
     | nil => simp
@@ -109,7 +116,7 @@ theorem Valid.edit (valid : Valid w) (small : l.number ≤ 65529) (src : Source 
     split at saved <;> try contradiction
     unfold resized at saved
     split at saved <;> cases saved
-    refine ⟨update_valid valid small src len (.refl _) ?_, rfl⟩
+    refine ⟨update_valid valid small src len plain (.refl _) ?_, rfl⟩
     intro a ha
     have h : ∀ b ∈ right w l, l.number ≤ b.number := fun _ hb => after_ge valid.order hb
     generalize right w l = post at *
@@ -121,5 +128,7 @@ theorem Valid.edit (valid : Valid w) (small : l.number ≤ 65529) (src : Source 
       rcases List.mem_cons.mp ha with rfl | rest
       · omega
       · exact Nat.lt_of_le_of_lt first_le ((List.pairwise_cons.mp sorted).1 a rest)
+
+end_images
 
 end GWBasic.Proofs.Interactive.Entry.Store

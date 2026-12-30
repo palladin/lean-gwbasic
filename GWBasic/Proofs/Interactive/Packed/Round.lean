@@ -2,7 +2,10 @@ import GWBasic.Proofs.Interactive.Packed.RoundChoice
 
 /-! Rounding overflow and carry into the exponent. -/
 
-namespace GWBasic.Proofs.Interactive.Entry.Packed
+namespace GWBasic.Proofs.Interactive.Entry
+
+both_images_in Scan.Extended
+namespace Packed
 
 open GWBasic.AArch64
 open Kraken.AArch64 (XReg)
@@ -30,7 +33,7 @@ private theorem increment (code : s.get .X15 = widthCode prec)
       (t.get .X19).toNat = 2^prec.width := by
   have fits : (s.get .X20).toNat + 1 < 2^64 := by
     cases prec <;> simp [Precision.width] at bound <;> omega
-  segment_pc L.roundIncrement .. L.roundIncrement_16
+  scan_segment L.roundIncrement .. L.roundIncrement_16
   cases prec with
   | single =>
     rw [ite_eq_left (by simp [compared_eq, get_put, code, widthCode]), internal (step%L.roundSingle _)]
@@ -40,7 +43,7 @@ private theorem increment (code : s.get .X15 = widthCode prec)
     · simp [get_put, get_compared, Precision.width]
   | double =>
     rw [ite_eq_right (by simp [compared_eq, get_put, code, widthCode])]
-    segment_pc L.roundIncrement_20 .. L.roundIncrement_24
+    scan_segment L.roundIncrement_20 .. L.roundIncrement_24
     refine ⟨_, _, by omega, rfl, ?_, ?_, ?_⟩
     · keep_registers
     · simp [get_put, get_compared, BitVec.toNat_add, Nat.mod_eq_of_lt fits]
@@ -54,11 +57,11 @@ private theorem carry (limit : (s.get .X19).toNat = 2^prec.width)
       (t.get .X20).toNat = (if n ≥ 2^prec.width then n/2 else n) ∧
       t.get .X14 = if n ≥ 2^prec.width then s.get .X14 + 1 else s.get .X14 := by
   dsimp only
-  segment_pc L.roundLimit .. L.roundLimit_4
+  scan_segment L.roundLimit .. L.roundLimit_4
   by_cases overflow : (s.get .X20).toNat ≥ 2^prec.width
   · have eq : s.get .X20 = s.get .X19 := BitVec.toNat_inj.mp (by omega)
     rw [ite_eq_right (by simp [compared_eq, eq])]
-    segment_pc L.roundLimit_8 .. L.roundLimit_16
+    scan_segment L.roundLimit_8 .. L.roundLimit_16
     refine ⟨_, _, by omega, rfl, ?_, ?_, ?_⟩
     · keep_registers
     · rw [ite_eq_left overflow]
@@ -134,7 +137,7 @@ theorem roundAll (regs : Number prec x s) (ok : Normal prec x.m ∨ x = ⟨0, 0�
   have radix : t.get .X0 = 256 :=
     (ft.reg _ (by decide)).trans ((fu.reg _ (by decide)).trans base)
   rw [run, go, step]
-  segment_pc L.roundReady .. L.roundReady_4
+  scan_segment L.roundReady .. L.roundReady_4
   let r := t.put .X17 (t.get .X20 * t.get .X0)
   have fr : Frame s r mathRegs := same.put (by decide)
   refine ⟨j, r, by omega, fr, ⟨(fr.reg _ (by decide)).trans regs.code, ?_, ?_⟩, ?_⟩
@@ -153,4 +156,7 @@ theorem round (regs : Number prec x s) (ok : Normal prec x.m) (even : Bool) (gas
   roundAll regs (.inl ok) even gas
 
 end Rounding
-end GWBasic.Proofs.Interactive.Entry.Packed
+end Packed
+end_images
+
+end GWBasic.Proofs.Interactive.Entry

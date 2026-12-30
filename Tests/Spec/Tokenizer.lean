@@ -29,7 +29,7 @@ example : tokenize "32767%0" = [.numeric (.integer 32767), .numeric (.integer 0)
   decide +kernel
 
 -- Classify a numbered line before looking at statement syntax.
-example : parseInput "1 0 let a=".toUTF8.data.toList = .edit ⟨10, tokenize "LET A="⟩ := by rfl
+example : parseInput "1 0 let a=".toUTF8.data.toList = .edit ⟨10, tokenize "LET A=", none⟩ := by rfl
 example : parseInput "65530 ?1".toUTF8.data.toList = .invalid := by rfl
 
 end GWBasic.Spec.Tests

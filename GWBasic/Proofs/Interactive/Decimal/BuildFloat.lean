@@ -3,25 +3,26 @@ import GWBasic.Proofs.Interactive.Decimal.PowerBounds
 /-! Conversion from the integer coefficient and the adjusted
 decimal power into a packed numeric token. -/
 
-namespace GWBasic.Proofs.Interactive.Entry.Scan.Decimal
+namespace GWBasic.Proofs.Interactive.Entry.Scan
+
+decimal_images
 
 open GWBasic.AArch64 GWBasic.Core
 open Kraken.AArch64 (XReg)
 open Spec.MBF (Precision Magnitude)
-open Packed (Number Normal Storable)
+open GWBasic.Proofs.Interactive.Entry.Packed (Number Normal Storable)
 
 variable {w : Environment} {n i gas reserve : Nat} {xs out : List UInt8}
   {s t : CPU.State} {prec : Precision} {x : Magnitude}
 
 open Spec.MBF (fromNat scale)
-open Packed.Normalize (limbs)
 variable {num places k : Nat} {z : Int}
 
 private theorem seed_zero (regs : Number prec ⟨0, 0⟩ s) (gas : Nat) :
     ∃ g t, gas ≤ g ∧ exec (gas+5) pc%L.scaleLiteral_20 s = exec g pc%L.applyPower t ∧
       Frame s t [.X0, .X17] ∧ Number prec (seed prec) t := by
   have zero : s.get .X17 = 0 := BitVec.toNat_inj.mp regs.mantissa
-  execute_pc L.scaleLiteral_20 .. L.scaleLiteral_28
+  scan_pc L.scaleLiteral_20 .. L.scaleLiteral_28
   cases prec with
   | single =>
     rw [ite_eq_left (by simp [compared_eq, get_put, regs.code, widthCode]), more (step%L.zeroSingle _)]
@@ -30,7 +31,7 @@ private theorem seed_zero (regs : Number prec ⟨0, 0⟩ s) (gas : Nat) :
     all_goals simp [get_put, get_compared, regs.code, regs.exponent, zero, seed, Precision.width]
   | double =>
     rw [ite_eq_right (by simp [compared_eq, get_put, regs.code, widthCode])]
-    execute_pc L.scaleLiteral_32 .. L.scaleLiteral_36
+    scan_pc L.scaleLiteral_32 .. L.scaleLiteral_36
     refine ⟨_, _, by omega, rfl, ?_, ?_, ?_, ?_⟩
     · keep_registers
     all_goals simp [get_put, get_compared, regs.code, regs.exponent, zero, seed, Precision.width]
@@ -41,9 +42,9 @@ private theorem zero_start (sink : Sink w n i xs out prec s)
     Written w n out xs reserve (Spec.MBF.decimal prec 0 z) (exec gas pc%L.scaleLiteral_4 s) := by
   obtain ⟨l, rfl⟩ : ∃ l, gas = l+5+4 := ⟨gas-9, by omega⟩
   have zero : s.get .X14 = 0 := regs.exponent
-  execute_pc L.scaleLiteral_4 .. L.scaleLiteral_8
+  scan_pc L.scaleLiteral_4 .. L.scaleLiteral_8
   rw [ite_eq_right (by simp [compared_eq, zero])]
-  execute_pc L.scaleLiteral_12 .. L.scaleLiteral_16
+  scan_pc L.scaleLiteral_12 .. L.scaleLiteral_16
   let t := compared (compared s .X14 0) .X16 1025
   have fr : Frame s t [] := Frame.refl.cmp.cmp
   have cmp := count_positive count
@@ -61,7 +62,7 @@ private theorem zero_start (sink : Sink w n i xs out prec s)
       (Int.le_refl _) (by simp [seed]) (fun _ => pos) power (by omega)
   · rw [ite_eq_left (by exact off.mpr pos),
       zero_other prec pos]
-    exact (sink.frame fr).store (regs.frame fr) (Or.inl rfl) (by omega)
+    exact (sink.frame fr).store (regs.frame fr) (Or.inl rfl) rfl (by omega)
 
 theorem normalized (sink : Sink w n i xs out prec s)
     (regs : Number prec (fromNat prec num) s) (fits : num < 2^128)
@@ -80,7 +81,7 @@ theorem normalized (sink : Sink w n i xs out prec s)
     change ¬(fromNat prec num).e.toNat = 0
     omega
   have fr : Frame s (compared s .X14 0) [] := Frame.refl.cmp
-  execute_pc L.scaleLiteral_4 .. L.scaleLiteral_8
+  scan_pc L.scaleLiteral_4 .. L.scaleLiteral_8
   rw [ite_eq_left (by simp [compared_eq, ne]), nonzero_decimal prec nz]
   by_cases high : 255 < (fromNat prec num).e
   · rw [scale_stop _ _ _ (Or.inr high), finish_overflow _ high]
@@ -93,14 +94,14 @@ theorem normalized (sink : Sink w n i xs out prec s)
 private theorem apply_normalize (sink : Sink w n i xs out prec s)
     (count : PowerCount z (s.get .X16) k)
     (fuel : reserve + 4 + allowance xs + 767 + 37 * min z.natAbs 86 ≤ gas) :
-    Written w n out xs reserve (Spec.MBF.decimal prec (limbs s) z) (exec gas pc%L.scaleLiteral s) := by
+    Written w n out xs reserve (Spec.MBF.decimal prec (Packed.Normalize.limbs s) z) (exec gas pc%L.scaleLiteral s) := by
   obtain ⟨l, rfl⟩ : ∃ l, gas = l+586+1 := ⟨gas-587, by omega⟩
   let a := s.put .X30 pc%L.scaleLiteral_4
   have link : Frame s a [.X30] := Frame.refl.put (by decide)
   obtain ⟨g, t, enough, fr, regs, run⟩ := Packed.Normalize.normalize (sink.frame link).code l
   have pc : CPU.returnPC a .X30 = pc%L.scaleLiteral_4 := by
     unfold a; rw [CPU.returnPC, get_put, ite_eq_left rfl]; rfl
-  have same : limbs a = limbs s := by simp [a, limbs, get_put]
+  have same : Packed.Normalize.limbs a = Packed.Normalize.limbs s := by simp [a, Packed.Normalize.limbs, get_put]
   have final : PowerCount z (t.get .X16) k := by
     rw [fr.reg _ (by decide), link.reg _ (by decide)]
     exact count
@@ -113,7 +114,7 @@ private theorem adjust_places (frac : s.get .X8 = .ofNat 64 places) (bound : pla
     (gas : Nat) :
     ∃ g t, gas ≤ g ∧ exec (gas+4) pc%L.buildFloat_12 s = exec g pc%L.scaleLiteral t ∧
       Frame s t [.X8, .X16] ∧ t.get .X16 = s.get .X16 - .ofNat 64 (places-1) := by
-  execute_pc L.buildFloat_12 .. L.buildFloat_16
+  scan_pc L.buildFloat_12 .. L.buildFloat_16
   cases places with
   | zero =>
     have zero : s.get .X8 = 0 := frac
@@ -124,7 +125,7 @@ private theorem adjust_places (frac : s.get .X8 = .ofNat 64 places) (bound : pla
     have nz : s.get .X8 ≠ 0#64 := by
       rw [frac]; exact mt (word_zero (by omega : k+1 < 2^64)).mp (Nat.succ_ne_zero _)
     rw [ite_eq_right (by simp [compared_eq, nz])]
-    execute_pc L.buildFloat_20 .. L.buildFloat_24
+    scan_pc L.buildFloat_20 .. L.buildFloat_24
     refine ⟨_, _, by omega, rfl, ?_, ?_⟩
     · keep_registers
     · simp [get_put, get_compared, frac, BitVec.ofNat_add, BitVec.add_sub_cancel]
@@ -137,7 +138,7 @@ theorem float_builder : FloatBuilder := by
   have fr : Frame s a [.X2, .X3, .X23] :=
     ((Frame.refl.put (by decide)).put (by decide)).put (by decide)
   have sink : Sink w n i xs out prec a := by
-    have pos : (reset s).get .X23 = .ofNat 64 (61440 + out.length) := by
+    have pos : (reset s).get .X23 = .ofNat 64 (stagingBase + out.length) := by
       simp [reset, get_put, start]
     refine ⟨(rewind h pos).put .X23 0, (fr.reg _ (by decide)).trans code, ?_, room⟩
     simp [a, get_put]
@@ -145,14 +146,16 @@ theorem float_builder : FloatBuilder := by
   rw [fr.reg .X16 (by decide), power] at count
   obtain ⟨k, counts⟩ := power_count z (places-1) (by omega)
   rw [← count] at counts
-  have same : limbs t = limbs s := by
-    simp only [limbs, ft.reg .X21 (by decide), ft.reg .X17 (by decide),
+  have same : Packed.Normalize.limbs t = Packed.Normalize.limbs s := by
+    simp only [Packed.Normalize.limbs, ft.reg .X21 (by decide), ft.reg .X17 (by decide),
       fr.reg .X21 (by decide), fr.reg .X17 (by decide)]
   rw [same_decimal prec coeff, ← same]
-  execute_pc L.buildFloat .. L.buildFloat_8
+  scan_pc L.buildFloat .. L.buildFloat_8
   change Written _ _ _ _ _ _ (exec (l+4) pc%L.buildFloat_12 a)
   rw [run]
   apply apply_normalize (sink.frame ft) counts
   split at fuel <;> omega
 
-end GWBasic.Proofs.Interactive.Entry.Scan.Decimal
+end_images
+
+end GWBasic.Proofs.Interactive.Entry.Scan

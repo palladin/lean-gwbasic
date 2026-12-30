@@ -4,7 +4,10 @@ import GWBasic.Proofs.Interactive.Decimal.Start
 counts significant digits after trimming both ends. The machine
 obtains the same count from X5 minus X6. -/
 
-namespace GWBasic.Proofs.Interactive.Entry.Scan.Decimal
+namespace GWBasic.Proofs.Interactive.Entry.Scan
+
+both_images
+namespace Decimal
 
 open GWBasic.AArch64 GWBasic.Core
 open Kraken.AArch64 (XReg)
@@ -106,4 +109,7 @@ theorem whole_source (src : digits (chars input) = (chars whole, chars rest))
     List.nil_append, Bool.not_false, Bool.true_and]
   split <;> rfl
 
-end GWBasic.Proofs.Interactive.Entry.Scan.Decimal
+end Decimal
+end_images
+
+end GWBasic.Proofs.Interactive.Entry.Scan

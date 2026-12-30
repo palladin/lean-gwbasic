@@ -3,7 +3,10 @@ import GWBasic.Proofs.Interactive.Packed.HighByte
 /-! The leading byte determines the sign and the top seven fraction
 bits. A zero exponent bypasses the rest of the payload entirely. -/
 
-namespace GWBasic.Proofs.Interactive.Entry.Packed
+namespace GWBasic.Proofs.Interactive.Entry
+
+numeric_images
+namespace Packed
 
 open GWBasic.AArch64
 open Kraken.AArch64 (XReg)
@@ -32,7 +35,7 @@ private theorem fraction (pos : s.get .X20 = .ofNat 64 (i+k))
       ((fr.reg _ (by decide)).trans pos) idx ((fr.reg _ (by decide)).trans val) (buf.same fr.mem) (gas+3)
     have saved : Frame s b fractionRegs := (fr.weaken (by decide)).trans (keep.weaken (by decide))
     rw [internal (step%L.readMantissa _), BitVec.shiftLeft_zero, run]
-    segment_pc L.nextMantissaByte_24 .. L.nextMantissaByte_32
+    scan_segment L.nextMantissaByte_24 .. L.nextMantissaByte_32
     have link : CPU.returnPC ((b.put .X0 0).put .X17 ((b.put .X0 0).get .X0 +
         ((b.put .X0 0).get .X17 <<< 8))) .X30 = CPU.returnPC s .X30 := by
       simp [CPU.returnPC, get_put, saved.reg .X30 (by decide)]
@@ -154,4 +157,7 @@ theorem readCall (gas : Nat) (pc : Int64) (fits : i + bytes v.kind ≤ 65536)
   rw [show CPU.returnPC a .X30 = pc by unfold CPU.returnPC a; rw [get_put, ite_eq_left rfl]] at run
   exact ⟨g, t, lo, run, (link.weaken (by decide)).trans (fr.weaken (by decide)), idx, val⟩
 
-end GWBasic.Proofs.Interactive.Entry.Packed
+end Packed
+end_images
+
+end GWBasic.Proofs.Interactive.Entry

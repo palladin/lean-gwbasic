@@ -40,3 +40,7 @@ theorem guardNormal (h : Normal p m) : Normal p (guardBits m) := by
   cases p <;> simp [Normal,Precision.width] at h ⊢ <;> split <;> omega
 
 end GWBasic.Proofs.Interactive.Entry.Arithmetic.Multiply
+
+namespace GWBasic.Proofs.Interactive.Entry.Scan.Extended.Arithmetic.Multiply
+export GWBasic.Proofs.Interactive.Entry.Arithmetic.Multiply (highProduct_toNat upper range guardNormal)
+end GWBasic.Proofs.Interactive.Entry.Scan.Extended.Arithmetic.Multiply

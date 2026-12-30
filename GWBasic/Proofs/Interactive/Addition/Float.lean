@@ -3,12 +3,16 @@ import GWBasic.Proofs.Interactive.Multiplication.Run
 
 /-! Floating-point operations share the widening and magnitude code, with subtraction reversing the second sign. -/
 
-namespace GWBasic.Proofs.Interactive.Entry.Arithmetic
+namespace GWBasic.Proofs.Interactive.Entry
+
+both_images_in Scan.Extended
+namespace Arithmetic
 
 open GWBasic.Core GWBasic.AArch64
 open Kraken.AArch64 (XReg)
 open Spec (BinaryOp NumericType Value)
-open Spec.MBF Spec.MBF.Add Packed
+open Spec.MBF Spec.MBF.Add
+open_packed
 
 variable {s t : CPU.State} {p : Precision} {gas n : Nat} {neg : Bool} {x : Magnitude}
 
@@ -21,14 +25,14 @@ private theorem flip (opCode : s.get .X5 = opWord op) (sgr : s.get .X23 = signWo
     (gas : Nat) :
     ∃ g t, gas ≤ g ∧ exec (gas+4) pc%L.sumSign s = exec g pc%L.sumOrder t ∧
       Frame s t [.X0,.X23] ∧ t.get .X23 = signWord (if op == .minus then !neg else neg) := by
-  execute_pc L.sumSign .. L.sumSign_4
+  scan_pc L.sumSign .. L.sumSign_4
   cases op with
   | plus | times =>
     rw [ite_eq_left (by simp [compared_eq,opCode,isMinus])]
     exact ⟨_,_,by omega,rfl,Frame.refl.cmp,sgr⟩
   | minus =>
     rw [ite_eq_right (by simp [compared_eq,opCode,isMinus])]
-    execute_pc L.sumSign_8 .. L.sumSign_12
+    scan_pc L.sumSign_8 .. L.sumSign_12
     refine ⟨_,_,by omega,rfl,?_,?_⟩
     · keep_registers
     · simp [get_put,get_compared,sgr]; exact notSign neg
@@ -45,10 +49,10 @@ theorem floatRun (left : Holds s l) (right : Other s r) (oper : s.get .X8 = opWo
   let c := compared (compared w .X5 47) .X5 42
   have frame : Frame s c regs := fw.cmp.cmp
   have cmp : Frame w c [] := Frame.refl.cmp.cmp
-  execute_pc L.sumPromote_60 .. L.sumPromote_64
+  scan_pc L.sumPromote_60 .. L.sumPromote_64
   have small : (!decide (47 ≤ w.get .X5)) = true := by rw [tag]; cases op <;> decide
   rw [compared_ge, ite_eq_left small]
-  execute_pc L.sumFloatOp .. L.sumFloatOp_4
+  scan_pc L.sumFloatOp .. L.sumFloatOp_4
   unfold floating
   dsimp only
   by_cases mul : op = .times
@@ -66,4 +70,7 @@ theorem floatRun (left : Holds s l) (right : Other s r) (oper : s.get .X8 = opWo
     (by omega)).before fy).before frame
 
 
-end GWBasic.Proofs.Interactive.Entry.Arithmetic
+end Arithmetic
+end_images
+
+end GWBasic.Proofs.Interactive.Entry

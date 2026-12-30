@@ -6,12 +6,14 @@ import GWBasic.Proofs.Interactive.Packed.Multiply
 exponent by at least three. Therefore the exact decimal power beyond
 the next range boundary has no bearing on the final result. -/
 
-namespace GWBasic.Proofs.Interactive.Entry.Scan.Decimal
+namespace GWBasic.Proofs.Interactive.Entry.Scan
+
+decimal_images
 
 open GWBasic.AArch64 GWBasic.Core
 open Kraken.AArch64 (XReg)
 open Spec.MBF (Precision Magnitude)
-open Packed (Number Normal Storable)
+open GWBasic.Proofs.Interactive.Entry.Packed (Number Normal Storable)
 
 variable {w : Environment} {n i gas reserve : Nat} {xs out : List UInt8}
   {s t : CPU.State} {prec : Precision} {x : Magnitude}
@@ -84,9 +86,9 @@ private theorem scale_tests (regs : Number prec x s) (lo : 0 ≤ x.e) (hi : x.e 
     rw [← BitVec.toNat_inj, number]
     change _ = 1024 ↔ _
     split <;> omega
-  execute_pc L.applyPower .. L.applyPower_4
+  scan_pc L.applyPower .. L.applyPower_4
   rw [ite_eq_right (by simp only [compared_ge, decide_eq_false small]; decide)]
-  execute_pc L.applyPower_8 .. L.applyPower_12
+  scan_pc L.applyPower_8 .. L.applyPower_12
   let t := compared (compared s .X14 256) .X16 1024
   by_cases zero : k = 0
   · rw [ite_eq_left (by simp only [compared_eq, get_compared, beq_iff_eq, eq]; exact zero),
@@ -116,7 +118,7 @@ private theorem increase (sink : Sink w n i xs out prec s)
   obtain ⟨l, rfl⟩ := splitGas g 2
   rw [pc] at run
   rw [more (step%L.applyPower_20 _), run]
-  execute_pc L.applyPower_24 .. L.applyPower_28
+  scan_pc L.applyPower_24 .. L.applyPower_28
   have step : Frame t (t.put .X16 (t.get .X16 - 1)) [.X16] := Frame.refl.put (by decide)
   refine ⟨l, _, by omega, ((sink.frame link).frame fr).frame step, next.frame step, ?_, rfl⟩
   rw [get_put, ite_eq_left rfl, fr.reg _ (by decide), link.reg _ (by decide), count]
@@ -147,10 +149,10 @@ private theorem decrease (sink : Sink w n i xs out prec s)
     rw [BitVec.le_def, BitVec.le_def, next.exponent, BitVec.toNat_ofInt]
     change 1 ≤ _ ∧ ¬256 ≤ _ ↔ _
     omega
-  execute_pc L.negativePower_4 .. L.negativePower_8
+  scan_pc L.negativePower_4 .. L.negativePower_8
   by_cases low : 1 ≤ t.get .X14
   · rw [ite_eq_right (by simp only [compared_ge, low, decide_true]; decide)]
-    execute_pc L.negativePower_12 .. L.negativePower_16
+    scan_pc L.negativePower_12 .. L.negativePower_16
     have mid : Frame t (compared (compared t .X14 1) .X14 256) [] := Frame.refl.cmp.cmp
     by_cases wrapped : 256 ≤ t.get .X14
     · have off : (x.divTen prec).e ≤ 0 := Int.le_of_not_gt fun h => (test.mpr h).2 wrapped
@@ -160,7 +162,7 @@ private theorem decrease (sink : Sink w n i xs out prec s)
     · have on' : 0 < (x.divTen prec).e := test.mp ⟨low, wrapped⟩
       rw [ite_eq_right (by rw [compared_ge, get_compared]; exact mt of_decide_eq_true wrapped),
         ite_eq_right (by omega)]
-      execute_pc L.negativePower_20 .. L.negativePower_24
+      scan_pc L.negativePower_20 .. L.negativePower_24
       let v := compared (compared t .X14 1) .X14 256
       have step : Frame t (v.put .X16 (v.get .X16 + 1)) [.X16] :=
         (mid.weaken (by decide)).put (by decide)
@@ -205,7 +207,7 @@ theorem range_high (sink : Sink w n i xs out prec s) (regs : Number prec x s)
   have high : 256 ≤ s.get .X14 := by
     rw [BitVec.le_def, exponent_nat regs (by omega) bound]
     change 256 ≤ x.e.toNat; omega
-  execute_pc L.applyPower .. L.applyPower_4
+  scan_pc L.applyPower .. L.applyPower_4
   rw [ite_eq_left (by rw [compared_ge]; exact decide_eq_true high)]
   exact overflow (sink.cmp .X14 256) (by omega)
 
@@ -255,4 +257,6 @@ theorem scale_loop (sink : Sink w n i xs out prec s)
         exact ih saved next normal (by omega) hi' (fun _ => by omega) (power pos')
           (by omega) (by omega) (by omega)
 
-end GWBasic.Proofs.Interactive.Entry.Scan.Decimal
+end_images
+
+end GWBasic.Proofs.Interactive.Entry.Scan

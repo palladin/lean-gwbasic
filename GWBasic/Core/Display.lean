@@ -11,21 +11,21 @@ def key? (b : UInt8) : Option Key :=
   else if h : 32 ≤ b.toNat ∧ b.toNat ≤ 126 then some (.text b h)
   else none
 
-/-- Map terminal function keys to their default GW-BASIC keystrokes.
-F1 leaves the cursor after LIST and a space. F2 includes Enter. -/
+/-- F2 includes Enter. F3 and F4 leave the filename open for editing. -/
 def shortcut : String → String
   | "OP" | "[11~" | "[[A" => "LIST "
   | "OQ" | "[12~" | "[[B" => "RUN\r"
+  | "OR" | "[13~" | "[[C" => "LOAD\""
+  | "OS" | "[14~" | "[[D" => "SAVE\""
   | _ => ""
 
-/-- The reverse-video key captions occupy the last row in eight-column
-cells. Fit as many complete captions as the terminal can display. -/
+/-- Each active key gets one complete eight-column cell. -/
 def keyBar (columns : Nat) : String :=
-  let captions := ["LIST ", "RUN←", "LOAD\"", "SAVE\"", "CONT←", ",\"LPT1", "TRON←",
-                   "TROFF←", "KEY ", "SCREEN"]
-  String.join <| ((captions.take (columns / 8)).zipIdx 1).map fun (text, i) =>
-    let gap := String.ofList (List.replicate (6 - text.length) ' ')
-    s!" {i % 10}\x1b[7m{text}\x1b[27m{gap}"
+  let keys := ["OP", "OQ", "OR", "OS"]
+  String.join <| ((keys.take (columns / 8)).zipIdx 1).map fun (code, i) =>
+    let caption := (shortcut code).replace "\r" "←"
+    let gap := String.ofList (List.replicate (6 - caption.length) ' ')
+    s!" {i}\x1b[7m{caption}\x1b[27m{gap}"
 
 /-- Reserve the last row outside the scrolling region. Redraw it on CLS
 and return the cursor to the first cell of the text area. -/

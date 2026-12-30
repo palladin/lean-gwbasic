@@ -1,4 +1,4 @@
-import GWBasic.Proofs.Interactive.Loop.Scratch
+import GWBasic.Proofs.Interactive.Loop.Prepared
 
 namespace GWBasic.Proofs.Interactive.Entry.Flow.Loop
 
@@ -10,8 +10,6 @@ open Stack (base tagOf)
 
 variable {s : Spec.State} {p : Spec.Cursor} {m t : CPU.State} {stop : Nat} {xs : Code} {v : Value}
   {i : Nat} {j : Fin 26} {kind : NumericType} {a : Nat} {bs : List UInt8}
-
-verify_pc L.saveStride .. L.saveStride_52
 
 abbrev fieldsRegs : List XReg := [.X0,.X3,.X27]
 
@@ -27,6 +25,9 @@ private theorem updateField (m : CPU.State) (i : Nat) (v : Word) :
   apply Writes.before (Writes.byte _)
   keep_registers
 
+both_images
+verify_pc L.saveStride .. L.saveStride_52
+
 theorem fields (ptr : m.get .X8 = .ofNat 64 i) (fit : i+24 ≤ 496)
     (pos : m.get .X2 = .ofNat 64 (slot j kind)) (val : Holds m v)
     (typed : v.kind = kind) (gas : Nat) :
@@ -41,7 +42,7 @@ theorem fields (ptr : m.get .X8 = .ofNat 64 i) (fit : i+24 ≤ 496)
   have encoded : ∀ l : Fin 26, CPU.byte (BitVec.ofNat 64 (slot l kind) / 2 - 255) =
       tagOf l kind := by cases kind <;> decide +kernel
   refine ⟨b,u,t,?_,?_,?_,?_⟩
-  · execute_pc L.saveStride_4 .. L.saveStride_44
+  · loop_pc L.saveStride_4 .. L.saveStride_44
     simp only [t,u,b,addr,putTag,putField,get_put,get_write,ite_true,reduceCtorEq,ite_false,
       ptr,pos,val.width_eq,val.1,typed,show (1 : Word) = 1#64 by rfl,
       show (15 : Word) = 15#64 by rfl,← BitVec.ofNat_add,small_mask (by omega : i < 65536),
@@ -55,6 +56,8 @@ theorem fields (ptr : m.get .X8 = .ofNat 64 i) (fit : i+24 ≤ 496)
   rw [show (if v.negative then 1 else 0 : UInt8) = CPU.byte (signWord v.negative) by
     cases v.negative <;> rfl]
   exact updateField _ _ _
+
+end_images
 
 theorem heldFields (w : Writes m t i bs fieldsRegs) (val : Holds m v) : Holds t v := by
   have fr : Frame m {t with mem := m.mem} fieldsRegs := ⟨rfl,w.reg⟩
@@ -103,5 +106,31 @@ theorem Block.fieldsAt (block : Block m t i j kind v) (fit : i+24 ≤ 496) :
   · apply z.preserve (by simp <;> omega) _ (by simp <;> omega) (by simp <;> omega)
     exact y.preserve (by simp <;> omega) (x.bytes (by simp <;> omega)) (by simp <;> omega) (by simp)
   exact z.preserve (by simp <;> omega) (y.bytes (by simp <;> omega)) (by simp <;> omega) (by simp)
+
+open Assignment (name)
+variable {u : CPU.State} {start bound : Value}
+
+/-- The two four-byte slots in the new frame are disjoint from the
+saved cursor, tag, width and direction. -/
+theorem Block.data (block : Block m u i j kind v) (fit : i+24 ≤ 496)
+    (w : Writes u t (i+16) (valueBytes (storageValue v)) storeRegs)
+    (narrow : kind ≠ .double) (first : At m 880 start) (lim : At m (i+8) bound)
+    (x : start.kind = kind) (y : bound.kind = kind) (z : v.kind = kind) :
+    Data ⟨name j kind,start,bound,v⟩ t i j kind := by
+  obtain ⟨tag,len,sign⟩ := block.fieldsAt fit
+  have short := narrowBytes narrow
+  have l1 := (span start).trans (congrArg bytes x)
+  have l2 := (span bound).trans (congrArg bytes y)
+  have l3 := (span v).trans (congrArg bytes z)
+  have ok : i+16+(valueBytes (storageValue v)).length ≤ 65536 := by omega
+  have fs := block.keep fit first (.inr ⟨by decide,by omega⟩)
+  have bs := block.keep fit lim (.inl ⟨Nat.le_refl _,by omega⟩)
+  have fs' := w.preserve ok fs (by omega) (.inr (by omega))
+  have bs' := w.preserve ok bs (by omega) (.inl (by omega))
+  exact ⟨x,fs',
+    w.preserve ok tag (by simp <;> omega) (.inl (by simp <;> omega)),fun _ _ =>
+      ⟨rfl,narrow,y,z,w.preserve ok len (by simp <;> omega) (.inl (by simp <;> omega)),
+        bs',
+        w.preserve ok sign (by simp <;> omega) (.inl (by simp)),w.bytes ok⟩⟩
 
 end GWBasic.Proofs.Interactive.Entry.Flow.Loop

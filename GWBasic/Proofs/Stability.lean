@@ -10,7 +10,7 @@ open GWBasic.Core
 
 variable {S T : Type}
 
-private theorem resume_stable {left right : S → Execution} {f g : Nat}
+theorem resume_stable {left right : S → Execution} {f g : Nat}
     (ih : ∀ s n, n ≤ f → n ≤ g →
       takeEvents n ((left s).run f) = takeEvents n ((right s).run g))
     (x : Cycle S) (n : Nat) (hf : n ≤ f) (hg : n ≤ g) :

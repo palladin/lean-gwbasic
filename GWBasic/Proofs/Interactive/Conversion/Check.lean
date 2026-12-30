@@ -2,13 +2,22 @@ import GWBasic.Proofs.Interactive.Conversion.Stage
 
 /-! Integer endpoints and the canonical sign of zero. -/
 
-namespace GWBasic.Proofs.Interactive.Entry.Conversion
+namespace GWBasic.Proofs.Interactive.Entry
+
+namespace Scan.Extended.Conversion
+export GWBasic.Proofs.Interactive.Entry.Conversion
+  (storage single_pack double_pack packHolds regs limit Carry Stage Checked valueRegs
+    integer_small sign_zero zero_sign float_exponent)
+end Scan.Extended.Conversion
+
+both_images_in Scan.Extended
+namespace Conversion
 
 open GWBasic.AArch64
 open Kraken.AArch64 (XReg)
 open Spec (NumericType Value Evaluation)
 open Spec.MBF
-open Packed
+open_packed
 
 variable {s t : CPU.State} {v : Value} {kind : NumericType} {p : Precision}
   {x : Magnitude} {gas n : Nat} {neg : Bool} {rs : List XReg}
@@ -17,10 +26,10 @@ verify_pc L.converted .. L.checkZero_12
 
 private theorem checkSign (s : CPU.State) (valid : s.get .X17 = 0 → s.get .X23 = 0) (gas : Nat) :
     ∃ g t, gas ≤ g ∧ exec (gas+4) pc%L.checkZero s = exec g (CPU.returnPC s .X30) t ∧ Frame s t [] := by
-  execute_pc L.checkZero .. L.checkZero_4
+  scan_pc L.checkZero .. L.checkZero_4
   by_cases zero : s.get .X17 = 0#64
   · rw [ite_eq_right (by simp [compared_eq, zero])]
-    execute_pc L.checkZero_8 .. L.checkZero_12
+    scan_pc L.checkZero_8 .. L.checkZero_12
     have fr : Frame s ((compared s .X17 0).put .X23 0) [] := by
       refine ⟨rfl, ?_⟩
       intro r _
@@ -36,7 +45,7 @@ private theorem checkSign (s : CPU.State) (valid : s.get .X17 = 0 → s.get .X23
 private theorem range (s : CPU.State) (gas : Nat) :
     ∃ t, exec (gas+4) pc%L.checkValue_8 s = exec gas (if limit s ≤ s.get .X17 then pc%L.overflow else pc%L.checkValue_24) t ∧
       Frame s t [.X0] := by
-  execute_pc L.checkValue_8 .. L.checkValue_20
+  scan_pc L.checkValue_8 .. L.checkValue_20
   simp [get_put, compared_ge, limit]
   refine ⟨_, rfl, ?_⟩
   keep_registers
@@ -52,7 +61,7 @@ def Result (s : CPU.State) (r : Evaluation Value) : Prop :=
 theorem checkValue {result : Evaluation Value} (h : Stage s result) (gas : Nat) :
     ∃ g t, gas ≤ g ∧ exec (gas+11) pc%L.checkValue s = exec g (exitPC result (CPU.returnPC s .X30)) t ∧
       Frame s t regs ∧ Result t result := by
-  execute_pc L.checkValue .. L.checkValue_4
+  scan_pc L.checkValue .. L.checkValue_4
   let a := compared s .X15 2
   have cmp : Frame s a [] := Frame.refl.cmp
   by_cases int : s.get .X15 = 2#64
@@ -69,7 +78,7 @@ theorem checkValue {result : Evaluation Value} (h : Stage s result) (gas : Nat) 
     | @ordinary v val =>
       cases v with
       | single | double =>
-        have := Number.code val.2
+        have := GWBasic.Proofs.Interactive.Entry.Packed.Number.code val.2
         simp [int, widthCode] at this
       | integer n =>
         rw [ite_eq_right (show ¬limit a ≤ a.get .X17 from integer_small val), more (step%L.checkValue_24 _)]
@@ -94,4 +103,7 @@ theorem checkValue {result : Evaluation Value} (h : Stage s result) (gas : Nat) 
       have fr := cmp.trans ft
       exact ⟨g, t, by omega, run, fr.weaken (by decide), .inr (.carry (c.frame fr))⟩
 
-end GWBasic.Proofs.Interactive.Entry.Conversion
+end Conversion
+end_images
+
+end GWBasic.Proofs.Interactive.Entry

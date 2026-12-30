@@ -69,24 +69,31 @@ where
       else if c == '%' then none
       else (loop (point || c == '.') (c == '!' || c == '#') rest).map (c :: ·)
 
-/-- Check the whole row before writing any variables. A range error
-during assignment leaves earlier, successfully assigned fields intact. -/
-def receive (device : Device) (s : State) (request : Request) (bytes : List UInt8) : Response :=
+/-- A range error during assignment leaves earlier, successfully
+assigned fields intact. -/
+def receive.commit (device : Device) (request : Request) (st : State) : List (Variable × Value) → Response
+  | [] => advance device st request.resume
+  | (name, value) :: rest =>
+    evaluate device st request.resume.line (value.coerceTo name.kind) fun st v =>
+      receive.commit device request (store st name v) rest
+
+/-- Scan the whole answer with the session's reserved words. A keyword
+can end line-number mode even in an invalid answer, changing which
+numeric literals issue warnings before the retry. -/
+def receiveWith (reserved : List String) (device : Device) (s : State) (request : Request)
+    (bytes : List UInt8) : Response :=
   let s := { s with column := 0 }
   let retry := emit "?Redo from start\r\n" (ask s request)
   match normalize (bytes.map (Char.ofNat ·.toNat)) with
   | none => retry
   | some chars =>
-    let (tokens, warnings) := Tokenizer.scanLine chars
+    let (tokens, warnings) := Tokenizer.scanLine chars reserved
     let result := match fields request.names tokens with
       | none => retry
-      | some pairs => commit s pairs
+      | some pairs => receive.commit device request s pairs
     Nat.repeat (emit "Overflow\r\n") warnings result
-where
-  commit (st : State) : List (Variable × Value) → Response
-    | [] => advance device st request.resume
-    | (name, value) :: rest =>
-      evaluate device st request.resume.line (value.coerceTo name.kind) fun st v =>
-        commit (store st name v) rest
+
+def receive (device : Device) (s : State) (request : Request) (bytes : List UInt8) : Response :=
+  receiveWith [] device s request bytes
 
 end GWBasic.Spec

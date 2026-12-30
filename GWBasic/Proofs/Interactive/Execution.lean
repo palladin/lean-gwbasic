@@ -27,7 +27,7 @@ private theorem warn {input : Spec.Input} {run : Cycle Model.State}
     exact output_match _ ih
 
 private def action (number : Option Nat) (body : Spec.Code) :=
-  number.elim (Spec.Input.direct body) (fun n => .edit ⟨n, body⟩)
+  number.elim (Spec.Input.direct body) (fun n => .edit ⟨n, body, none⟩)
 
 private theorem staged (dispatch : Dispatch) {number : Option Nat}
     (valid : Store.Valid w) (bound : ∀ n, number = some n → n ≤ 65529)
@@ -41,7 +41,7 @@ private theorem staged (dispatch : Dispatch) {number : Option Nat}
     have small := bound n rfl
     have entry : Scan.entry n = pc%L.edit := ite_eq_right (by omega)
     rw [Option.getD_some, entry]
-    exact Store.edit_matches (l := ⟨n, body⟩) valid small source enough ready
+    exact Store.edit_matches (l := ⟨n, body, none⟩) valid small source enough ready rfl
 
 private theorem submitted (sc : Scanner w line) :
     Spec.Session.execute (Spec.submit {work := w} line) =

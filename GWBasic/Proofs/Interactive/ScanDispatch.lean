@@ -1,5 +1,5 @@
 import GWBasic.Proofs.Interactive.DataFields
-import GWBasic.Proofs.Interactive.Tests
+import GWBasic.Proofs.Text.Tests
 
 /-! Relate the tests in the quotation to the source predicates for
 punctuation, case folding, names and decimal starts. -/
@@ -12,6 +12,7 @@ open Reader (chars)
 variable {w : Environment} {n i : Nat} {xs out : List UInt8}
   {target : Bool} {s : CPU.State} {b : UInt8}
 
+both_images
 private def specials : List Test.Case :=
   [⟨.eq, 39, pc%L.literalTail⟩, ⟨.eq, 34, pc%L.quoted⟩, ⟨.eq, 38, pc%L.basedPrefix⟩, ⟨.eq, 46, pc%L.decimal⟩, ⟨.ne, 63, pc%L.foldCase⟩]
 
@@ -20,16 +21,16 @@ private def names : List Test.Case := [⟨.lt, 65, pc%L.tryDecimal⟩, ⟨.lt, 9
 private def digits : List Test.Case := [⟨.lt, 48, pc%L.copyChar⟩, ⟨.lt, 58, pc%L.decimal⟩]
 
 private theorem punctuation : Test.Chain .X1 pc%L.scan_56 pc%L.scan_16 specials := by
-  test_chain L.scan_16 to L.scan_56
+  scan_chain L.scan_16 to L.scan_56
 
 private theorem lowercase : Test.Chain .X1 pc%L.foldCase_16 pc%L.foldCase lower := by
-  test_chain L.foldCase to L.foldCase_16
+  scan_chain L.foldCase to L.foldCase_16
 
 private theorem tryWord : Test.Chain .X1 pc%L.tryDecimal pc%L.tryWord names := by
-  test_chain L.tryWord to L.tryDecimal
+  scan_chain L.tryWord to L.tryDecimal
 
 private theorem tryDecimal : Test.Chain .X1 pc%L.copyChar pc%L.tryDecimal digits := by
-  test_chain L.tryDecimal to L.copyChar
+  scan_chain L.tryDecimal to L.copyChar
 
 theorem tests {pc next : Int64} {cases : List Test.Case} (chain : Test.Chain .X1 next pc cases)
     (h : Tape w n i xs out target s) (head : s.get .X1 = CPU.widen b) (gas : Nat) :
@@ -104,5 +105,7 @@ theorem dispatch (h : Tape w n i (b :: xs) out target s) (gas : Nat) :
     obtain ⟨g, z, left, done, reg, last⟩ := tests tryDecimal word first c
     rw [other] at last
     exact ⟨g, z, by omega, done, reg, run.trans (fold.trans (test.trans last))⟩
+
+end_images
 
 end GWBasic.Proofs.Interactive.Entry.Scan

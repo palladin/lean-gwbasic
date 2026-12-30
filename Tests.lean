@@ -12,6 +12,8 @@ import Tests.Integration.ControlFlow
 import Tests.Integration.Batch
 import Tests.Integration.Numeric
 import Tests.Integration.Session
+import Tests.Integration.TextMode
+import Tests.Integration.ProgramFiles
 import Tests.Proofs.Simulation
 import Tests.Proofs.Validation
 import Tests.Inspect

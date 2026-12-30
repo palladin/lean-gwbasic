@@ -15,6 +15,27 @@ theorem start_spec (col : Nat) (next : Cycle α) :
   · subst col; rfl
   · rw [Spec.startLine, margin, ite_eq_right z, ite_eq_right (by simpa using z)]; rfl
 
+private theorem ordinary {gas g n pc dst s t}
+    (h : segment gas pc s = Trace.emit (encoded (toString (n : Nat))) (segment g dst t)) :
+    exec gas pc s = output (encoded (toString n)) (exec g dst t) := by
+  have run := congrFun h none
+  rw [Trace.normal] at run
+  exact run
+
+namespace Extended
+
+export GWBasic.Proofs.Interactive.Entry.Extended.Diagnostic (more exec crlf)
+
+private theorem ordinary {gas g n pc dst s t}
+    (h : segment gas pc s = Trace.emit (encoded (toString (n : Nat))) (segment g dst t)) :
+    exec gas pc s = output (encoded (toString n)) (exec g dst t) := h
+
+end Extended
+
+open GWBasic.Proofs.Interactive.Entry.Extended
+
+both_images
+
 theorem newline (s : CPU.State) (gas : Nat) :
     ∃ t, exec (gas+9) pc%L.newline s = output [13, 10] (exec gas (CPU.returnPC s .X30) t) ∧
       Frame s t newlineRegs ∧ t.get .X13 = 0 := by
@@ -63,8 +84,9 @@ theorem unsignedCall {s : CPU.State} {n : Nat} (pc : Int64) (gas : Nat) (small :
   obtain ⟨g, t, lo, out, fr⟩ := unsigned (gas+76) gas (Nat.le_refl _) small
     ((init.reg _ (by decide)).trans value)
   rw [show CPU.returnPC a .X30 = pc by unfold CPU.returnPC a; rw [get_put, ite_eq_left rfl]] at out
-  have run := congrFun out none
-  rw [Trace.normal] at run
+  have run := ordinary out
   exact ⟨g, t, lo, run, (init.weaken (by decide)).trans fr⟩
+
+end_images
 
 end GWBasic.Proofs.Interactive.Entry.Display

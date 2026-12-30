@@ -4,7 +4,10 @@ import GWBasic.Proofs.Interactive.Packed.RoundChoice
 overflow in the specification's numerator 4*m-1. A remainder of
 four is reduced to three before the fourfold quotient is added. -/
 
-namespace GWBasic.Proofs.Interactive.Entry.Packed
+namespace GWBasic.Proofs.Interactive.Entry
+
+both_images_in Scan.Extended
+namespace Packed
 
 open GWBasic.AArch64
 open Kraken.AArch64 (XReg)
@@ -56,7 +59,7 @@ private theorem first (s : CPU.State) (gas : Nat) :
     let r := s.get .X17-1-q*5
     ∃ t, Frame s t [.X0, .X17, .X20] ∧ t.get .X17 = q ∧ t.get .X20 = r ∧
       segment (gas+4) pc%L.divideTen s = segment gas pc%L.divideTen_16 t := by
-  segment_pc L.divideTen .. L.divideTen_12
+  scan_segment L.divideTen .. L.divideTen_12
   refine ⟨_, ?_, ?_, ?_, rfl⟩
   · keep_registers
   all_goals simp [get_put]
@@ -66,10 +69,10 @@ private theorem combine (s : CPU.State) (gas : Nat) :
     ∃ g t, gas ≤ g ∧ segment (gas+4) pc%L.divideTen_16 s = segment g pc%L.divRemainder_4 t ∧
       Frame s t [.X0, .X17, .X20] ∧ t.get .X17 = d + (s.get .X17 <<< (2 : Nat)) := by
   dsimp only
-  segment_pc L.divideTen_16 .. L.divideTen_20
+  scan_segment L.divideTen_16 .. L.divideTen_20
   by_cases eq : s.get .X20 = 4#64
   · rw [ite_eq_right (by simp [compared_eq, eq])]
-    segment_pc L.divideTen_24 .. L.divRemainder
+    scan_segment L.divideTen_24 .. L.divRemainder
     refine ⟨_, _, by omega, rfl, ?_, ?_⟩
     · keep_registers
     · simp [get_put, get_compared, eq]
@@ -91,7 +94,7 @@ private theorem threshold (code : s.get .X15 = widthCode prec) (gas : Nat) :
     ∃ g t, gas ≤ g ∧ segment (gas+7) pc%L.divRemainder_4 s = segment g pc%L.divNormalize t ∧
       Frame s t [.X14, .X0, .X20] ∧ (t.get .X20).toNat = 2^(prec.width + 7) ∧
       t.get .X14 = s.get .X14 - 3 := by
-  segment_pc L.divRemainder_4 .. L.divRemainder_20
+  scan_segment L.divRemainder_4 .. L.divRemainder_20
   cases prec with
   | single =>
     rw [ite_eq_left (by simp [compared_eq, get_put, code, widthCode]), internal (step%L.divSingle _)]
@@ -100,7 +103,7 @@ private theorem threshold (code : s.get .X15 = widthCode prec) (gas : Nat) :
     all_goals simp [get_put, get_compared, Precision.width]
   | double =>
     rw [ite_eq_right (by simp [compared_eq, get_put, code, widthCode])]
-    segment_pc L.divRemainder_24 .. L.divRemainder_28
+    scan_segment L.divRemainder_24 .. L.divRemainder_28
     refine ⟨_, _, by omega, rfl, ?_, ?_, ?_⟩
     · keep_registers
     all_goals simp [get_put, get_compared, Precision.width]
@@ -120,7 +123,7 @@ private theorem normalize (code : s.get .X15 = widthCode prec)
     (mag : (s.get .X17).toNat = (4*x.m-1)/5) (gas : Nat) :
     ∃ g t, gas ≤ g ∧ Frame s t [.X14, .X17] ∧ Number prec (x.divTen prec) t ∧
       segment (gas+5) pc%L.divNormalize s = segment g (CPU.returnPC s .X30) t := by
-  segment_pc L.divNormalize .. L.divNormalize_4
+  scan_segment L.divNormalize .. L.divNormalize_4
   have cmp : s.get .X20 ≤ s.get .X17 ↔ 2^(prec.width+7) ≤ (4*x.m-1)/5 := by
     rw [BitVec.le_def, limit, mag]
   unfold Magnitude.divTen
@@ -129,7 +132,7 @@ private theorem normalize (code : s.get .X15 = widthCode prec)
   · rename_i small
     have ne := mt cmp.mp (Nat.not_le.mpr small)
     rw [ite_eq_right (by simp [compared_ge, ne])]
-    segment_pc L.divNormalize_8 .. L.divDone
+    scan_segment L.divNormalize_8 .. L.divDone
     let u := compared s .X17 (s.get .X20 <<< (0 : Nat))
     let t := (u.put .X17 (u.get .X17 + (u.get .X17 <<< (0 : Nat)))).put .X14 (u.get .X14 - 1)
     have fr : Frame s t [.X14, .X17] := (Frame.refl.cmp.put (by decide)).put (by decide)
@@ -163,4 +166,7 @@ theorem divide (regs : Number prec x s) (ok : Normal prec x.m) (gas : Nat) :
   exact ⟨g, v, by omega, prior.trans (fv.weaken (by decide)), value, run.trans (go.trans last)⟩
 
 end Division
-end GWBasic.Proofs.Interactive.Entry.Packed
+end Packed
+end_images
+
+end GWBasic.Proofs.Interactive.Entry

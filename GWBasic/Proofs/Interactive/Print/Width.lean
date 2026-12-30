@@ -63,7 +63,7 @@ verify_pc L.item_28 .. L.measureInteger_8
 
 private theorem integer {z : Int16} (val : Holds m (.integer z)) (gas : Nat) :
     ∃ g t, gas ≤ g ∧ exec (gas+30) pc%L.measureInteger m = exec g pc%L.checkIntegerRow t ∧
-      Scratch 64512 m t Format.saved ∧ Ready t (toString z.toInt.natAbs) ∧
+      Scratch 65408 m t Format.saved ∧ Ready t (toString z.toInt.natAbs) ∧
       t.get .X6 = .ofNat 64 (toString z.toInt.natAbs).length := by
   let n := z.toInt.natAbs
   have small : n ≤ 65535 := Nat.le_trans (Conversion.intBound z) (by decide)
@@ -90,14 +90,15 @@ private theorem integer {z : Int16} (val : Holds m (.integer z)) (gas : Nat) :
 private theorem float {prec : Precision} {bits : Nat}
     (val : Packed.Number prec (unpack prec bits) m) (fit : bits < 2^(prec.width+8)) (gas : Nat) :
     ∃ g t, gas ≤ g ∧ exec (gas+2665) pc%L.item_36 m = exec g pc%L.checkIntegerRow t ∧
-      Scratch 64512 m t Format.saved ∧ Ready t (render prec bits false) ∧
+      Scratch 65408 m t Format.saved ∧ Ready t (render prec bits false) ∧
       t.get .X6 = .ofNat 64 (render prec bits false).length := by
   let a := (m.put .X7 0).put .X30 pc%L.item_44
   have fr : Frame m a [.X7,.X30] := (Frame.refl.put (by decide)).put (by decide)
   obtain ⟨g, t, lo, step, ft, out, len⟩ := Format.format (listing := false) (val.frame fr) fit
     (by simp [a, get_put]; rfl) (gas+1)
   have run := segment_exec step
-  rw [show CPU.returnPC a .X30 = pc%L.item_44 by simp [CPU.returnPC, a, get_put]; rfl] at run
+  rw [show gas+1+Format.extra+2662 = gas+2663 by rfl,
+    show CPU.returnPC a .X30 = pc%L.item_44 by simp [CPU.returnPC, a, get_put]; rfl] at run
   obtain ⟨j, rfl⟩ := splitGas g 1
   rw [more (step%L.item_36 _), more (step%L.item_40 _), run, more (step%L.item_44 _)]
   have keep := (Scratch.frame fr).trans ft
@@ -107,7 +108,7 @@ private theorem float {prec : Precision} {bits : Nat}
 
 theorem measure (val : Holds m v) (gas : Nat) :
     ∃ g t, gas ≤ g ∧ exec (gas+2667) pc%L.item_28 m = exec g pc%L.checkIntegerRow t ∧
-      Scratch 64512 m t Format.saved ∧ Ready t v.magnitudeText ∧
+      Scratch 65408 m t Format.saved ∧ Ready t v.magnitudeText ∧
       t.get .X6 = .ofNat 64 v.magnitudeText.length := by
   have fr : Frame m (compared m .X15 2) [] := Frame.refl.cmp
   execute_pc L.item_28 .. L.item_32
@@ -122,7 +123,7 @@ theorem measure (val : Holds m v) (gas : Nat) :
     exact ⟨g, t, lo, run, (Scratch.frame fr).trans ft, out, len⟩
 
 theorem preserve (h : Status s p stop m) (cur : Cursor stop xs m)
-    (fr : Scratch 64512 m t Format.saved) : Status s p stop t ∧ Cursor stop xs t := by
+    (fr : Scratch 65408 m t Format.saved) : Status s p stop t ∧ Cursor stop xs t := by
   have a := h.active
   refine ⟨⟨⟨a.valid, fr.stored (by decide) a.stored, (fr.reg _ (by decide)).trans a.limit, a.width,
     (fr.reg _ (by decide)).trans a.column, (fr.reg _ (by decide)).trans a.direct,

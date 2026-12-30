@@ -28,7 +28,7 @@ private theorem done (h : Tape w n i [] out target s) (enough : reserve + 4 ≤ 
   simpa only [List.flatMap_nil, List.append_nil] using (peek h).1
 
 theorem mode_ok {a b} (h : ModeOK a b xs) (fuel : Nat) :
-    scanLine.loop fuel a (chars xs) = scanLine.loop fuel b (chars xs) := by
+    scanLine.loop [] fuel a (chars xs) = scanLine.loop [] fuel b (chars xs) := by
   rcases h with rfl | rfl | first
   · rfl
   · cases fuel <;> rfl
@@ -40,7 +40,7 @@ theorem mode_ok {a b} (h : ModeOK a b xs) (fuel : Nat) :
 
 theorem loop (fuel : Nat) (count : xs.length ≤ fuel) (h : Tape w n i xs out target s)
     (enough : reserve + 4 + allowance xs ≤ gas) :
-    Scanned w n out reserve (scanLine.loop fuel target (chars xs)) (exec gas pc%L.scan s) := by
+    Scanned w n out reserve (scanLine.loop [] fuel target (chars xs)) (exec gas pc%L.scan s) := by
   induction fuel generalizing i xs out target s gas with
   | zero =>
     have := List.eq_nil_of_length_eq_zero (Nat.eq_zero_of_le_zero count)
@@ -55,11 +55,11 @@ theorem loop (fuel : Nat) (count : xs.length ≤ fuel) (h : Tape w n i xs out ta
       rw [List.length_cons] at count
       obtain ⟨idx, left, t, mode, ready, floor, after⟩ :=
         ih (xs := tail) (by omega) kept spare
-      change Scanned _ _ _ _ (scanLine.loop _ _ (char b :: chars xs)) _
+      change Scanned _ _ _ _ (scanLine.loop [] _ _ (char b :: chars xs)) _
       rw [scanLine.loop, spec]
       dsimp only
       rw [mode_ok compatible]
-      generalize result : scanLine.loop fuel actual (chars tail) = answer at *
+      generalize result : scanLine.loop [] fuel actual (chars tail) = answer at *
       obtain ⟨code, warnings⟩ := answer
       refine ⟨idx, left, t, mode, ?_, floor, ?_⟩
       · simpa only [List.flatMap_append, List.append_assoc] using ready
@@ -100,7 +100,7 @@ theorem tokenize {w : Spec.Workspace} {line} (sc : Scanner w line) (ok : LineOK 
   rw [show (chars xs).length = xs.length by simp [chars]] at wt
   have size := Nat.le_trans (Flow.packedWeight _) (Nat.mul_le_mul_left 5 (Nat.le_trans wt length))
   have room := ample _ (Nat.le_trans size (by decide))
-  obtain ⟨left, v, used, packed, steps⟩ := finish staged size bound (gas := k) (by omega)
+  obtain ⟨left, v, used, packed, _, steps⟩ := finish staged size bound (gas := k) (by omega)
   unfold scanLine
   simp only [← src, show (chars xs).length = xs.length by simp [chars]]
   refine ⟨left, v, by omega, packed, ?_⟩

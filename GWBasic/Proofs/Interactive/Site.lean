@@ -16,16 +16,18 @@ abbrev codeSize : Nat := linkedSize%
 
 namespace Site
 
-def resolve (id : Name) : Except String Nat := do
+def resolveIn (image : Machine.Image) (id : Name) : Except String Nat := do
   let .str (.str .anonymous "L") label := id | throw s!"Expected L.label, got {id}"
-  if let some pc := program.labels.label? label then return pc.toInt.toNat
+  if let some pc := image.labels.label? label then return pc.toInt.toNat
   let parts := label.splitOn "_"
   let some offset := parts.getLast?.bind String.toNat? | throw s!"Unknown label {label}"
   let base := String.intercalate "_" parts.dropLast
-  let some pc := program.labels.label? base | throw s!"Unknown label {base}"
+  let some pc := image.labels.label? base | throw s!"Unknown label {base}"
   let addr := pc.toInt.toNat + offset
-  unless offset % 4 == 0 && addr / 4 < program.code.size do throw s!"Invalid instruction {label}"
+  unless offset % 4 == 0 && addr / 4 < image.code.size do throw s!"Invalid instruction {label}"
   return addr
+
+def resolve := resolveIn program
 
 def number (id : Ident) : MacroM (TSyntax `num) := do
   match resolve id.getId.eraseMacroScopes with

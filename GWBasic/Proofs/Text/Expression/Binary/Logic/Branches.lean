@@ -1,0 +1,68 @@
+import GWBasic.Proofs.Text.Expression.Binary.Logic.Source
+import GWBasic.Proofs.Interactive.Division.RunInteger
+
+/-! A string on the left fails immediately. A string on the right still requires the left integer conversion. -/
+
+namespace GWBasic.Proofs.Text.Expression
+
+namespace Binary
+
+open Core AArch64 Interactive
+open Control (Active Correction)
+open Interactive.Entry (Frame located get_put splitGas compared compared_eq compared_ge get_compared)
+open Kraken.AArch64 (MachineData MachineState XReg)
+open Control.Path (exec)
+open Control.Path renaming more → silent
+open Temps (At Count Kept)
+open Spec (Datum Op Relation Code Value)
+open Spec.Expression (Infix)
+open Spec.Session (perform)
+
+variable {s t : CPU.State} {m u : MachineState} {d e : MachineData} {pc dst : Int64}
+  {a n i j gas need : Nat} {b : UInt8} {x y : Value} {op : Infix} {left right : Datum}
+  {w shadow : Spec.Workspace} {env : Runtime} {loc : Option Nat} {lines : List Spec.Line}
+  {last : Nat} {st : Stack} {r : Statement.Fragment} {xs : Code} {pending : Spec.Pending}
+  {P : Invariant} {k : Action.Done Datum} {rel : Relation}
+
+namespace Logic
+
+open Interactive.Entry.Packed (Holds signWord width)
+open Interactive.Entry.Scan.Extended.Arithmetic.IntDivision (negative)
+variable {l r' : Int16} {isAnd : Bool} {v z : Word}
+
+
+verify_text L.logical .. L.logical_28
+
+def route (left right : Datum) : Int64 :=
+  if isString left then textpc%L.typeMismatch else
+  if !isString right then textpc%L.intDivide else textpc%L.logical_16
+
+theorem branch (lhs : Returned s d left) (rhs : Right a n s d right) :
+    ∃ t, Frame s t [] ∧ Path 4 textpc%L.logical s (route left right) t := by
+  let c := compared s .X15 1
+  let t := compared c .X5 1
+  have x : c.equal = isString left := leftTag lhs
+  have y : t.equal = isString right := rightTag (s := s) rhs
+  have first := (Path.step (textstep%L.logical s)).add (Path.step (textstep%L.logical_4 c))
+  rw [x] at first
+  rw [route]
+  split
+  · rename_i string
+    rw [ite_eq_left string] at first
+    exact ⟨c,Frame.refl.cmp,first.extend (by decide)⟩
+  · rename_i num
+    rw [ite_eq_right num] at first
+    have path := (first.add (Path.step (textstep%L.logical_8 c))).add (Path.step (textstep%L.logical_12 t))
+    rw [y] at path
+    exact ⟨t,Frame.refl.cmp.cmp,path⟩
+
+open Interactive.Entry.Scan.Extended renaming more → scanStep
+theorem site : Interactive.Entry.Scan.Extended.Conversion.Calls
+    textpc%L.logical_20 textpc%L.logical_24 textpc%L.logical_28 :=
+  ⟨fun _ _ => scanStep (textstep%L.logical_20 _),fun _ _ => scanStep (textstep%L.logical_24 _)⟩
+
+end Logic
+
+end Binary
+
+end GWBasic.Proofs.Text.Expression

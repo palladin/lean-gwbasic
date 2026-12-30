@@ -5,6 +5,8 @@ the terminating zero. Deletion writes no record. -/
 
 namespace GWBasic.Proofs.Interactive.Entry.Store
 
+both_images
+
 open GWBasic.Core GWBasic.AArch64
 open Kraken.AArch64 (XReg)
 open Spec (Line)
@@ -54,13 +56,13 @@ private theorem writeNumber (gas : Nat) (small : n ≤ 65529) (fits : i+1 < 6553
   have wr : Writes s a i [n.toUInt8] headerRegs :=
     (Writes.byte _).before (Frame.refl.put (by decide))
   have setup : exec (gas+8) pc%L.writeRecord_16 s = exec (gas+6) pc%L.writeRecord_24 a := by
-    execute_pc L.writeRecord_16 .. L.writeRecord_20
+    store_pc L.writeRecord_16 .. L.writeRecord_20
     simp [a, get_put, num, dst, small_mask (show i < 65536 by omega), lowByte (by omega : n < 2^64)]
   have pos : a.get .X10 = .ofNat 64 i := by simp [a, get_write, get_put, dst]
   have next : BitVec.ofNat 64 i + 1#64 = .ofNat 64 (i+1) := by rw [BitVec.ofNat_add]
   have val := (wr.reg _ (by decide : XReg.X7 ∉ headerRegs)).trans num
   rw [setup]
-  execute_pc L.writeRecord_24 .. L.writeRecord_44
+  store_pc L.writeRecord_24 .. L.writeRecord_44
   simp [get_put, get_write, val, pos, next, small_mask fits, highByte (by omega : n < 2^64)]
   refine ⟨_, rfl, ?_, ?_⟩
   · let mid := ((((a.put .X10 (.ofNat 64 (i+1))).put .X0 256).put .X20
@@ -85,7 +87,7 @@ private theorem copy (gas : Nat) (small : l.number ≤ 65529) (size : (body l).l
   let t := (a.put .X2 61440).put .X3 (a.get .X3 + 1)
   have setup : exec (gas+21+8*(body l).length) pc%L.writeRecord_16 s = exec (gas+2+8*bs.length) pc%L.moreRecord t := by
     rw [show gas+21+8*(body l).length = gas+2+8*bs.length+3+8 by omega, header]
-    execute_pc L.writeRecord_48 .. L.writeRecord_56
+    store_pc L.writeRecord_48 .. L.writeRecord_56
     simp [get_put, t]
   have fr : Frame a t writeRegs := by unfold t; keep_registers
   have two : (littleEndian l.number 2).length = 2 := rfl
@@ -120,7 +122,7 @@ theorem writeRecord (gas reserve : Nat) (budget : reserve + 18385 ≤ gas)
     rw [beq_iff_eq, fr.reg _ (by decide), len, ← added_zero]
     exact ofNat_eq (by omega) (by decide : 0 < 2^64)
   have step : exec (k+4) pc%L.writeRecord s = exec k (if a.equal then pc%L.edited else pc%L.writeRecord_16) a := by
-    execute_pc L.writeRecord .. L.writeRecord_12
+    store_pc L.writeRecord .. L.writeRecord_12
     simp [get_put, a]
   rw [step]
   by_cases erase : emptyLine l
@@ -137,5 +139,7 @@ theorem writeRecord (gas reserve : Nat) (budget : reserve + 18385 ≤ gas)
     (buf.same fr.mem)
   exact ⟨g, t, by omega, run, (w.weaken (by decide)).before fr,
     (w.reg _ (by decide)).trans cur, (w.reg _ (by decide)).trans endPtr⟩
+
+end_images
 
 end GWBasic.Proofs.Interactive.Entry.Store

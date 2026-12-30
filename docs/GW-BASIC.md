@@ -78,7 +78,7 @@ behaviors behind the current commands.
 
 | Topic | What the session implements |
 |---|---|
-| [Startup](https://bitsavers.trailing-edge.com/pdf/microsoft/gw-basic/Microsoft_GW-BASIC_Users_Guide_and_Reference_1989.pdf#page=17) and [key captions](https://bitsavers.trailing-edge.com/pdf/microsoft/gw-basic/Microsoft_GW-BASIC_Users_Guide_and_Reference_1989.pdf#page=175) | Clear the screen, show available program space and display `Ok`. The banner identifies this port. F1 and F2 expand to the default `LIST ` and `RUN` keystrokes. |
+| [Startup](https://bitsavers.trailing-edge.com/pdf/microsoft/gw-basic/Microsoft_GW-BASIC_Users_Guide_and_Reference_1989.pdf#page=17) and [key captions](https://bitsavers.trailing-edge.com/pdf/microsoft/gw-basic/Microsoft_GW-BASIC_Users_Guide_and_Reference_1989.pdf#page=175) | Clear the screen, show available program space and display `Ok`. The banner identifies this port. The four active captions expand to `LIST `, `RUN` with Enter, `LOAD"` and `SAVE"`. |
 | [CLS](https://bitsavers.trailing-edge.com/pdf/microsoft/gw-basic/Microsoft_GW-BASIC_Users_Guide_and_Reference_1989.pdf#page=95) | In text mode, a missing argument, 0 or 2 clears the text area. A 1 leaves the text unchanged, as in [PC-BASIC's display logic](https://github.com/robhagemans/pcbasic/blob/v2.0.8/pcbasic/basic/display/display.py#L508-L540). |
 | [PRINT](https://bitsavers.trailing-edge.com/pdf/microsoft/gw-basic/Microsoft_GW-BASIC_Users_Guide_and_Reference_1989.pdf#page=256) | `?` expands to `PRINT`. Quoted strings preserve case. A nonnegative number gets a leading blank and all numbers get a trailing blank. Semicolons continue the row. Commas advance to 14-column zones. A value that would cross the 80-column margin starts on a new row. |
 | [Line entry](https://bitsavers.trailing-edge.com/pdf/microsoft/gw-basic/Microsoft_GW-BASIC_Users_Guide_and_Reference_1989.pdf#page=25) and [EDIT](https://bitsavers.trailing-edge.com/pdf/microsoft/gw-basic/Microsoft_GW-BASIC_Users_Guide_and_Reference_1989.pdf#page=126) | Enter a numbered line to insert or replace it. A number alone deletes a line. Successful edits omit the prompt. `EDIT n` or `EDIT .` recalls a line. |
@@ -90,16 +90,26 @@ The editor holds 255 ASCII bytes. Expanding a short token can make an
 editable line longer than the original. Only the first 255 expanded bytes
 fit when recalling it. The session uses a private packed record format and
 a 60,300-byte program area. DOS token sizes and free-space accounting can
-differ. The session supports text output and an in-memory program. Disk
-commands, graphics, full-screen cursor movement, and resuming a stopped
-program with `CONT` are outside the implemented commands.
+differ. Graphics, full-screen editing, and resuming a stopped program
+with `CONT` are outside the implemented commands.
+
+### Prompt files
+
+F3 and F4 insert the opening quote. At the prompt, `LOAD "demo"` reads
+`demo.BAS` without executing it. Both `SAVE "demo"` and `SAVE "demo",A`
+write ASCII text with CRLF endings. This port defaults to text, where DOS
+GW-BASIC defaults to tokenized storage. It accepts a DOS Ctrl-Z at the
+end of text and omits that byte on save. A failed load preserves the
+previous workspace and a failed save leaves the destination intact.
+The prompt supports literal paths and single commands. The command-line
+file reader also accepts unprotected tokenized programs.
 
 [CompareSession.lean](../CompareSession.lean) checks both CLI backends
-against [the same 22 transcripts](../Tests/Transcripts.lean). It preserves
+against [the same 25 transcripts](../Tests/Transcripts.lean). It preserves
 echoed input, prompt placement, CRLF and numeric spaces. It skips each
 implementation's startup branding and memory lines, the initial screen
 clear and the PC-BASIC prompt and diagnostic marker. The recorded cases
-cover 305 typed lines. An optional live run sends them to an installed
+cover 327 typed lines. An optional live run sends them to an installed
 PC-BASIC executable with the GW-BASIC preset. The optional `--numeric`
 run compares [871 more commands](../Tests/NumericInputs.lean) against
 fresh reference output.
@@ -307,6 +317,24 @@ keeps a fitting integer sum and retries an overflowing sum in single precision.
 [PC-BASIC's add and sub](https://github.com/robhagemans/pcbasic/blob/v2.0.8/pcbasic/basic/values/values.py#L747-L767)
 promote integer arithmetic earlier. The same printed result can arise from
 different intermediate types.
+
+Exponentiation makes one such difference visible. Both interpreters in
+this project retain a fitting integer under unary minus. For `?100^-64`
+they square in single precision, stop at the first overflow and print
+`1.701412E+38` with one warning. PC-BASIC 2.0.8 promotes the negated
+exponent to single precision and prints `0`. With an explicitly integer
+exponent, `?100^CINT(-64)` overflows in all three. The original DOS result
+for the literal case remains unconfirmed.
+
+The following additional cases fall outside the recorded regression suite.
+The Lean, Kraken and native interpreters produced identical transcripts.
+The DOS 3.23 results remain unconfirmed.
+
+| Input | This project | PC-BASIC in the GW-BASIC preset |
+| --- | --- | --- |
+| `?VAL("&H 4 F")` | `79` | Illegal function call |
+| `?VAL("&O8")` | `0` | Illegal function call |
+| `?1.70141183D38^-1` | Overflow, then `1.701412E+38` | Overflow, then `5.877472E-39` |
 
 When the right operand is the integer −32768, the 1983 `ISUB` routine
 subtracts in single precision, then calls [`$FI`](https://github.com/microsoft/GW-BASIC/blob/edf82c2ebf6bfe099c2054e0ae125c3efe5769c4/MATH2.ASM#L231-L286)
@@ -620,16 +648,31 @@ PC-BASIC output `"N? x\r\n?Redo from start\r\nN? 2.5\r\n 3 \r\n"`
    [division and numeric comparisons](../GWBasic/Spec/Values.lean) and the
    corresponding [Kraken operations](../GWBasic/AArch64/Interpreter/Operators.lean).
    The [divider bounds](../GWBasic/Proofs/Spec/Division.lean) cover the stopping
-   rule and the working word size. Exponentiation remains open.
+   rule and the working word size. [Exponentiation](../GWBasic/Spec/Numeric/Functions.lean)
+   distinguishes an integer exponent from a floating-point exponent. The
+   latter matters for `MORTGAGE.BAS`, which stores the number of months
+   in a single-precision variable even for a whole number of months.
 2. The [Lean tokenizer](../GWBasic/Spec/Tokenizer.lean) and
    [AArch64 scanner](../GWBasic/AArch64/Interpreter/Scanner.lean)
    each handle both keyboard and file input. Both insert an implicit colon before `ELSE`.
+   A text-mode keyword ends line-number mode. For example, entering
+   `10 GOTO KEY 0011.250` and typing `LIST` gives `10 GOTO KEY 11.25`.
+   A listing keeps word boundaries that the parser's character lists
+   would lose. `KEY&H10` lists as `KEY &H10`, while `DEF SEG&H10`
+   keeps the radix literal adjacent to `SEG`. Spaces added for display
+   do not count toward the program's memory limit.
    [Execution](../GWBasic/Spec/Execute.lean) reads a statement when execution reaches it. The [file driver](../GWBasic/Core/Batch.lean)
    and the [native file reader](../GWBasic/AArch64/Native/Session.lean)
    submit numbered lines and issue `RUN`. See the [executable subset](../README.md#supported-file-source).
 3. [Interactive agreement](../README.md#unrestricted-interactive-agreement)
-   holds from boot for every key and break reply, including loops, subroutines
-   and `INPUT`.
+   covers the text-mode specification and the quoted Kraken interpreter
+   from boot through every subsequent session state. The [simulation](../GWBasic/Proofs/Text/Simulation.lean)
+   covers all keyboard, break, poll, `LOAD` and `SAVE` replies, including
+   sessions that run forever. It includes both direct and stored
+   [PRINT USING](../GWBasic/Proofs/Text/Print/Using/Command.lean).
+   The [script checker](../GWBasic/Proofs/Script.lean) verifies terminating
+   file runs with fixed input and no breaks. [Session validation](../GWBasic/Proofs/Text/Session.lean)
+   also checks individual keyboard scripts.
    [The instruction proof](../GWBasic/Proofs/AArch64/Correctness.lean)
    connects the CPU model to Kraken. [Per-input validation](../GWBasic/Proofs/Correctness.lean)
    also covers particular listings and scripts that pass the [checker](../GWBasic/Proofs/Validation.lean).

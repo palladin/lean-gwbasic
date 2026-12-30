@@ -8,11 +8,12 @@ namespace GWBasic.Proofs.Interactive.Entry.Scan
 open GWBasic.Core GWBasic.AArch64
 open Reader (chars tokens)
 
+both_images
 variable {w : Environment} {n i gas : Nat} {xs out : List UInt8}
   {target : Bool} {s : CPU.State}
 
 def Reached (w : Environment) (n : Nat) (xs out : List UInt8)
-    (target : Bool) (pc : Int64) (reserve : Nat) (run : Cycle Model.State) : Prop :=
+    (target : Bool) (pc : Int64) (reserve : Nat) (run : Outcome) : Prop :=
   ∃ (j g : Nat) (t : CPU.State), Tape w n j xs out target t ∧ reserve ≤ g ∧
     run = exec g pc t
 
@@ -133,5 +134,7 @@ theorem quote_scan (h : Tape w n i (34 :: xs) out target s)
       (exec (gas + 4 + (quotedBody xs).1.length * 11 + 4) pc%L.quoted s) := by
   rw [openQuote.push h (v := 34) val]
   simpa only [List.append_assoc, List.singleton_append] using string (h.push 34) gas
+
+end_images
 
 end GWBasic.Proofs.Interactive.Entry.Scan

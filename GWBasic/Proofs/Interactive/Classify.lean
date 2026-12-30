@@ -3,7 +3,10 @@ import GWBasic.Proofs.Interactive.Digits
 /-! Classify the raw line in both interpreters. The next instruction
 either reports an invalid line number or enters the token scanner. -/
 
-namespace GWBasic.Proofs.Interactive.Entry.Reader
+namespace GWBasic.Proofs.Interactive.Entry
+
+both_images
+namespace Reader
 
 open GWBasic.Core GWBasic.AArch64
 open Kraken.AArch64 (XReg)
@@ -56,11 +59,11 @@ private theorem leading (last : List UInt8) :
     · simp [chars, body, List.headD, space_char, h]
 
 def edit (n : Nat) (bs : List UInt8) :=
-  Spec.Tokenizer.input (fun ts => .edit ⟨n, ts⟩) (chars bs)
+  Spec.Tokenizer.input (fun ts => .edit ⟨n, ts, Spec.Tokenizer.listing (chars bs) reservedWords⟩) (chars bs) reservedWords
 
 theorem direct_source (ok : LineOK line) (shape : line = List.replicate i 32 ++ b :: xs)
     (first : b ≠ 32) (out : ¬ digit b) :
-    Spec.parseInput line = Spec.Tokenizer.input .direct (chars (b :: xs)) := by
+    Spec.parseInput line reservedWords = Spec.Tokenizer.input .direct (chars (b :: xs)) reservedWords := by
   have num : Spec.lineNumber (tokens (b :: xs)) = none := by
     change Spec.lineNumber (.char (Char.ofNat b.toNat) :: tokens xs) = _
     simp [Spec.lineNumber, token_digit, out]
@@ -74,7 +77,7 @@ theorem numbered_source (ok : LineOK line) (shape : line = List.replicate i 32 +
     (first : b ≠ 32) (d : digit b) {last}
     (read : Spec.lineNumber.readMore (b.toNat - 48) (tokens xs) (tokens xs) = (n, tokens last))
     (sub : last <:+ b :: xs) :
-    Spec.parseInput line = if hasDigit (tokens last) then .invalid else edit n (body last) := by
+    Spec.parseInput line reservedWords = if hasDigit (tokens last) then .invalid else edit n (body last) := by
   have num : Spec.lineNumber (tokens (b :: xs)) = some (n, tokens last) := by
     change Spec.lineNumber (.char (Char.ofNat b.toNat) :: tokens xs) = _
     simp [Spec.lineNumber, token_digit, d, read]
@@ -173,15 +176,15 @@ private theorem to_scanner (ok : LineOK line) (h : Prepared w line s)
 
 /-- A conservative instruction budget at either exit of the reader.
 A further input byte can account for at most 13 silent instructions. -/
-def available := slice - (13 * capacity + 56)
+def available := quota - (13 * capacity + 56)
 
 /-- The scanner will use X4 as its starting index. X7 distinguishes
 a direct command from a line in program memory. -/
 inductive Classified (w : Spec.Workspace) (line : List UInt8) :
-    Spec.Input → Cycle Model.State → Prop where
+    Spec.Input → Outcome → Prop where
   | direct {s g text} (work : Prepared w line s) (sub : text <:+ line)
       (cursor : s.get .X4 = pos line text) (enough : available ≤ g) :
-      Classified w line (Spec.Tokenizer.input .direct (chars text)) (exec g pc%L.directInput s)
+      Classified w line (Spec.Tokenizer.input .direct (chars text) reservedWords) (exec g pc%L.directInput s)
   | numbered {s g text n} (work : Prepared w line s n) (bound : n ≤ 65529)
       (sub : text <:+ line) (cursor : s.get .X4 = pos line text) (enough : available ≤ g) :
       Classified w line (edit n text) (exec g pc%L.directInput s)
@@ -193,14 +196,15 @@ The number, exact source suffix, and decision to reject an extra digit
 come from the independent specification. -/
 theorem classify (ok : LineOK line) (shape : line = List.replicate i 32 ++ b :: xs)
     (first : b ≠ 32) (h : Prepared w line s) (cursor : s.get .X4 = .ofNat 64 i)
-    (byte : s.get .X1 = CPU.widen b) (enough : slice ≤ gas + i * 6 + 23) :
-    Classified w line (Spec.parseInput line) (exec gas pc%L.firstChar_8 s) := by
+    (byte : s.get .X1 = CPU.widen b) (enough : quota ≤ gas + i * 6 + initialCost) :
+    Classified w line (Spec.parseInput line reservedWords) (exec gas pc%L.firstChar_8 s) := by
   have room := ok.bound
   rw [shape, List.length_append, List.length_replicate, List.length_cons] at room
   have budget : available + xs.length * 13 + 33 ≤ gas := by
-    unfold available slice capacity
+    have large : 4000 ≤ quota := by decide
+    unfold available capacity
     unfold capacity at room
-    unfold slice at enough
+    unfold initialCost at enough
     omega
   have origin : b :: xs <:+ line := shape.symm ▸ List.suffix_append (List.replicate i 32) _
   have addr : pos line (b :: xs) = .ofNat 64 i := by simp [pos, shape]
@@ -229,4 +233,7 @@ theorem classify (ok : LineOK line) (shape : line = List.replicate i 32 ++ b :: 
     rw [direct_source ok shape first d]
     exact .direct hu origin atStart (by omega)
 
-end GWBasic.Proofs.Interactive.Entry.Reader
+end Reader
+end_images
+
+end GWBasic.Proofs.Interactive.Entry

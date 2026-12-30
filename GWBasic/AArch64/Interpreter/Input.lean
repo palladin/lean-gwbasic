@@ -15,17 +15,24 @@ set_option maxHeartbeats 3000000
 /-! INPUT suspends at the existing keyboard device. Offset 876
 distinguishes an answer from a new BASIC command. The continuation
 at 888 survives the native editor as well as the Kraken editor. -/
-def submitLine : Kraken.AArch64.Program := ⸨prog|
+def submitLineFor (extended : Bool) : Kraken.AArch64.Program := ⸨prog|
 Lsubmit:
   b submitLine
 Linterrupt:
   b break
-submitLine:
+submitLine:⸩ ++ (if extended then ⸨prog|
+  mov x0, sp
+  str x0, [x26, #400]
+  ldrb w0, [x25, #876]
+  cmp w0, #2
+  b.eq lineAnswer⸩ else []) ++ ⸨prog|
   movz x0, #876
   add x27, x25, w0, uxth
   ldrb w0, [x27]
   cmp x0, #0
   b.ne answerLine⸩
+
+def submitLine := submitLineFor false
 
 def inputPrompt : Kraken.AArch64.Program := ⸨prog|
 inputCmd:

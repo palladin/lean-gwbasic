@@ -1,12 +1,16 @@
 import GWBasic.Proofs.Interactive.Division.Result
 import GWBasic.Proofs.Interactive.Expression.Save
 
-namespace GWBasic.Proofs.Interactive.Entry.Arithmetic.Comparison
+namespace GWBasic.Proofs.Interactive.Entry
+
+both_images_in Scan.Extended
+namespace Arithmetic.Comparison
 
 open GWBasic.Core GWBasic.AArch64
 open Kraken.AArch64 (XReg)
 open Spec (Value Evaluation Relation)
-open Spec.MBF Packed
+open Spec.MBF
+open_packed
 
 variable {s t : CPU.State} {gas n : Nat} {rel : Relation}
 
@@ -21,7 +25,7 @@ def answerPC (value : Bool) : Int64 := if value then pc%L.trueValue else pc%L.fa
 holds the address of the counter frame. -/
 abbrev changed : List XReg := [.X14,.X15,.X17,.X23]
 
-inductive Decision (s : CPU.State) (run : Cycle Model.State) (n : Nat) (b : Bool) : Prop where
+inductive Decision (s : CPU.State) (run : RunTrace) (n : Nat) (b : Bool) : Prop where
   | ok {g : Nat} {t : CPU.State} (lo : n ≤ g) (fr : Frame s t changed)
       (val : Holds t (.integer (if b then -1 else 0))) (step : run = exec g pc%L.atomReady t)
 
@@ -34,20 +38,20 @@ theorem Decision.outcome {run b} (d : Decision s run n b) : Outcome s run n (boo
   cases d with
   | ok lo ft val step => exact .ok lo (ft.weaken (by decide)) val step
 
-private theorem answer (s : CPU.State) (b : Bool) (lo : n+6 ≤ gas) :
+theorem answer (s : CPU.State) (b : Bool) (lo : n+6 ≤ gas) :
     Decision s (exec gas (answerPC b) s) n b := by
   obtain ⟨k,rfl⟩ := splitGas gas 6
   cases b with
   | false =>
     rw [answerPC,ite_eq_right (by decide)]
-    execute_pc L.falseValue .. L.falseValue_4
-    execute_pc L.sumZero .. L.sumZero_12
+    scan_pc L.falseValue .. L.falseValue_4
+    scan_pc L.sumZero .. L.sumZero_12
     refine .ok (g := k) (by omega) ?_ ?_ rfl
     · keep_registers
     · simp [Holds,get_put,Value.negative,signWord]
   | true =>
     rw [answerPC,ite_eq_left rfl]
-    execute_pc L.trueValue .. L.trueValue_16
+    scan_pc L.trueValue .. L.trueValue_16
     refine .ok (g := k+1) (by omega) ?_ ?_ rfl
     · keep_registers
     · simp [Holds,get_put,Value.negative,signWord]
@@ -70,9 +74,9 @@ private def accepted : Ordering → List Test.Case
 
 private theorem table (o : Ordering) : Test.Chain .X5 (fallback o) (relationPC o) (accepted o) := by
   cases o with
-  | lt => rw [relationPC]; test_chain L.lesserValue to L.lesserValue_24
-  | eq => rw [relationPC]; test_chain L.compareValues_36 to L.compareValues_60
-  | gt => rw [relationPC]; test_chain L.greaterValue to L.falseValue
+  | lt => rw [relationPC]; scan_chain L.lesserValue to L.lesserValue_24
+  | eq => rw [relationPC]; scan_chain L.compareValues_36 to L.compareValues_60
+  | gt => rw [relationPC]; scan_chain L.greaterValue to L.falseValue
 
 private theorem select (o : Ordering) (rel : Relation) :
     Test.select (fallback o) (Flow.Expression.opWord (.test rel)) (accepted o) =
@@ -101,4 +105,7 @@ theorem decideRelation (o : Ordering) (tag : s.get .X5 = Flow.Expression.opWord 
       rw [fallback,more (step%L.compareValues_60 _)]
       exact (answer t false (by omega : n+6 ≤ j)).before fr
 
-end GWBasic.Proofs.Interactive.Entry.Arithmetic.Comparison
+end Arithmetic.Comparison
+end_images
+
+end GWBasic.Proofs.Interactive.Entry

@@ -12,29 +12,6 @@ open Assignment (name)
 variable {s : Spec.State} {p : Spec.Cursor} {m t : CPU.State} {gas stop : Nat} {xs : Code}
   {v : Value} {i : Nat} {j : Fin 26} {kind : NumericType} {u : CPU.State} {start bound : Value}
 
-/-- The two four-byte slots in the new frame are disjoint from the
-saved cursor, tag, width and direction. -/
-private theorem data (block : Block m u i j kind v) (fit : i+24 ≤ 496)
-    (w : Writes u t (i+16) (valueBytes (storageValue v)) storeRegs)
-    (narrow : kind ≠ .double) (first : At m 880 start) (lim : At m (i+8) bound)
-    (x : start.kind = kind) (y : bound.kind = kind) (z : v.kind = kind) :
-    Data ⟨name j kind,start,bound,v⟩ t i j kind := by
-  obtain ⟨tag,len,sign⟩ := block.fieldsAt fit
-  have short := narrowBytes narrow
-  have l1 := (span start).trans (congrArg bytes x)
-  have l2 := (span bound).trans (congrArg bytes y)
-  have l3 := (span v).trans (congrArg bytes z)
-  have ok : i+16+(valueBytes (storageValue v)).length ≤ 65536 := by omega
-  have fs := block.keep fit first (.inr ⟨by decide,by omega⟩)
-  have bs := block.keep fit lim (.inl ⟨Nat.le_refl _,by omega⟩)
-  have fs' := w.preserve ok fs (by omega) (.inr (by omega))
-  have bs' := w.preserve ok bs (by omega) (.inl (by omega))
-  exact ⟨x,fs',
-    w.preserve ok tag (by simp <;> omega) (.inl (by simp <;> omega)),fun _ _ =>
-      ⟨rfl,narrow,y,z,w.preserve ok len (by simp <;> omega) (.inl (by simp <;> omega)),
-        bs',
-        w.preserve ok sign (by simp <;> omega) (.inl (by simp)),w.bytes ok⟩⟩
-
 private theorem writeStep (h : Status s p stop m) (cur : Cursor stop xs m)
     (src : Reach xs) (edge : Boundary xs p.body)
     (narrow : kind ≠ .double) (first : At m 880 start) (lim : At m (base s.stack.length+8) bound)
@@ -62,7 +39,7 @@ private theorem writeStep (h : Status s p stop m) (cur : Cursor stop xs m)
   obtain ⟨hr,cr⟩ := scratch hu cu wr (.inl ⟨by omega,by rw [span,z]; omega⟩)
   change exec _ _ (t.put .X30 pc%L.saveStride_56) = _ at run
   rw [step,more (step%L.saveStride_48 _),more (step%L.saveStride_52 _),run]
-  exact push hr cr src edge (data block fit wr narrow first lim x y z)
+  exact push hr cr src edge (block.data fit wr narrow first lim x y z)
     ((wr.reg _ (by decide)).trans ((block.reg _ (by decide)).trans ptr))
     ((wr.reg _ (by decide)).trans ((block.reg _ (by decide)).trans dest))
     space (by omega)

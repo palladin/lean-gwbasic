@@ -2,12 +2,16 @@ import GWBasic.Proofs.Interactive.Addition.Result
 
 /-! Rounding, underflow to zero and recoverable overflow. -/
 
-namespace GWBasic.Proofs.Interactive.Entry.Arithmetic
+namespace GWBasic.Proofs.Interactive.Entry
+
+both_images_in Scan.Extended
+namespace Arithmetic
 
 open GWBasic.Core GWBasic.AArch64
 open Kraken.AArch64 (XReg)
 open Spec (BinaryOp NumericType Value)
-open Spec.MBF Spec.MBF.Add Packed
+open Spec.MBF Spec.MBF.Add
+open_packed
 
 variable {s t : CPU.State} {p : Precision} {gas n : Nat} {neg : Bool} {x : Magnitude}
 
@@ -16,17 +20,17 @@ verify_pc L.sumSaturate .. L.sumMax_4
 
 set_option maxHeartbeats 1500000 in
 private theorem message : Message pc%L.sumRound_20 pc%L.sumSaturate "Overflow\r\n".toUTF8.data.toList := by
-  emit_bytes
+  arithmetic_bytes
 
 theorem zero (code : s.get .X15 = widthCode p) (neg : Bool) (lo : n+4 ≤ gas) :
-    Done s (exec gas pc%L.sumZero s) n (finish p neg ⟨0,0⟩) := by
+    Done s (exec gas pc%L.sumZero s) n (Spec.MBF.finish p neg ⟨0,0⟩) := by
   obtain ⟨j,rfl⟩ := splitGas gas 4
-  execute_pc L.sumZero .. L.sumZero_12
-  have eq : finish p neg ⟨0,0⟩ = (pack p false ⟨0,0⟩, false) := by cases p <;> cases neg <;> rfl
+  scan_pc L.sumZero .. L.sumZero_12
+  have eq : Spec.MBF.finish p neg ⟨0,0⟩ = (pack p false ⟨0,0⟩, false) := by cases p <;> cases neg <;> rfl
   rw [eq]
   refine .ok (g := j) (by omega) ?_ ?_ rfl
   · keep_registers
-  apply Conversion.packHolds _ (.inl rfl) rfl (fun _ => rfl) (by simp [get_put, signWord])
+  apply GWBasic.Proofs.Interactive.Entry.Conversion.packHolds _ (.inl rfl) rfl (fun _ => rfl) (by simp [get_put, signWord])
   exact ⟨by simp [get_put,code], by simp [get_put], by simp [get_put]⟩
 
 private theorem maxHolds (code : s.get .X15 = widthCode p) (sign : s.get .X23 = signWord neg)
@@ -38,17 +42,17 @@ theorem saturate (code : s.get .X15 = widthCode p) (sign : s.get .X23 = signWord
     (gas : Nat) :
     ∃ g t, gas ≤ g ∧ exec (gas+9) pc%L.sumSaturate s = exec g pc%L.atomReady t ∧
       Frame s t (.X13 :: regs) ∧ t.get .X13 = 0 ∧ Holds t (largest p neg) := by
-  execute_pc L.sumSaturate .. L.sumSaturate_16
+  scan_pc L.sumSaturate .. L.sumSaturate_16
   cases p with
   | single =>
     rw [ite_eq_right (by simp [compared_eq, get_put, code, widthCode])]
-    execute_pc L.sumSaturate_20 .. L.sumMax_4
+    scan_pc L.sumSaturate_20 .. L.sumMax_4
     refine ⟨_, _, by omega, rfl, ?_, ?_, maxHolds ?_ ?_ ?_ ?_⟩
     · keep_registers
     all_goals simp [get_put,get_compared,code,sign,Precision.width]
   | double =>
     rw [ite_eq_left (by simp [compared_eq, get_put, code, widthCode])]
-    execute_pc L.sumMax .. L.sumMax_4
+    scan_pc L.sumMax .. L.sumMax_4
     refine ⟨_, _, by omega, rfl, ?_, ?_, maxHolds ?_ ?_ ?_ ?_⟩
     · keep_registers
     all_goals simp [get_put,get_compared,code,sign,Precision.width]
@@ -61,7 +65,7 @@ theorem aligned (ok : Normal p x.m) : (x.rounded p true).m % 256 = 0 := by
 private theorem checked (num : Number p (x.rounded p true) s)
     (sign : s.get .X23 = signWord neg) (norm : Normal p x.m) (pos : 0 < x.e)
     (hi : x.e ≤ 383) (lo : n+41 ≤ gas) :
-    Done s (exec gas pc%L.sumRound_12 s) n (finish p neg x) := by
+    Done s (exec gas pc%L.sumRound_12 s) n (Spec.MBF.finish p neg x) := by
   obtain ⟨valid, lower, upper⟩ := Rounding.rounded_normal (x := x) norm true
   obtain ⟨k,rfl⟩ := splitGas gas 2
   have exp : (s.get .X14).toNat = (x.rounded p true).e.toNat := by
@@ -69,8 +73,8 @@ private theorem checked (num : Number p (x.rounded p true) s)
       BitVec.ofInt_natCast, BitVec.toNat_ofNat, Nat.mod_eq_of_lt (by omega), Int.toNat_natCast]
   let a := compared s .X14 256
   have cmp : Frame s a [] := Frame.refl.cmp
-  execute_pc L.sumRound_12 .. L.sumRound_16
-  unfold finish
+  scan_pc L.sumRound_12 .. L.sumRound_16
+  unfold Spec.MBF.finish
   dsimp only
   by_cases over : (x.rounded p true).e > 255
   · rw [ite_eq_left over, ite_eq_right (by simp [compared_ge, BitVec.le_def, exp]; omega)]
@@ -82,17 +86,17 @@ private theorem checked (num : Number p (x.rounded p true) s)
     exact .warning (g := g) (budget := n) (by omega) (((cmp.weaken (by decide)).trans (fr.weaken (by decide))).trans ft)
       col val out
   · rw [ite_eq_right over, ite_eq_left (by simp [compared_ge, BitVec.le_def, exp]; omega)]
-    exact .ok (g := k) (budget := n) (by omega) (cmp.weaken (by decide)) (Conversion.packHolds (num.frame cmp)
+    exact .ok (g := k) (budget := n) (by omega) (cmp.weaken (by decide)) (GWBasic.Proofs.Interactive.Entry.Conversion.packHolds (num.frame cmp)
       (.inr ⟨valid, by omega, by omega⟩) (aligned (x := x) norm)
         (fun eq => False.elim (valid.nonzero eq)) sign) rfl
 
 theorem roundedWide (num : Number p x s) (sign : s.get .X23 = signWord neg)
     (valid : x = ⟨0,0⟩ ∨ Normal p x.m ∧ 0 < x.e ∧ x.e ≤ 383) (lo : n+72 ≤ gas) :
-    Done s (exec gas pc%L.sumRound s) n (finish p neg x) := by
+    Done s (exec gas pc%L.sumRound s) n (Spec.MBF.finish p neg x) := by
   obtain ⟨k,rfl⟩ := splitGas gas 2
   let a := compared s .X17 0
   have cmp : Frame s a [] := Frame.refl.cmp
-  execute_pc L.sumRound .. L.sumRound_4
+  scan_pc L.sumRound .. L.sumRound_4
   rcases valid with rfl | ⟨ok,pos,hi⟩
   · rw [ite_eq_left (by simp [compared_eq]; rw [← BitVec.toNat_inj,num.mantissa]; rfl)]
     exact (zero (s := a) num.code neg (by omega)).before cmp
@@ -111,7 +115,10 @@ theorem roundedWide (num : Number p x s) (sign : s.get .X23 = signWord neg)
 
 theorem rounded (num : Number p x s) (sign : s.get .X23 = signWord neg)
     (valid : Valid p x) (lo : n+72 ≤ gas) :
-    Done s (exec gas pc%L.sumRound s) n (finish p neg x) :=
+    Done s (exec gas pc%L.sumRound s) n (Spec.MBF.finish p neg x) :=
   roundedWide num sign (valid.imp_right fun h => ⟨h.1,h.2.1,by have := h.2.2; omega⟩) lo
 
-end GWBasic.Proofs.Interactive.Entry.Arithmetic
+end Arithmetic
+end_images
+
+end GWBasic.Proofs.Interactive.Entry

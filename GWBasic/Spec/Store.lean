@@ -19,7 +19,8 @@ def used (lines : List Line) : Nat :=
 
 /-- Only commit an edit if the resulting listing fits. All successful
 edits clear the scalar environment, including replacement and deletion. -/
-def Workspace.edit (w : Workspace) (line : Line) : Except Diagnostic Workspace := do
+def Workspace.editWith (w : Workspace) (size : List Line → Nat) (line : Line) :
+    Except Diagnostic Workspace := do
   let before := w.lines.takeWhile (·.number < line.number)
   let after := w.lines.drop before.length
   let replace := after.head?.any (·.number == line.number)
@@ -27,8 +28,11 @@ def Workspace.edit (w : Workspace) (line : Line) : Except Diagnostic Workspace :
   if remove && !replace then throw .undefinedLine
   let rest := if replace then after.tail else after
   let lines := before ++ if remove then rest else line :: rest
-  if used lines > programCapacity.toNat then throw .memory
+  if size lines > programCapacity.toNat then throw .memory
   return { lines, current := line.number }
+
+def Workspace.edit (w : Workspace) (line : Line) : Except Diagnostic Workspace :=
+  w.editWith used line
 
 def Workspace.target (w : Workspace) (n : Nat) : Option (List Line) :=
   match w.lines.dropWhile (·.number < n) with

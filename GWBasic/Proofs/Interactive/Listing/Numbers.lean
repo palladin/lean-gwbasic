@@ -23,7 +23,7 @@ variable {reserve : Nat}
 
 verify_pc L.listSingle .. L.listFloating_32
 
-private theorem restore {a b : CPU.State} (keep : Scratch 64512 a b Format.saved)
+private theorem restore {a b : CPU.State} (keep : Scratch 65408 a b Format.saved)
     (fr : Frame m a [.X4,.X2,.X7,.X30]) (reg : a.get .X2 = m.get .X8) :
     Saved m ((b.put .X8 (b.get .X2)).put .X30 pc%L.listFloating_32) := by
   refine ⟨fun h fits => (keep.low (h.same fr.mem) fits).same rfl, ?_⟩

@@ -3,7 +3,10 @@ import GWBasic.Proofs.Interactive.RadixDigit
 /-! Discard a zero only when a digit in the selected base follows it.
 The final zero must survive in e.g. &O0009 and &H000. -/
 
-namespace GWBasic.Proofs.Interactive.Entry.Scan.Radix
+namespace GWBasic.Proofs.Interactive.Entry.Scan
+
+both_images
+namespace Radix
 
 open GWBasic.Core GWBasic.AArch64
 open Kraken.AArch64 (XReg)
@@ -93,7 +96,7 @@ theorem look (h : Tape w n i (48 :: xs) out target s) (hex : Bool)
   exact ⟨k, v, room, done, (keep .X8 (by decide)).trans tag'', run.trans (fold.trans test)⟩
 
 def Stopped (w : Environment) (n : Nat) (xs out : List UInt8)
-    (target hex : Bool) (reserve : Nat) (run : Cycle Model.State) : Prop :=
+    (target hex : Bool) (reserve : Nat) (run : Outcome) : Prop :=
   let ds := xs.takeWhile (digit hex)
   let rest := xs.drop ds.length
   Reached w n rest (out ++ ds.map upper) target pc%L.scan (reserve + allowance rest) run
@@ -174,4 +177,7 @@ theorem skip (h : Tape w n i xs out target s) (hex : Bool)
     · rw [zeros_first hex zero]
       exact nonzero h hex reg zero enough
 
-end GWBasic.Proofs.Interactive.Entry.Scan.Radix
+end Radix
+end_images
+
+end GWBasic.Proofs.Interactive.Entry.Scan

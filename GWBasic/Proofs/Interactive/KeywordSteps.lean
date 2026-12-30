@@ -1,9 +1,12 @@
-import GWBasic.Proofs.Interactive.Verify
+import GWBasic.Proofs.Text.Shared
 
 /-! The comparisons emitted by Interpreter.recognise, including
 the branches from each partial match to the next keyword. -/
 
-namespace GWBasic.Proofs.Interactive.Entry.Scan.Names
+namespace GWBasic.Proofs.Interactive.Entry.Scan
+
+both_images
+namespace Names
 
 set_option maxHeartbeats 12000000
 
@@ -36,4 +39,7 @@ verify_pc L.scan_after_TO .. L.scan_after_TO_108
 verify_pc L.scan_after_THEN .. L.scan_after_THEN_108
 verify_pc L.scan_after_STEP .. L.scan_after_STEP_88
 
-end GWBasic.Proofs.Interactive.Entry.Scan.Names
+end Names
+end_images
+
+end GWBasic.Proofs.Interactive.Entry.Scan

@@ -21,17 +21,34 @@ private def num (v : Nat) : Term := Syntax.mkNumLit (toString v)
 private def register (r : XReg) : Term :=
   mkIdent (reprStr r).toName
 
-private def label (name : String) : M Term := do
-  let some dst := program.labels.label? name | throwError "Unknown label {name}"
+/-- The selected image supplies candidate addresses. The three
+declarations are its single-step semantics, fetch lemma and label lemma.
+All generated proofs are checked against these declarations. -/
+structure Target where
+  image : Machine.Image
+  stepName : Name
+  fetchName : Name
+  labelName : Name
+  sizeName : Name
+
+def numeric : Target := ⟨program, ``atInstruction, ``fetch, ``target, ``codeSize⟩
+
+private def label (g : Target) (name : String) : M Term := do
+  let some dst := g.image.labels.label? name | throwError "Unknown label {name}"
   return num dst.toInt.toNat
 
-private def step (id : Ident) (addr : Nat) (ins : Instr) : M Unit := do
+def step (g : Target) (id : Ident) (addr : Nat) (ins : Instr) : M Unit := do
+  let atIns := mkIdent g.stepName
+  let fetchAt := mkIdent g.fetchName
+  let labelAt := mkIdent g.labelName
+  let size := mkIdent g.sizeName
   let pc := num addr
   let i := num (addr / 4)
   let next := num (addr + 4)
   let s := mkIdent `s
   let emit (dst state proof : Term) : M Unit := do
-    let e ← match observe .terminal program (.ofNat addr) 0 with
+    let e ← match observe .terminal g.image (.ofNat addr) 0 with
+      | .pollKey => `(Event.pollKey)
       | .internal => `(Event.internal)
       | .accept => `(Event.accept)
       | .clear => `(Event.clear)
@@ -41,8 +58,8 @@ private def step (id : Ident) (addr : Nat) (ins : Instr) : M Unit := do
       | .close => `(Event.close)
       | .notice _ => throwError "Unexpected notice in terminal mode"
     elabCommand (← `(theorem $id ($s : CPU.State) :
-        atInstruction $pc $s = .ok ($e, located $dst $state) := by
-      rw [fetch $pc (by decide)]
+        $atIns $pc $s = .ok ($e, located $dst $state) := by
+      rw [$fetchAt $pc (by decide)]
       exact $proof))
   let applyOp (state : Term) : M Unit := do emit next state (← `(rfl))
   let put (r : XReg) (value : Term) : M Unit := do
@@ -52,33 +69,70 @@ private def step (id : Ident) (addr : Nat) (ins : Instr) : M Unit := do
   let cmp (a : XReg) (b : Term) : M Unit := do
     applyOp (← `(compared $s $(register a) $b))
   let shifted (r : XReg) (k : Int64) : M Term := do `($(← get r) <<< ($(imm k) : Nat))
+  let testZero (r : XReg) (name : String) (nz : Bool) : M Unit := do
+    let dst ← label g name
+    let test ← if nz then `($(← get r) != 0) else `($(← get r) == 0)
+    emit (← `(if $test then $dst else $next)) s
+      (← `(zeroBranch { $s with pc := $pc } (n := $size) (i := $i)
+        $(register r) $(quote nz) ($labelAt $(quote name) $dst (by decide +kernel)) (by decide)))
   match ins with
   | ⟨.W64, .B (.label name)⟩ =>
-    let dst ← label name
-    emit dst s (← `(jump { $s with pc := $pc } (n := codeSize) (i := $i)
-      (target $(quote name) $dst (by decide +kernel)) (by decide)))
+    let dst ← label g name
+    emit dst s (← `(jump { $s with pc := $pc } (n := $size) (i := $i)
+      ($labelAt $(quote name) $dst (by decide +kernel)) (by decide)))
   | ⟨.W64, .BL (.label name)⟩ =>
-    let dst ← label name
+    let dst ← label g name
     emit dst (← `(CPU.State.put $s .X30 $next))
-      (← `(call { $s with pc := $pc } (n := codeSize) (i := $i)
-        (target $(quote name) $dst (by decide +kernel)) (by decide)))
+      (← `(call { $s with pc := $pc } (n := $size) (i := $i)
+        ($labelAt $(quote name) $dst (by decide +kernel)) (by decide)))
+  | ⟨.W64, .CBZ (reg r) (.label name)⟩ => testZero r name false
+  | ⟨.W64, .CBNZ (reg r) (.label name)⟩ => testZero r name true
   | ⟨.W64, .B_cond cc (.label name)⟩ =>
-    let dst ← label name
+    let dst ← label g name
     let (test, proof, flag) ← match cc with
       | .EQ => pure (← `((·.equal)), ← `(fun h => h.equal), ← `(($s).equal))
       | .NE => pure (← `((!·.equal)), ← `(fun h => congrArg (!·) h.equal), ← `(!($s).equal))
       | .CS => pure (← `((·.ge)), ← `(fun h => h.ge), ← `(($s).ge))
       | .CC => pure (← `((!·.ge)), ← `(fun h => congrArg (!·) h.ge), ← `(!($s).ge))
+      | .LS => pure (← `((fun s => !s.ge || s.equal)), ← `(CPU.lowerSame), ← `(!($s).ge || ($s).equal))
+      | .HI => pure (← `((fun s => s.ge && !s.equal)), ← `(CPU.higher), ← `(($s).ge && !($s).equal))
+      | .LT => pure (← `((·.signedLT)), ← `(fun h => h.signedLT), ← `(($s).signedLT))
+      | .GE => pure (← `((!·.signedLT)), ← `(CPU.signedGE), ← `(!($s).signedLT))
       | _ => throwError "Unsupported condition"
     let cond := mkIdent (reprStr cc).toName
     emit (← `(if $flag then $dst else $next)) s
-      (← `(conditional { $s with pc := $pc } (n := codeSize) (i := $i)
+      (← `(conditional { $s with pc := $pc } (n := $size) (i := $i)
         $cond $test $proof (name := $(quote name)) rfl
-        (target $(quote name) $dst (by decide +kernel)) (by decide)))
+        ($labelAt $(quote name) $dst (by decide +kernel)) (by decide)))
   | ⟨.W64, .RET (reg r)⟩ =>
     emit (← `(CPU.returnPC $s $(register r))) s (← `(rfl))
-  | ⟨.W64, .MOVZ (reg r) (.int64 k) .LSL0⟩ => put r (imm k)
+  | ⟨.W64, .MOVZ (reg r) (.int64 k) shift⟩ => put r (num (k.toInt.toNat <<< shift.toNat))
+  | ⟨.W64, .UBFM (reg r) (reg a) l h⟩ =>
+    if h == 63 then put r (← `($(← get a) >>> ($(num l) : Nat)))
+    else if h+1 == l then put r (← `($(← get a) <<< ($(num (64-l)) : Nat)))
+    else throwError "Unsupported bitfield at {addr}"
+  | ⟨.W64, .SBFM (reg r) (reg a) 1 63⟩ => put r (← `(BitVec.sshiftRight $(← get a) 1))
+  | ⟨.W64, .LSRV (reg r) (reg a) (reg b)⟩ =>
+    put r (← `($(← get a) >>> (($(← get b)).toNat % 64)))
+  | ⟨.W64, .LSLV (reg r) (reg a) (reg b)⟩ =>
+    put r (← `($(← get a) <<< (($(← get b)).toNat % 64)))
+  | ⟨.W64, .ANDS_i zr (reg a) (.int64 k)⟩ =>
+    applyOp (← `(CPU.tested $s $(register a) $(imm k)))
+  | ⟨.W64, .AND_i (base r) (reg a) (.int64 k)⟩ =>
+    put r (← `($(← get a) &&& $(imm k)))
+  | ⟨.W64, .ORR_i (base r) (reg a) (.int64 k)⟩ =>
+    put r (← `($(← get a) ||| $(imm k)))
+  | ⟨.W64, .EOR_i (base r) (reg a) (.int64 k)⟩ =>
+    put r (← `($(← get a) ^^^ $(imm k)))
+  | ⟨.W32, .ORR_s (reg r) (.low .XZR _) ⟨reg a, 0, .LSL⟩⟩ =>
+    put r (← `((($(← get a)).take 32).zeroExtend 64))
   | ⟨.W64, .ORR_s (reg r) zr ⟨reg a, _, .LSL⟩⟩ => put r (← get a)
+  | ⟨.W64, .ORR_s (reg r) (reg a) ⟨reg b, k, .LSL⟩⟩ =>
+    put r (← `($(← get a) ||| $(← shifted b k)))
+  | ⟨.W64, .AND_s (reg r) (reg a) ⟨reg b, k, .LSL⟩⟩ =>
+    put r (← `($(← get a) &&& $(← shifted b k)))
+  | ⟨.W64, .SUB_s (reg r) zr ⟨reg b, k, .LSL⟩⟩ =>
+    put r (← `(0 - $(← shifted b k)))
   | ⟨.W32, .LDRB (reg r) _⟩ =>
     put r (← `(CPU.widen (CPU.State.read $s $(← get .X27))))
   | ⟨.W32, .STRB (reg r) _⟩ =>
@@ -116,7 +170,7 @@ elab_rules : command
       throwError "Expected increasing, aligned program counters"
     for addr in [start : stop + 1 : 4] do
       let some ins := program.code[addr / 4]? | throwError "Invalid PC {addr}"
-      step (mkIdent s!"at{addr}".toName) addr ins
+      step numeric (mkIdent s!"at{addr}".toName) addr ins
 
 macro "verify_pc " lo:ident " .. " hi:ident : command => do
   `(verify_pc $(← Site.number lo):num .. $(← Site.number hi):num)

@@ -124,9 +124,9 @@ def convertValue (done : String) : Kraken.AArch64.Program := ⸨prog|
   sub x17, x17, #256⸩
 
 /-- Read one expression. The operator stack starting at 64000 holds
-a byte per unary minus, opening parenthesis or conversion. Unwinding
+a byte per pending sign, opening parenthesis or conversion. Unwinding
 from the inside preserves the order of negation and rounding. -/
-def atom : Kraken.AArch64.Program := ⸨prog|
+def atomWith (functions : Kraken.AArch64.Program) (extended : Bool := false) : Kraken.AArch64.Program := ⸨prog|
 atom:
   mov x28, x30
   movz x6, #64000
@@ -141,8 +141,9 @@ unary:
   b.eq missing
   cmp x1, #58
   b.eq missing
+  -- Even a positive sign groups a following power in the text dialect.
   cmp x1, #43
-  b.eq unaryNext
+  b.eq ❰if extended then "pushOperator" else "unaryNext"❱
   cmp x1, #45
   b.eq pushOperator
   cmp x1, #40
@@ -168,7 +169,8 @@ pushOperator:
 unaryNext:
   bl nextChar
   b unary
-primary:
+primary:⸩ ++ functions ++ ⸨prog|
+numericPrimary:
   cmp x1, #11
   b.eq based
   cmp x1, #12
@@ -220,8 +222,20 @@ integerDigit:
   b.cc integerDigit
   b atomEnd⸩
 
+def atom := atomWith []
+
+/-- In a text expression, whitespace ends the number. Skip it before
+returning to the operator parser. The scalar reader accepts spaced digits. -/
+def basedBlank (extended : Bool) (loop : String) : Kraken.AArch64.Program :=
+  if extended then ⸨prog|
+    bl skipSpace
+    b basedEnd⸩
+  else ⸨prog|
+    add x4, x4, #1
+    b ❰loop❱⸩
+
 /-- Interpret hex and octal literals as signed 16-bit integers. -/
-def based : Kraken.AArch64.Program := ⸨prog|
+def basedFor (extended : Bool) : Kraken.AArch64.Program := ⸨prog|
 based:
   movz x8, #8
   cmp x1, #12
@@ -233,9 +247,7 @@ prefixSpace:
   add x27, x25, w4, uxth
   ldrb w1, [x27]
   cmp x1, #32
-  b.ne basedDigit
-  add x4, x4, #1
-  b prefixSpace
+  b.ne basedDigit⸩ ++ basedBlank extended "prefixSpace" ++ ⸨prog|
 basedDigit:
 firstBasedDigit:
   cmp x1, #48
@@ -264,9 +276,7 @@ basedSpace:
   add x27, x25, w4, uxth
   ldrb w1, [x27]
   cmp x1, #32
-  b.ne basedDigit
-  add x4, x4, #1
-  b basedSpace
+  b.ne basedDigit⸩ ++ basedBlank extended "basedSpace" ++ ⸨prog|
 checkOverflow:
   movz x0, #65535
   cmp x17, x0
@@ -284,14 +294,14 @@ basedEnd:
 finishBased:
   b atomEnd⸩
 
-def popOperator : Kraken.AArch64.Program := ⸨prog|
+def popWith (argument : Kraken.AArch64.Program) : Kraken.AArch64.Program := ⸨prog|
 popOperator:
   movz x0, #64000
   cmp x6, x0
   b.eq returnNumber
   sub x6, x6, #1
   add x27, x25, w6, uxth
-  ldrb w8, [x27]
+  ldrb w8, [x27]⸩ ++ argument ++ ⸨prog|
   cmp x8, #45
   b.eq negate
   cmp x1, #41
@@ -316,12 +326,14 @@ negate:
 returnNumber:
   ret x28⸩
 
+def popOperator := popWith []
+
 /-- X2 holds the destination across evaluation. A failing conversion
 reaches the diagnostic without modifying any scalar byte. -/
-def assignment : Kraken.AArch64.Program := ⸨prog|
+def assignmentWith (destination : Kraken.AArch64.Program) : Kraken.AArch64.Program := ⸨prog|
 let:
   bl nextChar
-assign:
+assign:⸩ ++ destination ++ ⸨prog|
   bl scalar
   mov x2, x19
   cmp x1, #61
@@ -348,9 +360,11 @@ storePacked:
   bl writePacked
   b afterStatement⸩
 
+def assignment := assignmentWith []
+
 /-- Clear all three scalar banks on RUN, NEW and successful edits. -/
-def clearVariables : Kraken.AArch64.Program := ⸨prog|
-clearVariables:
+def clearWith (reset : Kraken.AArch64.Program) : Kraken.AArch64.Program := ⸨prog|
+clearVariables:⸩ ++ reset ++ ⸨prog|
   movz x20, #512
   movz x19, #0
 zeroScalar:
@@ -361,5 +375,7 @@ zeroScalar:
   b.cc zeroScalar
   ret⸩
 
+
+def clearVariables := clearWith []
 
 end GWBasic.AArch64.Interpreter

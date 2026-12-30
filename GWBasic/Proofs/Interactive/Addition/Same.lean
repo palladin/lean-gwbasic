@@ -2,12 +2,16 @@ import GWBasic.Proofs.Interactive.Addition.Sticky
 
 /-! The double-precision carry is detected by unsigned wraparound. The top bit is restored after division by two. -/
 
-namespace GWBasic.Proofs.Interactive.Entry.Arithmetic
+namespace GWBasic.Proofs.Interactive.Entry
+
+both_images_in Scan.Extended
+namespace Arithmetic
 
 open GWBasic.Core GWBasic.AArch64
 open Kraken.AArch64 (XReg)
 open Spec (BinaryOp NumericType Value)
-open Spec.MBF Spec.MBF.Add Packed
+open Spec.MBF Spec.MBF.Add
+open_packed
 
 variable {s t : CPU.State} {p : Precision} {gas n : Nat} {neg : Bool} {x : Magnitude}
 
@@ -37,11 +41,11 @@ private theorem carry {b e : Nat} (num : Number p x s) (expo : (s.get .X14).toNa
     rw [← BitVec.toNat_inj,expo,expNat (by omega) (by omega)]; simp
   have inc : s.get .X14 + 1 = .ofInt 64 ((e:Int)+1) := by
     rw [← BitVec.toNat_inj,BitVec.toNat_add,expo,expNat (by omega) (by omega)]; simp; omega
-  execute_pc L.sumSame .. L.sumSame_8
+  scan_pc L.sumSame .. L.sumSame_8
   cases p with
   | single =>
     rw [ite_eq_left (by simp [compared_eq,get_put,num.code,widthCode])]
-    execute_pc L.sumSingle .. L.sumSingle_16
+    scan_pc L.sumSingle .. L.sumSingle_16
     simp [Precision.width] at fit
     by_cases small : x.m+b < 2^32
     · rw [ite_eq_left (by simp [compared_ge,get_put,get_compared,BitVec.le_def, basic]; omega)]
@@ -50,14 +54,14 @@ private theorem carry {b e : Nat} (num : Number p x s) (expo : (s.get .X14).toNa
       · simp [get_put,get_compared,total,Precision.width,Nat.not_le.mpr small,basic]; omega
       · simp [get_put,get_compared,total,Precision.width,Nat.not_le.mpr small]; exact exp
     rw [ite_eq_right (by simp [compared_ge,get_put,get_compared,BitVec.le_def,basic]; omega)]
-    execute_pc L.sumSingle_20 .. L.sumCarry
+    scan_pc L.sumSingle_20 .. L.sumCarry
     refine ⟨_,_,by omega,rfl,?_,?_,?_⟩
     · keep_registers
     · simp [get_put,get_compared,total,Precision.width,Nat.le_of_not_gt small,BitVec.toNat_udiv,basic]; omega
     · simp [get_put,get_compared,total,Precision.width,Nat.le_of_not_gt small]; exact inc
   | double =>
     rw [ite_eq_right (by simp [compared_eq,get_put,num.code,widthCode])]
-    execute_pc L.sumSame_12 .. L.sumSame_16
+    scan_pc L.sumSame_12 .. L.sumSame_16
     simp [Precision.width] at fit
     by_cases small : x.m+b < 2^64
     · rw [ite_eq_left (by simp [compared_ge,get_put,get_compared,BitVec.le_def,basic,num.mantissa]; omega)]
@@ -66,7 +70,7 @@ private theorem carry {b e : Nat} (num : Number p x s) (expo : (s.get .X14).toNa
       · simp [get_put,get_compared,total,Precision.width,Nat.not_le.mpr small,basic]; omega
       · simp [get_put,get_compared,total,Precision.width,Nat.not_le.mpr small]; exact exp
     rw [ite_eq_right (by simp [compared_ge,get_put,get_compared,BitVec.le_def,basic,num.mantissa]; omega)]
-    execute_pc L.sumSame_20 .. L.sumSame_36
+    scan_pc L.sumSame_20 .. L.sumSame_36
     rw [more (step%L.sumCarry _)]
     refine ⟨_,_,by omega,rfl,?_,?_,?_⟩
     · keep_registers
@@ -79,7 +83,7 @@ theorem sameRun {b : Nat} {lost : Bool} (num : Number p x s) (sign : s.get .X23 
     (ok : Storable p x) (right : (s.get .X20).toNat = b) (rem : (s.get .X21 != 0) = lost)
     (bound : b ≤ x.m) (zero : x.m = 0 → lost = false) (lo : n+93 ≤ gas) :
     Done s (exec gas pc%L.sumSame s) n
-      (finish p neg (Spec.MBF.Add.sum p x.e.toNat x.m b lost)) := by
+      (Spec.MBF.finish p neg (Spec.MBF.Add.sum p x.e.toNat x.m b lost)) := by
   obtain ⟨k,rfl⟩ := splitGas gas 11
   obtain ⟨pos,hi,fit⟩ := limits ok
   have exp : (s.get .X14).toNat = x.e.toNat := by rw [num.exponent,expNat pos (by omega)]
@@ -89,4 +93,7 @@ theorem sameRun {b : Nat} {lost : Bool} (num : Number p x s) (sign : s.get .X23 
     ((fr.reg _ (by decide)).trans sign) (by rw [fr.reg _ (by decide),rem]) man expo
     (sum_valid ok bound zero) (by omega)).before fr
 
-end GWBasic.Proofs.Interactive.Entry.Arithmetic
+end Arithmetic
+end_images
+
+end GWBasic.Proofs.Interactive.Entry

@@ -4,7 +4,10 @@ import GWBasic.Proofs.Interactive.Packed.RoundChoice
 /-! Complete correspondence of the normalise subroutine with
 MBF.fromNat on the integer held in X21:X17, including zero. -/
 
-namespace GWBasic.Proofs.Interactive.Entry.Packed
+namespace GWBasic.Proofs.Interactive.Entry
+
+both_images_in Scan.Extended
+namespace Packed
 
 open GWBasic.AArch64
 open Kraken.AArch64 (XReg)
@@ -19,11 +22,11 @@ private theorem discard (code : s.get .X15 = widthCode prec) (one : s.get .X0 = 
     ∃ g t, gas ≤ g ∧ exec (gas+5) pc%L.fitPrecision s = exec g pc%L.discardLow t ∧
       Frame s t [.X17, .X20] ∧ (t.get .X17).toNat =
         (s.get .X17).toNat / 2^(56-prec.width) := by
-  execute_pc L.fitPrecision .. L.fitPrecision_4
+  scan_pc L.fitPrecision .. L.fitPrecision_4
   cases prec with
   | single =>
     rw [ite_eq_right (by simp [compared_eq, code, widthCode])]
-    execute_pc L.fitPrecision_8 .. L.fitPrecision_16
+    scan_pc L.fitPrecision_8 .. L.fitPrecision_16
     refine ⟨_, _, Nat.le_refl _, rfl, ?_, ?_⟩
     · keep_registers
     · simp [get_put, get_compared, one, Precision.width, BitVec.toNat_udiv]
@@ -40,7 +43,7 @@ private theorem fit (code : s.get .X15 = widthCode prec) (one : s.get .X0 = 1)
   obtain ⟨g, t, enough, run, fr, mag⟩ := discard code one (gas+4)
   obtain ⟨k, rfl⟩ := splitGas g 4
   rw [run]
-  execute_pc L.discardLow .. L.normalDone
+  scan_pc L.discardLow .. L.normalDone
   let u := ((t.put .X0 256).put .X17 (t.get .X17 / 256)).put .X17 ((t.get .X17 / 256) * 256)
   have fu : Frame s u [.X17, .X20, .X0] :=
     (((fr.weaken (by decide)).put (by decide)).put (by decide)).put (by decide)
@@ -90,7 +93,7 @@ private theorem low_limb (code : s.get .X15 = widthCode prec) (one : s.get .X0 =
     (limit : s.get .X22 = half) (hi : s.get .X21 = 0) (gas : Nat) :
     ∃ g t, gas ≤ g ∧ exec (gas+581) pc%L.lowLimb s = exec g (CPU.returnPC s .X30) t ∧
       Frame s t mathRegs ∧ Number prec (fromNat prec (limbs s)) t := by
-  execute_pc L.lowLimb .. L.lowLimb_8
+  scan_pc L.lowLimb .. L.lowLimb_8
   let t := compared (s.put .X14 0) .X17 0
   have fr : Frame s t [.X14] := (Frame.refl.put (by decide)).cmp
   have nv : limbs s = (s.get .X17).toNat := by simp [limbs, hi]
@@ -116,7 +119,7 @@ private theorem low_limb (code : s.get .X15 = widthCode prec) (one : s.get .X0 =
 theorem init (s : CPU.State) (gas : Nat) :
     ∃ t, Frame s t [.X0, .X22] ∧ t.get .X0 = 1 ∧ t.get .X22 = half ∧
       exec (gas+5) pc%L.normalise s = exec gas (if t.get .X21 = 0 then pc%L.lowLimb else pc%L.normalise_20) t := by
-  execute_pc L.normalise .. L.normalise_16
+  scan_pc L.normalise .. L.normalise_16
   let t := compared (((s.put .X0 1).put .X22 0).put .X22 half) .X21 0
   refine ⟨t, ?_, ?_, ?_, ?_⟩
   · exact (((Frame.refl.put (by decide)).put (by decide)).put (by decide)).cmp
@@ -140,4 +143,7 @@ theorem normalize (code : s.get .X15 = widthCode prec) (gas : Nat) :
     exact ⟨g, t, enough, (fa.weaken (by decide)).trans ft, regs, go⟩
 
 end Normalize
-end GWBasic.Proofs.Interactive.Entry.Packed
+end Packed
+end_images
+
+end GWBasic.Proofs.Interactive.Entry

@@ -3,7 +3,10 @@ import GWBasic.Proofs.Interactive.Packed.Code
 /-! The last two bytes of a packed value. For integers these are the
 entire payload. For MBF they are the signed high byte and exponent. -/
 
-namespace GWBasic.Proofs.Interactive.Entry.Packed
+namespace GWBasic.Proofs.Interactive.Entry
+
+both_images_in Scan.Extended
+namespace Packed
 
 open GWBasic.AArch64
 open Kraken.AArch64 (XReg)
@@ -26,12 +29,12 @@ theorem store_byte (pos : s.get .X19 = .ofNat 64 a) (fits : a < 65536) (r : XReg
 
 private theorem store17 (s : CPU.State) (gas : Nat) :
     exec (gas+3) pc%L.writePair s = exec gas pc%L.writePair_12 (store s .X17) := by
-  execute_pc L.writePair .. L.writePair_8
+  scan_pc L.writePair .. L.writePair_8
   simp [get_put, get_write, store]
 
 private theorem store14 (s : CPU.State) (gas : Nat) :
     exec (gas+3) pc%L.writePair_12 s = exec gas pc%L.writePair_24 (store s .X14) := by
-  execute_pc L.writePair_12 .. L.writePair_20
+  scan_pc L.writePair_12 .. L.writePair_20
   simp [get_put, get_write, store]
 
 theorem write_pair (s : CPU.State) (gas : Nat) :
@@ -66,10 +69,9 @@ def clobbered : List XReg := [.X0, .X14, .X17, .X19, .X20, .X21, .X27]
 theorem write_integer (pos : s.get .X19 = .ofNat 64 a) (fits : a+2 ≤ 65536)
     (code : s.get .X15 = 2) (sign : s.get .X23 = 0) (gas : Nat) :
     ∃ t, Writes s t a (littleEndian (s.get .X17).toNat 2) clobbered ∧
-      t.get .X19 = .ofNat 64 (a+2) ∧ exec (gas+13) pc%L.writePacked s = exec gas (CPU.returnPC s .X30) t := by
-  execute_pc L.writePacked .. L.writePacked_8
-  rw [ite_eq_left (by simp [compared_eq, get_put, code])]
-  execute_pc L.writeInt16 .. L.writeInt16_4
+      t.get .X19 = .ofNat 64 (a+2) ∧ exec (gas+13+prefixCost) pc%L.writePacked s = exec gas (CPU.returnPC s .X30) t := by
+  rw [beginInteger _ code]
+  scan_pc L.writeInt16 .. L.writeInt16_4
   rw [ite_eq_left (by simp [compared_eq, get_compared, get_put, sign]), more (step%L.int16Bytes _)]
   let v := compared (compared (s.put .X0 256) .X15 2) .X23 0
   let u := v.put .X14 (v.get .X17 / v.get .X0)
@@ -83,4 +85,12 @@ theorem write_integer (pos : s.get .X19 = .ofNat 64 a) (fits : a+2 ≤ 65536)
   rw [fr.ret] at run
   exact ⟨t, (written.weaken (by decide)).before (fr.weaken (by decide)), last, run⟩
 
-end GWBasic.Proofs.Interactive.Entry.Packed
+end Packed
+end_images
+
+/- Of 86 steps at emitLiteral, the call and return use six.
+The text quotation spends three more checking for a VAL return. -/
+abbrev Packed.payloadCost : Nat := 80
+abbrev Scan.Extended.Packed.payloadCost : Nat := 77
+
+end GWBasic.Proofs.Interactive.Entry

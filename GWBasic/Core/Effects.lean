@@ -21,6 +21,22 @@ inductive Notice where
   | integer | diagnostic
   deriving Repr, DecidableEq
 
+/-- INKEY$ can return immediately with no key. A closed input stream is
+distinct from a live keyboard with no pending keystrokes. -/
+inductive Poll where
+  | idle
+  | byte (value : UInt8)
+  | closed
+  deriving Repr, DecidableEq
+
+/-- File reads distinguish missing files from malformed text and I/O errors. -/
+inductive FileRead where
+  | text (source : String)
+  | missing
+  | invalid
+  | failed
+  deriving Repr, DecidableEq
+
 inductive Effect : Type → Type where
   | step : Effect Unit
   | readKey : Effect Key
@@ -28,6 +44,9 @@ inductive Effect : Type → Type where
   | writeByte (byte : UInt8) : Effect Unit
   | clearScreen : Effect Unit
   | notice (tag : Notice) : Effect Unit
+  | pollKey : Effect Poll
+  | loadText (path : String) : Effect FileRead
+  | saveText (path source : String) : Effect Bool
 
 /-- The banner reports the program storage available at startup. -/
 def banner : List UInt8 :=

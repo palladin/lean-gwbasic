@@ -3,13 +3,16 @@ import GWBasic.Proofs.Interactive.Conversion.ToInteger
 /-! All nine source/destination combinations for the shared
 conversion routine. -/
 
-namespace GWBasic.Proofs.Interactive.Entry.Conversion
+namespace GWBasic.Proofs.Interactive.Entry
+
+both_images_in Scan.Extended
+namespace Conversion
 
 open GWBasic.AArch64
 open Kraken.AArch64 (XReg)
 open Spec (NumericType Value Evaluation)
 open Spec.MBF
-open Packed
+open_packed
 
 variable {s t : CPU.State} {v : Value} {kind : NumericType} {p : Precision}
   {x : Magnitude} {gas n : Nat} {neg : Bool} {rs : List XReg}
@@ -23,7 +26,7 @@ def target (src dest : NumericType) : Int64 :=
 theorem select (input : s.get .X15 = width v.kind) (dest : s.get .X8 = width kind)
     (gas : Nat) :
     ∃ g t, gas ≤ g ∧ exec (gas+6) pc%L.convert s = exec g (target v.kind kind) t ∧ Frame s t [] := by
-  execute_pc L.convert .. L.convert_4
+  scan_pc L.convert .. L.convert_4
   by_cases same : v.kind = kind
   · rw [ite_eq_left (by simp [compared_eq, input, dest, same]), target, ite_eq_left same]
     exact ⟨_, _, by omega, rfl, Frame.refl.cmp⟩
@@ -32,13 +35,13 @@ theorem select (input : s.get .X15 = width v.kind) (dest : s.get .X8 = width kin
     generalize v.kind = k
     cases kind <;> cases k <;> decide
   rw [ite_eq_right (by simp [compared_eq, input, dest, ne]), target, ite_eq_right same]
-  execute_pc L.convert_8 .. L.convert_12
+  scan_pc L.convert_8 .. L.convert_12
   have int (k : NumericType) : width k = 2#64 ↔ k = .integer := by cases k <;> decide
   by_cases toInt : kind = .integer
   · rw [ite_eq_left (by simp [compared_eq, get_compared, dest, int, toInt]), ite_eq_left toInt]
     exact ⟨_, _, by omega, rfl, Frame.refl.cmp.cmp⟩
   rw [ite_eq_right (by simp [compared_eq, get_compared, dest, int, toInt]), ite_eq_right toInt]
-  execute_pc L.convert_16 .. L.convert_20
+  scan_pc L.convert_16 .. L.convert_20
   simp only [compared_eq, get_compared, input, beq_iff_eq, show (2 : Word) = 2#64 from rfl, int]
   exact ⟨_, _, Nat.le_refl _, rfl, Frame.refl.cmp.cmp.cmp⟩
 
@@ -98,4 +101,7 @@ theorem convert (h : Holds s v) (dest : s.get .X8 = width kind) (gas : Nat) :
   rw [fr.ret] at result
   exact ⟨g, t, pc, by omega, run.trans done, (fr.weaken (by decide)).trans ft, result⟩
 
-end GWBasic.Proofs.Interactive.Entry.Conversion
+end Conversion
+end_images
+
+end GWBasic.Proofs.Interactive.Entry

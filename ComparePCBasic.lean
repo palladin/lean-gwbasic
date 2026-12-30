@@ -1,4 +1,5 @@
 import Tests.PCBasic
+import Tests.Mortgage
 
 open GWBasic.Tests.PCBasic
 
@@ -40,6 +41,15 @@ private def checkFile (exe : System.FilePath) (flags : Array String) : IO Unit :
       unless r.exitCode == 0 && r.stdout == output && r.stderr == err do
         throw <| IO.userError s!"{exe} failed to run {repr source}, received {repr r.stdout}, {repr r.stderr}"
 
+    -- The disk loader uses the interpreter's format buffer to expand
+    -- single and double MBF payloads before submitting each line.
+    let binary : ByteArray := ⟨#[255, 1, 0, 10, 0, 0x91, 32, 0x1d, 0, 0, 64, 129, 0,
+      1, 0, 20, 0, 0x91, 32, 0x1f, 0, 0, 0, 0, 0, 0, 32, 130, 0, 0, 0, 26]⟩
+    IO.FS.writeBinFile path binary
+    let r ← IO.Process.output { cmd := exe.toString, args := flags.push path.toString }
+    unless r.exitCode == 0 && r.stdout == " 1.5 \n 2.5 \n" && r.stderr.isEmpty do
+      throw <| IO.userError s!"{exe} failed to load MBF constants, received {repr r.stdout}, {repr r.stderr}"
+
 /-- An answer is read from stdin while the program comes from disk.
 A short budget can expire after typing a digit, before pressing Enter. -/
 private def checkInput (exe : System.FilePath) (flags : Array String) : IO Unit :=
@@ -68,11 +78,14 @@ private def checkBufferedOutput (exe : System.FilePath) : IO Unit := do
     throw <| IO.userError s!"{exe} did not preserve stdout and stderr across a device flush"
 
 def main (args : List String) : IO Unit := do
-  let native ← match args with
-    | [] => pure none
-    | ["--native", path] => pure (some (System.FilePath.mk path))
-    | _ => throw <| IO.userError "Usage: lake exe compare_pcbasic [--native ./bin/gwbasic]"
+  let (native, rest) := match args with
+    | "--native" :: path :: more => (some (System.FilePath.mk path), more)
+    | _ => (none, args)
   let exe := ((← IO.appDir) / "gwbasic").addExtension System.FilePath.exeExtension
+  if let ["--mortgage", path] := rest then
+    return ← GWBasic.Tests.Mortgage.compare exe native path
+  unless rest.isEmpty do
+    throw <| IO.userError "Usage: lake exe compare_pcbasic [--native ./bin/gwbasic] [--mortgage FILE]"
   checkInput exe #[]
   checkInput exe #["--kraken"]
   checkFile exe #[]

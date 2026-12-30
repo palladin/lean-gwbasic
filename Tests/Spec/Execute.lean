@@ -5,7 +5,7 @@ namespace GWBasic.Spec.Tests
 open GWBasic.Core
 
 example : parseInput "10 ?42".toUTF8.data.toList =
-    .edit ⟨10, [.keyword .print, .numeric (.integer 42)]⟩ := by rfl
+    .edit ⟨10, [.keyword .print, .numeric (.integer 42)], none⟩ := by rfl
 
 example : parseInput "?42".toUTF8.data.toList = .direct (tokenize "?42") := by rfl
 
@@ -18,9 +18,9 @@ example (w : Workspace) :
     step .terminal { work := w, pending := .submit "?42".toUTF8.data.toList } =
       emit " 42 \r\nOk\r\n" (accept w) := by cbv
 
-private def jump : Line := ⟨10, [.keyword .goTo, .char ' ', .char '1', .char '0']⟩
+private def jump : Line := ⟨10, [.keyword .goTo, .char ' ', .char '1', .char '0'], none⟩
 
-private def finish : Line := ⟨20, [.keyword .finish]⟩
+private def finish : Line := ⟨20, [.keyword .finish], none⟩
 
 -- Edits insert by line number and clear the previous variable environment.
 example (vars : Values) :

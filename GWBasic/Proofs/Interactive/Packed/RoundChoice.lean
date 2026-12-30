@@ -5,7 +5,10 @@ import GWBasic.Proofs.Interactive.Packed.Format
 /-! Rounding at an MBF store uses ties to even. For display, the
 same subroutine is entered at the instruction selecting ties up. -/
 
-namespace GWBasic.Proofs.Interactive.Entry.Packed
+namespace GWBasic.Proofs.Interactive.Entry
+
+both_images_in Scan.Extended
+namespace Packed
 
 open GWBasic.AArch64
 open Kraken.AArch64 (XReg)
@@ -36,7 +39,7 @@ private theorem mode (even : Bool) (s : CPU.State) (gas : Nat) :
     simp [get_put]
   | true =>
     rw [entry, ite_eq_left rfl]
-    segment_pc L.roundStorage .. L.roundStorage_4
+    scan_segment L.roundStorage .. L.roundStorage_4
     refine ⟨_, _, by omega, rfl, Frame.refl.put (by decide), ?_⟩
     simp [get_put]
 
@@ -48,7 +51,7 @@ theorem prepare (even : Bool) (s : CPU.State) (gas : Nat) :
   obtain ⟨g, t, enough, run, fr, test⟩ := mode even s (gas+3)
   obtain ⟨k, rfl⟩ := splitGas g 3
   rw [run]
-  segment_pc L.roundMantissa .. L.roundMantissa_8
+  scan_segment L.roundMantissa .. L.roundMantissa_8
   refine ⟨k, _, by omega, rfl, ?_, ?_, ?_, ?_, ?_⟩
   · exact (((fr.weaken (by decide)).put (by decide)).put (by decide)).put (by decide)
   · simp [get_put]
@@ -71,7 +74,7 @@ private theorem even_test (x : Word) :
 private theorem tie (s : CPU.State) (gas : Nat) :
     ∃ t, Frame s t [.X19, .X21] ∧ segment (gas+4) pc%L.roundMantissa_32 s =
         segment gas (if (s.get .X20).toNat % 2 = 1 then pc%L.roundIncrement else pc%L.roundReady) t := by
-  segment_pc L.roundMantissa_32 .. L.roundMantissa_44
+  scan_segment L.roundMantissa_32 .. L.roundMantissa_44
   let v := (s.put .X21 2).put .X19 (s.get .X20 / 2)
   refine ⟨compared v .X20 (v.get .X19 <<< (1 : Nat)), ?_, ?_⟩
   · exact ((Frame.refl.put (by decide)).put (by decide)).cmp
@@ -86,14 +89,14 @@ theorem choose {even : Bool} {m : Nat}
         segment g (if up even m then pc%L.roundIncrement else pc%L.roundReady) t ∧ Frame s t [.X19, .X21] := by
   have cmp : 128 ≤ s.get .X19 ↔ 128 ≤ m % 256 := by rw [BitVec.le_def, tail]; rfl
   have eq : s.get .X19 = 128 ↔ m % 256 = 128 := by rw [← BitVec.toNat_inj, tail]; rfl
-  segment_pc L.roundMantissa_12 .. L.roundMantissa_16
+  scan_segment L.roundMantissa_12 .. L.roundMantissa_16
   by_cases small : 128 ≤ m % 256
   · have ge := cmp.mpr small
     rw [ite_eq_right (by simp only [compared_ge, ge, decide_true]; decide), internal (step%L.roundMantissa_20 _)]
     by_cases exactTie : m % 256 = 128
     · have half := eq.mpr exactTie
       rw [ite_eq_right (by simp [compared_eq, half])]
-      segment_pc L.roundMantissa_24 .. L.roundMantissa_28
+      scan_segment L.roundMantissa_24 .. L.roundMantissa_28
       cases even with
       | false =>
         have ne : s.get .X22 ≠ 0#64 := fun h => Bool.false_ne_true (mode.mp h)
@@ -125,4 +128,7 @@ theorem choose {even : Bool} {m : Nat}
     exact ⟨_, _, by omega, rfl, Frame.refl.cmp⟩
 
 end Rounding
-end GWBasic.Proofs.Interactive.Entry.Packed
+end Packed
+end_images
+
+end GWBasic.Proofs.Interactive.Entry

@@ -3,12 +3,15 @@ import GWBasic.Proofs.Interactive.Format.Nearest
 /-! Compare the biased exponents first and break ties with the full
 significands. X6 and X8 hold the current endpoint. -/
 
-namespace GWBasic.Proofs.Interactive.Entry.Format
+namespace GWBasic.Proofs.Interactive.Entry
+
+both_images_in Scan.Extended
+namespace Format
 
 open GWBasic.AArch64
 open Kraken.AArch64 (XReg)
 open Spec.MBF
-open Packed
+open_packed
 
 variable {p : Precision} {x : Magnitude} {s t : CPU.State} {gas reserve : Nat}
 
@@ -34,7 +37,7 @@ theorem upperTest (regs : Number p x s) (test : Endpoint (upper p) s)
   have limits := limits p
   have exp := exponent_nat regs (by omega) hi
   have eq := eqExp exp test.exp (by omega) (by omega)
-  segment_pc L.upperTest .. L.upperTest_4
+  scan_segment L.upperTest .. L.upperTest_4
   by_cases lt : x.e < (upper p).e
   · rw [ite_eq_left (by simp [compared_ge, BitVec.le_def, exp, test.exp]; omega),
       ite_eq_right (by rw [above]; omega)]
@@ -45,7 +48,7 @@ theorem upperTest (regs : Number p x s) (test : Endpoint (upper p) s)
       ite_eq_left (by rw [above]; omega)]
     exact ⟨_, _, by omega, rfl, Frame.refl.cmp⟩
   rw [ite_eq_right (by simp [compared_eq, eq, Decidable.byContradiction ne])]
-  segment_pc L.upperTest_12 .. L.upperTest_16
+  scan_segment L.upperTest_12 .. L.upperTest_16
   by_cases m : x.m ≤ (upper p).m
   · rw [ite_eq_left (by simp [compared_ge, BitVec.le_def, get_compared, regs.mantissa, test.val, m]),
       ite_eq_right (by rw [above]; omega)]
@@ -61,7 +64,7 @@ theorem lowerTest (regs : Number p x s) (test : Endpoint (lower p) s)
   have limits := limits p
   have exp := exponent_nat regs (by omega) hi
   have eq := eqExp exp test.exp (by omega) (by omega)
-  segment_pc L.lowerTest .. L.lowerTest_4
+  scan_segment L.lowerTest .. L.lowerTest_4
   by_cases lt : x.e < (lower p).e
   · rw [ite_eq_left (by simp [compared_ge, BitVec.le_def, exp, test.exp]; omega),
       ite_eq_left (by rw [above]; omega)]
@@ -72,7 +75,7 @@ theorem lowerTest (regs : Number p x s) (test : Endpoint (lower p) s)
       ite_eq_right (by rw [above]; omega)]
     exact ⟨_, _, by omega, rfl, Frame.refl.cmp⟩
   rw [ite_eq_right (by simp [compared_eq, eq, Decidable.byContradiction ne])]
-  segment_pc L.lowerTest_12 .. L.lowerTest_16
+  scan_segment L.lowerTest_12 .. L.lowerTest_16
   by_cases m : (lower p).m ≤ x.m
   · rw [ite_eq_left (by simp [compared_ge, BitVec.le_def, get_compared, regs.mantissa, test.val, m]),
       ite_eq_right (by rw [above]; omega)]
@@ -81,4 +84,7 @@ theorem lowerTest (regs : Number p x s) (test : Endpoint (lower p) s)
       ite_eq_left (by rw [above]; omega)]
     exact ⟨_, _, by omega, rfl, Frame.refl.cmp.cmp⟩
 
-end GWBasic.Proofs.Interactive.Entry.Format
+end Format
+end_images
+
+end GWBasic.Proofs.Interactive.Entry

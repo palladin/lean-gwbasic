@@ -57,8 +57,8 @@ writeDigit:
   ret x28⸩
 
 /-- Reserve X6 columns, wrapping at the right margin of the 80-column display. -/
-def beginItem : Kraken.AArch64.Program := ⸨prog|
-beginItem:
+def beginItemFor (extended : Bool) : Kraken.AArch64.Program := ⸨prog|
+beginItem:⸩ ++ (if extended then ⸨prog| b reserveItem ⸩ else []) ++ ⸨prog|
   mov x28, x30
   cmp x6, #0
   b.eq itemReady
@@ -86,8 +86,10 @@ wrap:
 itemReady:
   ret x28⸩
 
+def beginItem := beginItemFor false
+
 /-- Dispatch PRINT items and signal single integer rows to the file device. -/
-def printCommand : Kraken.AArch64.Program := ⸨prog|
+def printCommandFor (extended : Bool) : Kraken.AArch64.Program := ⸨prog|
 print:
   add x4, x4, #1
 printSpace:
@@ -110,9 +112,16 @@ item:
   b.eq separator
   cmp x1, #44
   b.eq comma
-  cmp x1, #34
-  b.eq printString
+  cmp x1, #34⸩ ++ (if extended then ⸨prog|
+  cmp x1, #215
+  b.eq usingCommand
+  cmp x1, #210
+  b.eq printSpaces
   bl atom
+  cmp x15, #1
+  b.eq printText⸩ else ⸨prog|
+  b.eq printString
+  bl atom⸩) ++ ⸨prog|
   cmp x15, #2
   b.eq measureInteger
   movz x7, #0
@@ -135,6 +144,8 @@ checkIntegerRow:
   b.ne padding
 integerRow:
   bl device_integer⸩
+
+def printCommand := printCommandFor false
 
 /-- Reserve the full number, including the sign and suffix cells. -/
 def printNumber : Kraken.AArch64.Program := ⸨prog|
@@ -197,7 +208,7 @@ stringSpace:
   b stringSpace⸩
 
 /-- Spaces advance to a 14-column zone. A final separator suppresses the newline. -/
-def separators : Kraken.AArch64.Program := ⸨prog|
+def separatorsFor (extended : Bool) : Kraken.AArch64.Program := ⸨prog|
 comma:
   cmp x13, #56
   b.cs zoneNewline
@@ -235,7 +246,7 @@ nextItem:
   cmp x1, #58
   b.eq afterStatement
   b item
-printEol:
+printEol:⸩ ++ (if extended then ⸨prog| b textEol ⸩ else []) ++ ⸨prog|
   cmp x13, #80
   b.ne endPrint
   movz x0, #13
@@ -246,5 +257,7 @@ printEol:
 endPrint:
   bl newline
   b afterStatement⸩
+
+def separators := separatorsFor false
 
 end GWBasic.AArch64.Interpreter

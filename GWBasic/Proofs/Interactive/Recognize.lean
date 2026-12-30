@@ -4,7 +4,10 @@ import GWBasic.Proofs.Interactive.Radix
 /-! A successful keyword match replaces the spelling with its single
 token byte. The negative case preserves the whole uppercase name. -/
 
-namespace GWBasic.Proofs.Interactive.Entry.Scan.Names
+namespace GWBasic.Proofs.Interactive.Entry.Scan
+
+both_images
+namespace Names
 
 open GWBasic.Core GWBasic.AArch64
 open Kraken.AArch64 (XReg)
@@ -28,7 +31,7 @@ theorem substitute (h : Tape w n i xs (out ++ name) target s)
   have space := h.space
   rw [List.length_append] at space
   refine ⟨⟨transfer work mem ?_ limit, limit, ?_, ?_, ?_,
-    (h.protectedBytes.write (b := b) (Nat.le_trans w.low (by decide)) room (.inr (by have := w.low; omega))).same mem⟩,
+    (h.protectedBytes.write (b := b) (Nat.le_trans w.low (by decide)) room (.inr (by have := w.low; omega))).same mem, h.notVal⟩,
     h.legal, h.bound, by simp only [List.length_append, List.length_singleton]; omega,
     (h.input.write (by simp; omega) room (.inr (by simp; omega))).same mem,
     ((bytesAt.append.mp h.staged).1.push room b).same mem, ?_, ?_, ?_⟩
@@ -57,27 +60,31 @@ theorem lookup_spec (name : List UInt8) :
       rw [spell_ok, eq, String.toList_ofList]
   rw [lookup, test]; rfl
 
-def Result (w : Environment) (n i : Nat) (xs out name : List UInt8)
-    (target : Bool) (reserve : Nat) (run : Cycle Model.State) : Option Spec.Keyword → Prop
-  | none => ∃ g t, reserve ≤ g ∧ Candidate w n i xs out name target t ∧ run = exec g pc%L.scan_after_MOD t
-  | some k => ∃ g t, Tape w n i xs (out ++ [keywordByte k]) target t ∧
-      t.get .X14 = .ofNat 64 (61440 + out.length) ∧ t.get .X1 = CPU.widen (keywordByte k) ∧
-      out.length + (spelling k).length + 9 * xs.length ≤ 4095 ∧
-      reserve ≤ g ∧ run = exec g (afterKeyword k) t
+variable {α : Type}
 
-theorem Table.run {pc ks} (code : Table pc ks) (h : Candidate w n i xs out name target s)
-    (gas : Nat) : Result w n i xs out name target gas (exec (gas + ks.length * 38) pc s)
-      (lookup name ks) := by
+def Recognized (stop : Int64) (key : α → List UInt8) (byte : α → UInt8) (dest : α → Int64) (w : Environment) (n i : Nat) (xs out name : List UInt8)
+    (target : Bool) (reserve : Nat) (run : Outcome) : Option α → Prop
+  | none => ∃ g t, reserve ≤ g ∧ Candidate w n i xs out name target t ∧ run = exec g stop t
+  | some k => ∃ g t, Tape w n i xs (out ++ [byte k]) target t ∧
+      t.get .X14 = .ofNat 64 (61440 + out.length) ∧ t.get .X1 = CPU.widen (byte k) ∧
+      out.length + (key k).length + 9 * xs.length ≤ 4095 ∧
+      reserve ≤ g ∧ run = exec g (dest k) t
+
+theorem Checks.run {pc ks stop} {key : α → List UInt8} {byte : α → UInt8} {dest : α → Int64}
+    (code : Checks stop key byte dest pc ks) (len : ∀ k ∈ ks, 1 ≤ (key k).length ∧ (key k).length ≤ 6)
+    (h : Candidate w n i xs out name target s)
+    (gas : Nat) : Recognized stop key byte dest w n i xs out name target gas (exec (gas + ks.length * 38) pc s)
+      (ks.find? (fun k => name == key k)) := by
   induction code generalizing s gas with
   | done => exact ⟨gas, s, Nat.le_refl _, h, rfl⟩
   | @cons pc hit miss k ks check replace _ ih =>
-    have length : 1 ≤ (spelling k).length ∧ (spelling k).length ≤ 6 := by cases k <;> decide +kernel
+    have length := len k (by simp)
     obtain ⟨a, enough, eq⟩ : ∃ a, gas + ks.length * 38 + 5 ≤ a ∧
-        gas + (k :: ks).length * 38 = a + (spelling k).length * 5 + 3 :=
-      ⟨gas + ks.length * 38 + (35 - (spelling k).length * 5), by omega, by rw [List.length_cons]; omega⟩
+        gas + (k :: ks).length * 38 = a + (key k).length * 5 + 3 :=
+      ⟨gas + ks.length * 38 + (35 - (key k).length * 5), by omega, by rw [List.length_cons]; omega⟩
     obtain ⟨g, t, spare, ready, run⟩ := check.run h (by omega) a
-    rw [eq, run, lookup, List.find?_cons]
-    by_cases same : name = spelling k
+    rw [eq, run, List.find?_cons]
+    by_cases same : name = key k
     · rw [ite_eq_left same, beq_iff_eq.mpr same]
       obtain ⟨f, rfl⟩ := splitGas g 5
       rw [replace]
@@ -87,20 +94,24 @@ theorem Table.run {pc ks} (code : Table pc ks) (h : Candidate w n i xs out name 
       · simpa only [List.length_append, same] using ready.space
     · rw [ite_eq_right same, beq_eq_false_iff_ne.mpr same]
       obtain ⟨f, rfl⟩ : ∃ f, g = f + ks.length * 38 := ⟨g - ks.length * 38, by omega⟩
-      have tail := ih ready f
-      unfold lookup at tail
+      have tail := ih (fun q hq => len q (List.mem_cons_of_mem k hq)) ready f
       dsimp only
-      generalize ks.find? (fun k => name == spelling k) = selected at tail ⊢
+      generalize ks.find? (fun k => name == key k) = selected at tail ⊢
       cases selected
       · obtain ⟨q, v, room, work, go⟩ := tail
         exact ⟨q, v, by omega, work, go⟩
       · obtain ⟨q, v, work, start, val, cap, room, go⟩ := tail
         exact ⟨q, v, work, start, val, cap, by omega, go⟩
 
+abbrev Result := Recognized pc%L.scan_after_MOD spelling keywordByte afterKeyword
+
 theorem recognize (h : Candidate w n i xs out name target s) (gas : Nat) :
     Result w n i xs out name target gas (exec (gas + 1026) pc%L.matchKeyword_4 s)
       (Spec.Keyword.read (String.ofList (chars name))) := by
   rw [← lookup_spec]
-  exact table.run h gas
+  exact table.run (by intro k _; cases k <;> decide +kernel) h gas
 
-end GWBasic.Proofs.Interactive.Entry.Scan.Names
+end Names
+end_images
+
+end GWBasic.Proofs.Interactive.Entry.Scan

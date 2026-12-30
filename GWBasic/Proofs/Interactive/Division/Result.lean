@@ -1,16 +1,20 @@
 import GWBasic.Proofs.Interactive.Addition.Finish
 
-namespace GWBasic.Proofs.Interactive.Entry.Arithmetic
+namespace GWBasic.Proofs.Interactive.Entry
+
+both_images_in Scan.Extended
+namespace Arithmetic
 
 open GWBasic.Core GWBasic.AArch64
 open Spec (Value Evaluation)
-open Spec.MBF Packed
+open Spec.MBF
+open_packed
 
 variable {s t : CPU.State} {n : Nat}
 
 /-- A numeric operation can finish normally, print a recoverable warning,
 or transfer to the BASIC overflow handler before evaluating its continuation. -/
-inductive Outcome (s : CPU.State) (run : Cycle Model.State) (budget : Nat) :
+inductive Outcome (s : CPU.State) (run : RunTrace) (budget : Nat) :
     Evaluation Value → Prop where
   | ok {g : Nat} {t : CPU.State} {v : Value} (lo : budget ≤ g) (fr : Frame s t regs)
       (val : Holds t v) (step : run = exec g pc%L.atomReady t) : Outcome s run budget (.ok v)
@@ -43,4 +47,7 @@ theorem Done.outcome {run pair} (h : Done s run n pair) : Outcome s run n (resul
   | ok lo fr val step => exact .ok lo fr val step
   | warning lo fr col val step => exact .warning lo fr col val step
 
-end GWBasic.Proofs.Interactive.Entry.Arithmetic
+end Arithmetic
+end_images
+
+end GWBasic.Proofs.Interactive.Entry

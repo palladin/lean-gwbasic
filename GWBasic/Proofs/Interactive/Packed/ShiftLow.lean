@@ -3,7 +3,10 @@ import GWBasic.Proofs.Interactive.Packed.ShiftPair
 /-! Small coefficients use only X17. If the upper half is empty
 the first 32 shifts are combined into a single instruction. -/
 
-namespace GWBasic.Proofs.Interactive.Entry.Packed
+namespace GWBasic.Proofs.Interactive.Entry
+
+both_images_in Scan.Extended
+namespace Packed
 
 open GWBasic.AArch64
 open Kraken.AArch64 (XReg)
@@ -21,10 +24,10 @@ private theorem low_step (limit : s.get .X22 = half) (small : (s.get .X17).toNat
     ∃ t, exec (gas+5) pc%L.shiftMagnitude s = exec gas pc%L.shiftMagnitude t ∧ Frame s t lowRegs ∧
       (t.get .X17).toNat = (s.get .X17).toNat + (s.get .X17).toNat ∧
       t.get .X14 = s.get .X14 - 1 := by
-  execute_pc L.shiftMagnitude .. L.shiftMagnitude_4
+  scan_pc L.shiftMagnitude .. L.shiftMagnitude_4
   have off : ¬half ≤ s.get .X17 := mt (word_half _).mp (Nat.not_le.mpr small)
   rw [ite_eq_right (by simp [compared_ge, limit, off])]
-  execute_pc L.shiftMagnitude_8 .. L.shiftMagnitude_16
+  scan_pc L.shiftMagnitude_8 .. L.shiftMagnitude_16
   refine ⟨_, rfl, ?_, ?_, ?_⟩
   · keep_registers
   · simp [get_put, get_compared, BitVec.toNat_add]
@@ -40,7 +43,7 @@ private theorem low_loop {k e : Nat} (limit : s.get .X22 = half)
   | zero =>
     have large : half ≤ s.get .X17 := (word_half _).mpr (by simpa using top.1)
     rw [Nat.mul_zero, Nat.add_zero]
-    execute_pc L.shiftMagnitude .. L.shiftMagnitude_4
+    scan_pc L.shiftMagnitude .. L.shiftMagnitude_4
     rw [ite_eq_left (by simp [compared_ge, limit, large])]
     refine ⟨_, rfl, Frame.refl.cmp, ?_, exp⟩
     simp [get_compared]
@@ -62,13 +65,13 @@ private theorem low_entry (one : s.get .X0 = 1) (gas : Nat) :
     ∃ g t, gas ≤ g ∧ exec (gas+8) pc%L.lowLimb_12 s = exec g pc%L.shiftMagnitude t ∧ Frame s t lowRegs ∧
       (t.get .X17).toNat = n*2^bits ∧ t.get .X14 = .ofNat 64 (192-bits) := by
   dsimp only
-  execute_pc L.lowLimb_12 .. L.lowLimb_28
+  scan_pc L.lowLimb_12 .. L.lowLimb_28
   have cmp : (4294967296 : Word) ≤ s.get .X17 ↔ ¬ (s.get .X17).toNat < 2^32 := by
     rw [BitVec.le_def, Nat.not_lt]; rfl
   by_cases small : (s.get .X17).toNat < 2^32
   · have off : ¬4294967296#64 ≤ s.get .X17 := fun h => cmp.mp h small
     rw [ite_eq_right (by simp [compared_ge, get_put, one, off]), ite_eq_left small]
-    execute_pc L.lowLimb_32 .. L.lowLimb_40
+    scan_pc L.lowLimb_32 .. L.lowLimb_40
     refine ⟨_, _, by omega, rfl, ?_, ?_, ?_⟩
     · keep_registers
     · simp [get_put, get_compared, BitVec.toNat_shiftLeft, Nat.shiftLeft_eq]
@@ -117,4 +120,7 @@ theorem low_path (limit : s.get .X22 = half) (one : s.get .X0 = 1)
   exact ⟨l, u, by omega, run.trans go, fr.trans fu, result.trans mag, last⟩
 
 end Normalize
-end GWBasic.Proofs.Interactive.Entry.Packed
+end Packed
+end_images
+
+end GWBasic.Proofs.Interactive.Entry

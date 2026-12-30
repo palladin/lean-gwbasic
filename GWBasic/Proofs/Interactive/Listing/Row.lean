@@ -18,7 +18,7 @@ variable {w : Workspace} {pre post : List Line} {l : Line} {t : CPU.State}
 
 theorem currentValid (h : Store.Valid w) (small : n ≤ 65529) :
     Store.Valid {w with current := n} :=
-  ⟨h.toListing, h.size, h.order, small⟩
+  ⟨h.toListing, h.size, h.order, small, h.plain⟩
 
 theorem currentStored (h : Stored w m) (val : t.get .X9 = .ofNat 64 n)
     (lim : t.get .X11 = .ofNat 64 (start w.lines)) (mem : t.mem = m.mem) :

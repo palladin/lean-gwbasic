@@ -7,6 +7,7 @@ open GWBasic.Core
 open Kraken.AArch64 (MachineState)
 
 inductive Event where
+  | pollKey
   | internal
   | write (b : UInt8)
   | clear
@@ -53,22 +54,25 @@ constant-time capacity checks and survives a slice boundary. -/
 abbrev Capture := Option (Array UInt8)
 
 def advance (stepper : Transition σ) (input : List UInt8 → σ → τ)
-    (running : Capture → σ → τ) (interrupt : σ → σ) : Nat → Capture → σ → Cycle τ
+    (running : Capture → σ → τ) (interrupt : σ → σ)
+    (supply : Poll → σ → σ) : Nat → Capture → σ → Cycle τ
   | 0, cap, s => .pure (.next (running cap s))
   | gas + 1, cap, s =>
     match stepper s with
     | .error msg => .pure (.done (.error (.cpu msg)))
-    | .ok (.internal, t) => advance stepper input running interrupt gas cap t
-    | .ok (.edit, t) => advance stepper input running interrupt gas (some #[]) t
+    | .ok (.pollKey, t) => .impure .pollKey fun a =>
+      advance stepper input running interrupt supply gas cap (supply a t)
+    | .ok (.internal, t) => advance stepper input running interrupt supply gas cap t
+    | .ok (.edit, t) => advance stepper input running interrupt supply gas (some #[]) t
     | .ok (.write b, t) =>
       if cap.any (fun bs => bs.size ≥ capacity) then
-        advance stepper input running interrupt gas cap t
+        advance stepper input running interrupt supply gas cap t
       else .impure (.writeByte b) fun _ =>
-        advance stepper input running interrupt gas (cap.map (·.push b)) t
+        advance stepper input running interrupt supply gas (cap.map (·.push b)) t
     | .ok (.notice tag, t) => .impure (.notice tag) fun _ =>
-      advance stepper input running interrupt gas cap t
+      advance stepper input running interrupt supply gas cap t
     | .ok (.clear, t) => .impure .clearScreen fun _ =>
-      advance stepper input running interrupt gas cap t
+      advance stepper input running interrupt supply gas cap t
     | .ok (.tick, t) => .impure .checkBreak fun stop =>
       .pure (.next (running cap (if stop then interrupt t else t)))
     | .ok (.accept, t) => .pure (.next (input (cap.getD #[]).toList t))

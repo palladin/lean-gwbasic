@@ -4,12 +4,15 @@ import GWBasic.Proofs.Interactive.Format.Compare
 exponent 148 skipped the loop entirely, leaving all but the comparison
 budget available for the other direction. -/
 
-namespace GWBasic.Proofs.Interactive.Entry.Format
+namespace GWBasic.Proofs.Interactive.Entry
+
+both_images_in Scan.Extended
+namespace Format
 
 open GWBasic.AArch64
 open Kraken.AArch64 (XReg)
 open Spec.MBF
-open Packed
+open_packed
 
 variable {p : Precision} {x : Magnitude} {s t : CPU.State} {gas reserve : Nat}
 
@@ -31,7 +34,7 @@ private theorem decrease (regs : Number p x s) (h : Normal p x.m)
   obtain ⟨k, rfl⟩ := splitGas g 2
   rw [pc] at run
   rw [internal (step%L.scaleDown _), run]
-  segment_pc L.scaleDown_4 .. L.scaleDown_8
+  scan_segment L.scaleDown_4 .. L.scaleDown_8
   have step : Frame t (t.put .X16 (t.get .X16 + 1)) [.X16] := Frame.refl.put (by decide)
   refine ⟨_, _, by omega, rfl, ((link.weaken (by decide)).trans
     (fr.weaken (by decide))).trans (step.weaken (by decide)), next.frame step, ?_⟩
@@ -76,4 +79,7 @@ theorem down (fuel k : Nat) (regs : Number p x s) (test : Endpoint (upper p) s)
       exact ⟨g, u, by omega, run, fr.weaken (by decide), regs.frame fr, count,
         ⟨h, pos, by omega, by omega⟩, by omega, by omega, by omega⟩
 
-end GWBasic.Proofs.Interactive.Entry.Format
+end Format
+end_images
+
+end GWBasic.Proofs.Interactive.Entry

@@ -14,7 +14,7 @@ set_option maxHeartbeats 1500000
 
 /-!
 Darwin arm64. X25 points at 64 KiB of BASIC memory. X26 points at a
-separate, zeroed 8 KiB device area. All offsets are bytes from X26.
+zeroed device and scratch storage. All offsets are bytes from X26.
 
   0..15    saved X9, X11 while reading the next line
  16..31    file mode, EDIT length (256 disables capture)
@@ -25,8 +25,14 @@ separate, zeroed 8 KiB device area. All offsets are bytes from X26.
 152..207   terminal flags, previous CR, erase count, shortcut, pending key
 208..351   original and working Darwin termios
 352..391   key, pollfd, escape sequence, winsize
+392..399   prompt file operation (0 idle, 1 LOAD, 2 SAVE, 3 diagnostic)
+400..511   saved stack, symbols, text mode, keyboard and guest memory state
 512..2559  output bytes
+2560..2623 LOAD snapshot and saved pointers, SAVE row length and error
+2624..3167 destination path and temporary name (272 bytes each)
 4096..8191 file input
+8192..73727 temporary strings
+73728..77823 sparse guest bytes
 -/
 
 /-- Quoted data, including the NUL terminator expected by libSystem. -/
@@ -58,7 +64,7 @@ _main:
   add x29, sp, #144
   mov w19, w0
   mov x20, x1
-  mov x0, #18
+  mov x0, #35
   mov x1, #4096
   bl _calloc
   cbz x0, alloc_error
@@ -195,6 +201,7 @@ def messages : Kraken.AArch64.Program :=
   cstring "usage_text" usage ++
   cstring "help_text" (usage ++
     "No file opens the prompt. SYSTEM exits. Use - for a listing on stdin.\n" ++
+    "F1 LIST, F2 RUN, F3 LOAD and F4 SAVE. Prompt files are numbered ASCII text.\n" ++
     "--steps limits statements in a file. The default is unlimited.") ++
   cstring "help_option" "--help" ++ cstring "steps_option" "--steps" ++
   cstring "allocation" "workspace" ++ cstring "terminal" "terminal" ++
@@ -202,6 +209,7 @@ def messages : Kraken.AArch64.Program :=
   cstring "source_message" "%s: Source line %zu: %s\n" ++
   cstring "overflow_message" "Line buffer overflow" ++
   cstring "direct_message" "Direct statement in file" ++
+  cstring "disk_message" "Truncated or unsupported tokenized BASIC file" ++
   cstring "ascii_message" "Expected ASCII text"
 
 end GWBasic.AArch64.Native

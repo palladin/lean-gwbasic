@@ -2,12 +2,16 @@ import GWBasic.Proofs.Interactive.Addition.Bounds
 
 /-! The alignment loop doubles a divisor at most 63 times. Farther operands contribute only a sticky bit. -/
 
-namespace GWBasic.Proofs.Interactive.Entry.Arithmetic
+namespace GWBasic.Proofs.Interactive.Entry
+
+both_images_in Scan.Extended
+namespace Arithmetic
 
 open GWBasic.Core GWBasic.AArch64
 open Kraken.AArch64 (XReg)
 open Spec (BinaryOp NumericType Value)
-open Spec.MBF Spec.MBF.Add Packed
+open Spec.MBF Spec.MBF.Add
+open_packed
 
 variable {s t : CPU.State} {p : Precision} {gas n : Nat} {neg : Bool} {x : Magnitude}
 
@@ -19,14 +23,14 @@ private theorem power {d j : Nat} (count : (s.get .X7).toNat = d)
       Frame s t [.X7,.X19] ∧ (t.get .X19).toNat = 2^(j+d) := by
   induction d generalizing j s with
   | zero =>
-    execute_pc L.sumPower .. L.sumPower_4
+    scan_pc L.sumPower .. L.sumPower_4
     rw [ite_eq_left (by simp [compared_eq]; rw [← BitVec.toNat_inj,count]; rfl)]
     exact ⟨_,rfl,Frame.refl.cmp,div⟩
   | succ d ih =>
     rw [show gas+2+5*(d+1) = gas+2+5*d+5 by omega]
-    execute_pc L.sumPower .. L.sumPower_4
+    scan_pc L.sumPower .. L.sumPower_4
     rw [ite_eq_right (by simp [compared_eq]; rw [← BitVec.toNat_inj,count]; simp)]
-    execute_pc L.sumPower_8 .. L.sumPower_16
+    scan_pc L.sumPower_8 .. L.sumPower_16
     let a := ((compared s .X7 0).put .X19 (s.get .X19+s.get .X19)).put .X7 (s.get .X7-1)
     have fr : Frame s a [.X7,.X19] := by unfold a; keep_registers
     have d' : (a.get .X7).toNat = d := by
@@ -59,10 +63,10 @@ theorem alignRun {e f b : Nat} (high : (s.get .X14).toNat = e)
     rw [BitVec.toNat_sub,high,low]; omega
   unfold Spec.MBF.Add.align
   dsimp only
-  execute_pc L.sumAlign .. L.sumAlign_8
+  scan_pc L.sumAlign .. L.sumAlign_8
   by_cases far : e-f ≥ 64
   · rw [ite_eq_left (by simp [compared_ge,get_put,BitVec.le_def,diff]; omega),ite_eq_left far]
-    execute_pc L.sumDistant .. L.sumDistant_4
+    scan_pc L.sumDistant .. L.sumDistant_4
     refine ⟨_,_,by omega,rfl,?_,?_,?_⟩
     · keep_registers
     · simp [get_put]
@@ -78,7 +82,7 @@ theorem alignRun {e f b : Nat} (high : (s.get .X14).toNat = e)
   rw [BitVec.shiftLeft_zero,eq]
   change ∃ g t, gas ≤ g ∧ exec _ pc%L.sumPower a = exec g pc%L.sumAligned t ∧ _
   rw [run]
-  execute_pc L.sumDivide .. L.sumDivide_8
+  scan_pc L.sumDivide .. L.sumDivide_8
   have val := fr.trans fu
   have mag : (u.get .X16).toNat = b := by rw [val.reg _ (by decide),man]
   refine ⟨_,_,by omega,rfl,?_,?_,?_⟩
@@ -87,4 +91,7 @@ theorem alignRun {e f b : Nat} (high : (s.get .X14).toNat = e)
   · rw [nonzero]
     simp only [get_put,ite_true,reduceCtorEq,ite_false,mod_msub,mag,div]
 
-end GWBasic.Proofs.Interactive.Entry.Arithmetic
+end Arithmetic
+end_images
+
+end GWBasic.Proofs.Interactive.Entry

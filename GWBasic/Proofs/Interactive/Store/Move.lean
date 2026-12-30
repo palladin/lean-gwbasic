@@ -2,6 +2,8 @@ import GWBasic.Proofs.Interactive.Store.Backward
 
 namespace GWBasic.Proofs.Interactive.Entry.Store
 
+both_images
+
 open GWBasic.AArch64
 open Kraken.AArch64 (XReg)
 
@@ -49,7 +51,7 @@ theorem move (gas reserve : Nat) (budget : reserve + 7 + 8*bs.length ≤ gas)
   rw [ite_eq_right (mt eq.mp same), show k+5+8*bs.length = k+4+8*bs.length+1 by omega, more (step%L.resize_32 _)]
   by_cases grow : i < a
   · rw [ite_eq_left (lt.mpr grow), show k+4+8*bs.length = k+2+8*bs.length+2 by omega]
-    execute_pc L.shiftRight .. L.shiftRight_4
+    store_pc L.shiftRight .. L.shiftRight_4
     let v := u.put .X19 (u.get .X8)
     have frame : Frame s v moveRegs := fr.put (by decide)
     obtain ⟨t, run, moved⟩ := shiftRight (s := v) k (by omega : i ≤ a) (by omega)
@@ -63,5 +65,7 @@ theorem move (gas reserve : Nat) (budget : reserve + 7 + 8*bs.length ≤ gas)
     obtain ⟨t, run, moved⟩ := shiftLeft.run (s := u) (k+1) (by omega : a ≤ i) (by omega) src dst limit buf
     refine ⟨k, t, by omega, ?_, Moved.ofWrites ((moved.weaken (by decide)).before fr) (by omega)⟩
     exact run.trans (more (step%L.moreLeft_8 t))
+
+end_images
 
 end GWBasic.Proofs.Interactive.Entry.Store

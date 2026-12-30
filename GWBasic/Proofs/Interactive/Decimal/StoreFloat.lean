@@ -4,12 +4,15 @@ import GWBasic.Proofs.Interactive.Packed.Encoding
 /-! Final storage of a positive single or double, including zero and
 the saturated value after an overflow warning. -/
 
-namespace GWBasic.Proofs.Interactive.Entry.Scan.Decimal
+namespace GWBasic.Proofs.Interactive.Entry.Scan
+
+both_images
+namespace Decimal
 
 open GWBasic.AArch64 GWBasic.Core
 open Kraken.AArch64 (XReg)
 open Spec.MBF (Precision Magnitude)
-open Packed (Number Normal Storable)
+open GWBasic.Proofs.Interactive.Entry.Packed (Number Normal Storable)
 
 variable {w : Environment} {n i gas reserve : Nat} {xs out : List UInt8}
   {s t : CPU.State} {prec : Precision} {x : Magnitude}
@@ -38,7 +41,7 @@ def tag (prec : Precision) : UInt8 := match prec with
 theorem float_tag (code : s.get .X15 = widthCode prec) (gas : Nat) :
     ∃ g t, gas ≤ g ∧ Frame s t [.X1] ∧ CPU.byte (t.get .X1) = tag prec ∧
       exec (gas+4) pc%L.storeLiteral s = exec g pc%L.emitLiteral t := by
-  execute_pc L.storeLiteral .. L.storeLiteral_8
+  scan_pc L.storeLiteral .. L.storeLiteral_8
   cases prec with
   | single =>
     rw [ite_eq_left (by simp [compared_eq, get_put, code, widthCode])]
@@ -53,7 +56,7 @@ theorem float_tag (code : s.get .X15 = widthCode prec) (gas : Nat) :
 
 theorem store_float (h : Tape w n i xs out false s) (regs : Number prec x s)
     (ok : Storable prec x) (sign : s.get .X23 = 0)
-    (room : out.length + 9 + 9*xs.length ≤ 4095)
+    (room : out.length + 9 + 9*xs.length ≤ 4095) (_ : x.m % 256 = 0)
     (fuel : reserve + 4 + allowance xs + 90 ≤ gas) :
     Written w n out xs reserve (Spec.MBF.pack prec false x, false) (exec gas pc%L.storeLiteral s) := by
   obtain ⟨k, rfl⟩ := splitGas gas 4
@@ -71,4 +74,7 @@ theorem store_float (h : Tape w n i xs out false s) (regs : Number prec x s)
   refine ⟨_, ⟨j, g, u, ?_, by omega, go⟩, run⟩
   rw [eq]; exact ready
 
-end GWBasic.Proofs.Interactive.Entry.Scan.Decimal
+end Decimal
+end_images
+
+end GWBasic.Proofs.Interactive.Entry.Scan

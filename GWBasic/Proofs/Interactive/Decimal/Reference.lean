@@ -3,7 +3,10 @@ import GWBasic.Proofs.Interactive.Decimal.Digits
 /-! A line reference is stored as decimal text. The 128-bit accumulator
 is irrelevant on this path, even for a reference with 255 digits. -/
 
-namespace GWBasic.Proofs.Interactive.Entry.Scan.Decimal
+namespace GWBasic.Proofs.Interactive.Entry.Scan
+
+both_images
+namespace Decimal
 
 open GWBasic.AArch64 GWBasic.Core
 open Kraken.AArch64 (XReg)
@@ -106,12 +109,12 @@ private theorem zero_byte (h : Tape w n i xs out target s)
     simp [t, get_put, get_write, h.limit]
   have next : Tape w n i xs (out ++ [48]) target t := by
     refine ⟨⟨transfer work rfl ?_ limit, limit, ?_, ?_, ?_,
-      (h.protectedBytes.write (b := 48) (Nat.le_trans w.low (by decide)) h.room (.inr (by have := w.low; omega))).same rfl⟩, h.legal, h.bound,
+      (h.protectedBytes.write (b := 48) (Nat.le_trans w.low (by decide)) h.room (.inr (by have := w.low; omega))).same rfl, h.notVal⟩, h.legal, h.bound,
       by simpa using room, input, h.staged.push h.room 48, ?_, ?_, ?_⟩
     all_goals simp [t, addr, get_put, get_write, h.direct, h.column, h.number, h.source, h.flag,
       BitVec.ofNat_add, BitVec.add_assoc]
   refine ⟨i, gas, t, next, Nat.le_refl _, ?_⟩
-  execute_pc L.lineReference_12 .. L.lineReference_28
+  scan_pc L.lineReference_12 .. L.lineReference_28
   simp [get_put, get_write, h.dest, small_mask h.room, t, addr]
   rfl
 
@@ -121,15 +124,15 @@ theorem line_reference (h : Gap w n i xs (out ++ stage none ds) true s)
     Reached w n xs (out ++ reference ds) true pc%L.scan gas (exec (gas+14) pc%L.literalTailCheck s) := by
   have point : s.get .X8 = 0 := regs.point
   have flag : s.get .X12 = 1 := h.look.flag
-  execute_pc L.literalTailCheck .. L.literalTailCheck_4
+  scan_pc L.literalTailCheck .. L.literalTailCheck_4
   rw [ite_eq_right (by simp [compared_eq, point])]
-  execute_pc L.literalTailCheck_8 .. L.literalTailCheck_12
+  scan_pc L.literalTailCheck_8 .. L.literalTailCheck_12
   rw [ite_eq_left (by simp [compared_eq, get_compared, flag])]
   let t := compared (compared s .X8 0) .X12 0
   have tape : Tape w n i xs (out ++ stage none ds) true (reset t) :=
     h.saved.keep rfl (fun _ _ => rfl)
   have same := same_cursor h.look (regs.keep (Nat.le_add_right _ _) (fun _ _ => rfl))
-  execute_pc L.lineReference .. L.lineReference_8
+  scan_pc L.lineReference .. L.lineReference_8
   simp only [BitVec.shiftLeft_zero]
   have ready := tape.cmp .X3 ((reset t).get .X23)
   by_cases zero : (strip ds).length = 0
@@ -143,4 +146,7 @@ theorem line_reference (h : Gap w n i xs (out ++ stage none ds) true s)
     rw [ite_eq_left (by simp [compared_eq, get_compared, get_put, ne]), reference, ite_eq_right zero]
     exact ⟨i, gas+7, _, ready, by omega, rfl⟩
 
-end GWBasic.Proofs.Interactive.Entry.Scan.Decimal
+end Decimal
+end_images
+
+end GWBasic.Proofs.Interactive.Entry.Scan

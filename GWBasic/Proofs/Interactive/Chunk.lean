@@ -15,7 +15,8 @@ variable {w : Environment} {n i gas reserve : Nat} {xs out : List UInt8}
 
 def allowance (xs : List UInt8) := 3072 * xs.length
 
-def warning (run : Cycle Model.State) := output "Overflow\r\n".toUTF8.data.toList run
+both_images
+def warning (run : Outcome) := output "Overflow\r\n".toUTF8.data.toList run
 
 /-- After REM or DATA the assembly can retain the previous mode.
 No following input, or a colon that resets both modes, makes the
@@ -27,10 +28,10 @@ def ModeOK (expected actual : Bool) (tail : List UInt8) : Prop :=
 corresponding instruction sequence must reach the top of the scanner
 with precisely those bytes staged and the same line-reference mode. -/
 def Chunk (w : Environment) (n : Nat) (b : UInt8) (xs out : List UInt8)
-    (target : Bool) (reserve : Nat) (run : Cycle Model.State) : Prop :=
+    (target : Bool) (reserve : Nat) (run : Outcome) : Prop :=
   ∃ (ts : Spec.Code) (tail : List UInt8) (overflow : Bool),
     tail.length ≤ xs.length ∧ chunk target (char b) (chars xs) = (ts, chars tail, overflow) ∧
-    ∃ (actual : Bool) (rest : Cycle Model.State),
+    ∃ (actual : Bool) (rest : Outcome),
       ModeOK (nextMode target (char b) ts (chars tail)) actual tail ∧
       Reached w n tail (out ++ ts.flatMap tokenBytes) actual
         pc%L.scan (reserve + 4 + allowance tail) rest ∧
@@ -162,6 +163,8 @@ theorem quoted : Handler pc%L.quoted := by
     unfold allowance at *
     rw [List.length_cons] at enough
     omega
+
+end_images
 
 theorem one (words : Handler pc%L.word) (radix : Handler pc%L.basedPrefix) (number : Handler pc%L.decimal)
     (h : Tape w n i (b :: xs) out target s)

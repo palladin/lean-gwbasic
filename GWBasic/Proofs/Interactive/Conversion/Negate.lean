@@ -3,13 +3,16 @@ import GWBasic.Proofs.Interactive.Conversion.Warnings
 /-! Flipping the sign preserves the significand. Zero stays zero, and
 the single exceptional integer is promoted before returning. -/
 
-namespace GWBasic.Proofs.Interactive.Entry.Conversion
+namespace GWBasic.Proofs.Interactive.Entry
+
+both_images_in Scan.Extended
+namespace Conversion
 
 open GWBasic.AArch64
 open Kraken.AArch64 (XReg)
 open Spec (NumericType Value Evaluation)
 open Spec.MBF
-open Packed
+open_packed
 
 variable {s t : CPU.State} {v : Value} {kind : NumericType} {p : Precision}
   {x : Magnitude} {gas n : Nat} {neg : Bool} {rs : List XReg}
@@ -21,7 +24,7 @@ private theorem flipBits (p : Precision) (bits : Nat) (nz : bits / 2^p.width ≠
   simp [unpack, sign, Nat.xor_div_two_pow, Nat.xor_mod_two_pow, high,
     Nat.testBit_xor, bne, show (bits / 2^p.width == 0) = false by simpa using nz]
 
-private theorem isZero (h : Holds s v) (zero : s.get .X17 = 0) : v.negate = v := by
+theorem isZero (h : Holds s v) (zero : s.get .X17 = 0) : v.negate = v := by
   cases v with
   | integer z =>
     have mag : (s.get .X17).toNat = z.toInt.natAbs := h.2.2
@@ -30,7 +33,7 @@ private theorem isZero (h : Holds s v) (zero : s.get .X17 = 0) : v.negate = v :=
     have eq : z = 0 := by rw [← Int16.toInt_inj]; change z.toInt = 0; omega
     subst z; decide
   | single f | double f =>
-    have mag := Number.mantissa h.2
+    have mag := GWBasic.Proofs.Interactive.Entry.Packed.Number.mantissa h.2
     rw [zero] at mag
     simp [unpack, Precision.width] at mag
     rw [Value.negate, ite_eq_left]
@@ -40,7 +43,7 @@ private theorem isZero (h : Holds s v) (zero : s.get .X17 = 0) : v.negate = v :=
     simp [Nat.shiftRight_eq_div_pow]
     split at mag <;> simp at mag <;> omega
 
-private theorem flipSign (h : Holds s v) (nz : s.get .X17 ≠ 0)
+theorem flipSign (h : Holds s v) (nz : s.get .X17 ≠ 0)
     (small : v ≠ .integer (-32768))
     (fr : Frame s t [.X0,.X23]) (sg : t.get .X23 = 1 - s.get .X23) :
     Holds t v.negate := by
@@ -72,24 +75,24 @@ private theorem flipSign (h : Holds s v) (nz : s.get .X17 ≠ 0)
     have nonzero : f.bits.toNat / 2^Precision.single.width ≠ 0 := by
       intro eq
       apply nz
-      rw [← BitVec.toNat_inj, Number.mantissa h.2]; simp [unpack, eq]
+      rw [← BitVec.toNat_inj, GWBasic.Proofs.Interactive.Entry.Packed.Number.mantissa h.2]; simp [unpack, eq]
     obtain ⟨num, sign⟩ := flipBits _ _ nonzero
     rw [Value.negate, ite_eq_right (by rw [beq_iff_eq, ← UInt32.toNat_inj,
       UInt32.toNat_shiftRight, Nat.shiftRight_eq_div_pow]; exact nonzero)]
     simp only [Holds, Value.negative, UInt32.toNat_xor]
     rw [show (0x800000 : UInt32).toNat = 2^(Precision.single.width-1) from rfl, num, sign]
-    exact ⟨sg, Number.frame h.2 fr (by decide)⟩
+    exact ⟨sg, GWBasic.Proofs.Interactive.Entry.Packed.Number.frame h.2 fr (by decide)⟩
   | double f =>
     have nonzero : f.bits.toNat / 2^Precision.double.width ≠ 0 := by
       intro eq
       apply nz
-      rw [← BitVec.toNat_inj, Number.mantissa h.2]; simp [unpack, eq]
+      rw [← BitVec.toNat_inj, GWBasic.Proofs.Interactive.Entry.Packed.Number.mantissa h.2]; simp [unpack, eq]
     obtain ⟨num, sign⟩ := flipBits _ _ nonzero
     rw [Value.negate, ite_eq_right (by rw [beq_iff_eq, ← UInt64.toNat_inj,
       UInt64.toNat_shiftRight, Nat.shiftRight_eq_div_pow]; exact nonzero)]
     simp only [Holds, Value.negative, UInt64.toNat_xor]
     rw [show (0x80000000000000 : UInt64).toNat = 2^(Precision.double.width-1) from rfl, num, sign]
-    exact ⟨sg, Number.frame h.2 fr (by decide)⟩
+    exact ⟨sg, GWBasic.Proofs.Interactive.Entry.Packed.Number.frame h.2 fr (by decide)⟩
 
 verify_pc L.negate .. L.negate_44
 
@@ -112,7 +115,7 @@ private theorem minimum (fmt : s.get .X15 = 2) (mag : s.get .X17 = 32768)
   rw [fr.ret, show CPU.returnPC a .X30 = pc%L.negate_44 by simp [CPU.returnPC, a, get_put]; rfl] at step
   obtain ⟨j, rfl⟩ := splitGas l 1
   change exec (gas+352) pc%L.convert a = exec (k+345) pc%L.promoteInteger b at run
-  execute_pc L.negate_36 .. L.negate_40
+  scan_pc L.negate_36 .. L.negate_40
   rw [run, step, more (step%L.negate_44 _)]
   exact ⟨j, t, by omega, rfl, (prior.weaken (by decide)).trans (ft.weaken (by decide)), val⟩
 
@@ -133,12 +136,12 @@ private theorem min_iff (h : Holds s v) :
 theorem negate (h : Holds s v) (gas : Nat) :
     ∃ g t, gas ≤ g ∧ exec (gas+363) pc%L.negate s = exec g pc%L.atomEnd t ∧
       Frame s t negRegs ∧ Holds t v.negate := by
-  execute_pc L.negate .. L.negate_4
+  scan_pc L.negate .. L.negate_4
   by_cases zero : s.get .X17 = 0
   · rw [ite_eq_left (by simp [compared_eq, zero]), isZero h zero]
     exact ⟨_, _, by omega, rfl, Frame.refl.cmp, h.frame (Frame.refl (rs := [])).cmp⟩
   rw [ite_eq_right (by rw [compared_eq, beq_iff_eq]; exact zero)]
-  execute_pc L.negate_8 .. L.negate_20
+  scan_pc L.negate_8 .. L.negate_20
   simp only [get_put, get_compared, BitVec.shiftLeft_zero, ite_true, ite_false, reduceCtorEq]
   let a := compared (((compared s .X17 0).put .X0 1).put .X23 (1 - s.get .X23)) .X15 2
   have fa : Frame s a [.X0,.X23] := ((Frame.refl.cmp.put (by decide)).put (by decide)).cmp
@@ -150,7 +153,7 @@ theorem negate (h : Holds s v) (gas : Nat) :
     exact ⟨_, _, by omega, rfl, fa.weaken (by decide),
       flipSign h zero (fun eq => int ((min_iff h).mpr eq).1) fa sga⟩
   rw [ite_eq_right (by simp [a, compared_eq, get_put, get_compared, int])]
-  execute_pc L.negate_24 .. L.negate_32
+  scan_pc L.negate_24 .. L.negate_32
   simp only [get_put, ite_true]
   let b := compared (a.put .X0 32768) .X17 32768
   have fb : Frame s b [.X0,.X23] := (fa.put (by decide)).cmp
@@ -168,4 +171,7 @@ theorem negate (h : Holds s v) (gas : Nat) :
     ((fb.reg _ (by decide)).trans min) (by rw [sgb, h.1]; rfl) gas
   exact ⟨g, t, fuel, step, (fb.weaken (by decide)).trans ft, val⟩
 
-end GWBasic.Proofs.Interactive.Entry.Conversion
+end Conversion
+end_images
+
+end GWBasic.Proofs.Interactive.Entry

@@ -61,7 +61,7 @@ def text (s : String) : Kraken.AArch64.Program :=
 
 /-- X14 begins the upper-case word, X6 holds its length and X3 the
 destination cursor. Replacing the spelling reclaims the extra bytes. -/
-def recognise : Kraken.AArch64.Program :=
+def recogniseFrom (keywords : List Keyword) : Kraken.AArch64.Program :=
   keywords.flatMap fun (kw : Keyword) =>
     let next := "scan_after_" ++ kw.word
     ⸨prog|
@@ -82,20 +82,26 @@ def recognise : Kraken.AArch64.Program :=
       b ❰kw.scanNext❱
     ❰next❱:⸩
 
-def dispatchKeywords : Kraken.AArch64.Program :=
+def dispatchKeywordsFrom (keywords : List Keyword) : Kraken.AArch64.Program :=
   keywords.flatMap fun (kw : Keyword) => ⸨prog|
     cmp x1, #❰Int64.ofNat kw.token.toNat❱
     b.eq ❰kw.entry❱⸩
 
-def listKeywords : Kraken.AArch64.Program :=
+def listKeywordsFrom (keywords : List Keyword) : Kraken.AArch64.Program :=
   keywords.flatMap fun (kw : Keyword) =>
     let next := "list_after_" ++ kw.word
+    let finish := if ["SEG","CHR","STRING","MID","STR","INKEY","SPC"].contains kw.word
+      then "listName" else "afterToken"
     ⸨prog|
       cmp x1, #❰Int64.ofNat kw.token.toNat❱
       b.ne ❰next❱⸩ ++
     text kw.word ++
     ⸨prog|
-      b afterToken
+      b ❰finish❱
     ❰next❱:⸩
+
+def recognise := recogniseFrom keywords
+def dispatchKeywords := dispatchKeywordsFrom keywords
+def listKeywords := listKeywordsFrom keywords
 
 end GWBasic.AArch64.Interpreter

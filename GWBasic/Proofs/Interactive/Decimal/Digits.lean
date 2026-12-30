@@ -3,7 +3,9 @@ import GWBasic.Proofs.Interactive.Decimal.Look
 /-! A common induction for decimal and exponent digits. Spaces between
 digits belong to the number. A final run of spaces is only inspected. -/
 
-namespace GWBasic.Proofs.Interactive.Entry.Scan.Decimal
+namespace GWBasic.Proofs.Interactive.Entry.Scan
+
+decimal_images
 
 open GWBasic.AArch64 GWBasic.Core
 open Kraken.AArch64 (XReg)
@@ -128,4 +130,6 @@ theorem DigitsLoop.run {pc scan stop dest inv} (loop : DigitsLoop pc scan stop d
         · rw [after]; exact byte
       · rw [List.append_nil]; exact loop.preserve fields (Nat.le_refl _) fr
 
-end GWBasic.Proofs.Interactive.Entry.Scan.Decimal
+end_images
+
+end GWBasic.Proofs.Interactive.Entry.Scan

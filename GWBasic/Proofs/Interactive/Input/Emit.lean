@@ -1,4 +1,6 @@
 import GWBasic.Proofs.Interactive.Control.Prompt
+import GWBasic.Proofs.Interactive.Input.Region
+import GWBasic.Proofs.Text.Output
 
 namespace GWBasic.Proofs.Interactive.Entry.Flow.Input
 
@@ -7,7 +9,6 @@ open Kraken.AArch64 (XReg)
 
 variable {m t : CPU.State} {gas budget : Nat}
 
-verify_pc L.emitPrompt .. L.questionMark_4
 verify_pc L.waitForInput .. L.waitForInput_16
 
 abbrev emitRegs : List XReg := [.X0,.X3,.X27,.X30]
@@ -29,6 +30,49 @@ theorem Prompt.keep (h : Prompt m text) (fr : Frame m t rs)
   exact ⟨i,bs,q,low,fit,mem.same fr.mem,(fr.reg _ (free _ (by decide))).trans a,
     (fr.reg _ (free _ (by decide))).trans b,(fr.reg _ (free _ (by decide))).trans c,eq⟩
 
+namespace Extended.Sending
+
+def region : Text.Block.Region where
+  cut pc := pc == textpc%L.waitForInput
+
+noncomputable abbrev exec := Text.Block.exec region
+
+theorem more {gas pc dst s t}
+    (h : Text.Block.atInstruction pc s = .ok (.internal, located dst t))
+    (inside : (region.cut pc || pc == Text.ImageIndex.pollPC) = false := by decide +kernel) :
+    exec (gas+1) pc s = exec gas dst t :=
+  Text.Block.more h inside (fun _ impossible => False.elim impossible)
+
+theorem device_put (s : CPU.State) (gas : Nat) :
+    exec (gas+1) textpc%L.device_put s =
+      .impure (.writeByte (CPU.byte (s.get .X0))) fun _ =>
+        exec gas (CPU.returnPC s .X30) s :=
+  Text.Block.put s gas (by decide +kernel)
+
+end Extended.Sending
+
+both_images_in Extended.Sending
+
+verify_pc L.emitPrompt .. L.questionMark_20
+
+private theorem question (s : CPU.State) (gas : Nat) :
+    ∃ t, Frame s t [.X0,.X30] ∧ exec (gas+6) pc%L.questionMark_8 s =
+      output [63,32] (exec gas pc%L.waitForInput t) := by
+  input_pc L.questionMark_8 .. L.questionMark_12
+  rw [device_put]
+  let a := (s.put .X0 63).put .X30 pc%L.questionMark_16
+  have link : CPU.returnPC a .X30 = pc%L.questionMark_16 := by
+    unfold CPU.returnPC a;rw [get_put,ite_eq_left rfl];rfl
+  have ch : CPU.byte (a.get .X0) = 63 := by simp [a,get_put];rfl
+  rw [ch,link]
+  refine ⟨(a.put .X0 32).put .X30 pc%L.waitForInput,by unfold a; keep_registers,?_⟩
+  have tail : exec (gas+3) pc%L.questionMark_16 a =
+      output [32] (exec gas pc%L.waitForInput ((a.put .X0 32).put .X30 pc%L.waitForInput)) := by
+    input_pc L.questionMark_16 .. L.questionMark_20
+    rw [device_put]
+    simp only [get_put,ite_true,reduceCtorEq,ite_false,CPU.returnPC];rfl
+  rw [tail];rfl
+
 private theorem emitBytes (mem : bytesAt m i bs) (fit : i+bs.length < 65536)
     (ptr : m.get .X3 = .ofNat 64 i) (last : m.get .X5 = .ofNat 64 (i+bs.length)) (gas : Nat) :
     ∃ t, exec (gas+2+8*bs.length) pc%L.emitPrompt m =
@@ -36,7 +80,7 @@ private theorem emitBytes (mem : bytesAt m i bs) (fit : i+bs.length < 65536)
   induction bs generalizing i m with
   | nil =>
     change ∃ t, exec (gas+2) pc%L.emitPrompt m = exec gas pc%L.questionMark t ∧ _
-    execute_pc L.emitPrompt .. L.emitPrompt_4
+    input_pc L.emitPrompt .. L.emitPrompt_4
     rw [ite_eq_left (by simp [compared_eq,ptr,last])]
     exact ⟨_,rfl,Frame.refl.cmp⟩
   | cons b bs ih =>
@@ -47,9 +91,9 @@ private theorem emitBytes (mem : bytesAt m i bs) (fit : i+bs.length < 65536)
         Nat.mod_eq_of_lt (by omega),Nat.mod_eq_of_lt (by omega)]
       omega
     rw [Nat.mul_succ,← Nat.add_assoc]
-    execute_pc L.emitPrompt .. L.emitPrompt_4
+    input_pc L.emitPrompt .. L.emitPrompt_4
     rw [ite_eq_right (by simp [compared_eq]; exact ne)]
-    execute_pc L.emitPrompt_8 .. L.emitPrompt_16
+    input_pc L.emitPrompt_8 .. L.emitPrompt_16
     let a := (((compared m .X3 (m.get .X5)).put .X27 (mask (m.get .X3))).put
       .X0 (CPU.widen (m.read (mask (m.get .X3))))).put .X30 pc%L.emitPrompt_20
     let u := a.put .X3 (a.get .X3+1)
@@ -72,8 +116,6 @@ private theorem emitBytes (mem : bytesAt m i bs) (fit : i+bs.length < 65536)
     rw [more (step%L.emitPrompt_20 _),more (step%L.emitPrompt_24 _)]
     exact run
 
-private theorem question : Message pc%L.questionMark_8 pc%L.waitForInput [63,32] := by emit_bytes
-
 theorem emit (h : Prompt m text) (lo : budget+590000 ≤ gas) :
     ∃ g t, budget ≤ g ∧ exec gas pc%L.emitPrompt m =
       output (encoded text) (exec g pc%L.waitForInput t) ∧ Frame m t emitRegs := by
@@ -89,14 +131,16 @@ theorem emit (h : Prompt m text) (lo : budget+590000 ≤ gas) :
     exact ⟨k+6,_,by omega,rfl,fr.cmp⟩
   | true =>
     rw [ite_eq_right (by decide)]
-    obtain ⟨u,keep,out⟩ := question.frame (compared t .X6 44) k
+    obtain ⟨u,keep,out⟩ := question (compared t .X6 44) k
     exact ⟨k,u,by omega,congrArg (output bs) out,fr.cmp.trans (keep.weaken (by decide))⟩
+
+end_images
 
 theorem waitForInput (m : CPU.State) (gas : Nat) :
     ∃ t, exec (gas+7) pc%L.waitForInput m =
       .pure (.next (Model.State.input ⟨.editing,[]⟩ t)) ∧
       t.mem = (m.write 876 1).mem ∧ t.get .X9 = m.get .X9 ∧ t.get .X11 = m.get .X11 := by
-  execute_pc L.waitForInput .. L.waitForInput_16
+  input_pc L.waitForInput .. L.waitForInput_16
   rw [exec,accept]
   simp only [get_put,ite_true,show mask 876 = 876 from rfl,show CPU.byte 1 = 1 from rfl]
   have loc (pc : Int64) (a : CPU.State) (r : XReg) : (located pc a).get r = a.get r := rfl

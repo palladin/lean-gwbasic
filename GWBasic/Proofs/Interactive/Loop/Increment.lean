@@ -34,7 +34,7 @@ private theorem loadStep (params : Stack.Parameters c m i j kind)
 
 abbrev addRegs : List XReg := .X6 :: Arithmetic.regs
 
-private theorem move (h : Holds m v) :
+theorem move (h : Holds m v) :
     Other ((((m.put .X3 (m.get .X23)).put .X5 (m.get .X15)).put .X7 (m.get .X14)).put .X16
       (m.get .X17)) v := by
   refine ⟨by simp [get_put,h.1],by simp [get_put,h.width_eq],?_,?_⟩

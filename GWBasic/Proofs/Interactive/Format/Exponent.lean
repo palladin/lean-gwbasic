@@ -2,12 +2,15 @@ import GWBasic.Proofs.Interactive.Format.Scientific
 
 /-! E or D, the sign, and two decimal digits. -/
 
-namespace GWBasic.Proofs.Interactive.Entry.Format
+namespace GWBasic.Proofs.Interactive.Entry
+
+both_images_in Scan.Extended
+namespace Format
 
 open GWBasic.AArch64
 open Kraken.AArch64 (XReg)
 open Spec.MBF
-open Packed (Number Normal Storable)
+open_packed
 
 variable {p : Precision} {x : Magnitude} {s t : CPU.State} {gas reserve : Nat}
 
@@ -29,7 +32,7 @@ private theorem putMarker (code : s.get .X15 = widthCode p) (pos : s.get .X19 = 
     (lt : a < 65536) (gas : Nat) :
     ∃ g t, gas ≤ g ∧ segment (gas+7) pc%L.expMarker s = segment g pc%L.writeMarker_12 t ∧
       Wrote s t a [if p == .single then 69 else 68] suffixRegs := by
-  segment_pc L.expMarker .. L.expMarker_8
+  scan_segment L.expMarker .. L.expMarker_8
   let r := compared (s.put .X0 69) .X15 4
   have fr : Frame s r [.X0] := (Frame.refl.put (by decide)).cmp
   cases p with
@@ -52,17 +55,17 @@ private theorem absPower (val : s.get .X16 = bias power) (lt : power.natAbs < 10
   have num : (s.get .X16).toNat = (128+power).toNat := by rw [val, bias_nat (by omega) (by omega)]
   have neg : 128#64 ≤ s.get .X16 ↔ 0 ≤ power := by
     rw [BitVec.le_def, num]; change 128 ≤ _ ↔ _; omega
-  segment_pc L.writeMarker_12 .. L.writeMarker_16
+  scan_segment L.writeMarker_12 .. L.writeMarker_16
   by_cases small : power < 0
   · rw [ite_eq_left (by simp [compared_ge, neg, small]), ite_eq_left small]
-    segment_pc L.expMinus .. L.expMinus_8
+    scan_segment L.expMinus .. L.expMinus_8
     refine ⟨_, rfl, ?_, ?_, ?_⟩
     · keep_registers
     · simp [get_put, get_compared, ← BitVec.toNat_inj, BitVec.toNat_sub, num]
       omega
     · rw [get_put, ite_eq_left rfl]; rfl
   · rw [ite_eq_right (by simp [compared_ge, neg, small]), ite_eq_right small]
-    segment_pc L.writeMarker_20 .. L.writeMarker_28
+    scan_segment L.writeMarker_20 .. L.writeMarker_28
     refine ⟨_, rfl, ?_, ?_, ?_⟩
     · keep_registers
     · simp [get_put, get_compared, ← BitVec.toNat_inj, BitVec.toNat_sub, num]
@@ -80,7 +83,7 @@ private theorem decimalPair (val : s.get .X16 = .ofNat 64 n) (lt : n < 100)
       rw [val]; exact Display.divNat (by omega) (by decide : 10 < 2^64)
     have rem : s.get .X16 - BitVec.ofNat 64 (n/10) * 10#64 = .ofNat 64 (n%10) := by
       rw [val]; exact Display.modNat (by omega) (by decide : 10 < 2^64)
-    segment_pc L.expSign_12 .. L.expSign_24
+    scan_segment L.expSign_12 .. L.expSign_24
     refine ⟨_, rfl, ?_, ?_, ?_⟩
     · keep_registers
     · simp [get_put, div, rem]
@@ -90,7 +93,7 @@ private theorem decimalPair (val : s.get .X16 = .ofNat 64 n) (lt : n < 100)
   obtain ⟨u, run, fr, rem, tens⟩ := prep
   obtain ⟨v, put, wr⟩ := emit9432 ((fr.reg _ (by decide)).trans pos) (by omega) tens (gas+5)
   rw [run, put]
-  segment_pc L.expSign_40 .. L.expSign_44
+  scan_segment L.expSign_40 .. L.expSign_44
   let t := v.put .X0 (v.get .X16+48)
   have last : Frame v t [.X0] := Frame.refl.put (by decide)
   have low : CPU.byte (t.get .X0) = digit (n%10) := by
@@ -120,10 +123,10 @@ theorem exponent (code : s.get .X15 = widthCode p) (pos : s.get .X19 = .ofNat 64
 abbrev layoutRegs : List XReg := [.X0,.X3,.X16,.X19,.X20,.X22,.X27,.X30]
 
 theorem scientificLayout (src : Input i cs s) (ne : cs ≠ []) (len : cs.length ≤ 16)
-    (code : s.get .X15 = widthCode p) (pos : s.get .X19 = 64512)
+    (code : s.get .X15 = widthCode p) (pos : s.get .X19 = 65408)
     (val : s.get .X16 = bias power) (lt : power.natAbs < 100) (gas : Nat) :
     ∃ g t, gas ≤ g ∧ segment (gas+162) pc%L.scientific s = segment g pc%L.formatDone t ∧
-      Wrote s t 64512 (encoded (scientific p cs power)) layoutRegs ∧ t.get .X3 = 0 := by
+      Wrote s t 65408 (encoded (scientific p cs power)) layoutRegs ∧ t.get .X3 = 0 := by
   obtain ⟨g, u, fuel, body, wr, row⟩ := scientificBody src ne len pos (gas+27)
   obtain ⟨m, rfl⟩ := splitGas g 27
   have norm := (fixed_text (power := 1) src.digits ne len (by decide) (by omega)).bound
@@ -133,4 +136,7 @@ theorem scientificLayout (src : Input i cs s) (ne : cs ≠ []) (len : cs.length 
   exact ⟨l, t, by omega, body.trans run, (wr.weaken (by decide)).join (w.weaken (by decide)),
     (w.reg _ (by decide)).trans row⟩
 
-end GWBasic.Proofs.Interactive.Entry.Format
+end Format
+end_images
+
+end GWBasic.Proofs.Interactive.Entry

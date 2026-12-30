@@ -1,10 +1,13 @@
-import GWBasic.Proofs.AArch64.State
+import GWBasic.Proofs.Text.Shared
 
 /-! The two-limb decimal accumulator. Beyond the MBF exponent range
 the exact high bits no longer matter. The high bit of X21 must stay
 set even if the next multiplication would wrap. -/
 
-namespace GWBasic.Proofs.Interactive.Entry.Scan.Decimal
+namespace GWBasic.Proofs.Interactive.Entry.Scan
+
+both_images
+namespace Decimal
 
 open GWBasic.AArch64
 
@@ -97,4 +100,7 @@ theorem Coefficient.step {lo hi d : Word} {n : Nat}
     rw [too_large _ _ (Nat.le_trans le big)]
     exact too_large _ _ (by decide +kernel)
 
-end GWBasic.Proofs.Interactive.Entry.Scan.Decimal
+end Decimal
+end_images
+
+end GWBasic.Proofs.Interactive.Entry.Scan

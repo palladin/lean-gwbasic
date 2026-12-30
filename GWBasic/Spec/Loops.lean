@@ -89,17 +89,23 @@ where
           | _ => report device st current.line .syntaxError
   termination_by stack.length
 
+/-- Check the matching NEXT before assigning the initial value. Text mode
+can also reject a reserved word in the optional counter position. -/
+def enterLoop (device : Device) (s : State) (next : Cursor) (h : Header)
+    (invalid : Code → Bool := fun _ => false) :=
+  match findNext next with
+  | none => report device s next.line .forWithoutNext
+  | some exit =>
+    if invalid exit.body then report device s exit.line .syntaxError else
+    let name := (variable? exit.body).map Prod.fst
+    if name.any (· != h.name) then report device s exit.line .nextWithoutFor
+    else
+      let counter : Counter := ⟨h.name, h.bound, h.stride, next, exit⟩
+      let s := store { s with stack := .loop counter :: s.stack } h.name h.start
+      if pastLimit h.start h.bound h.stride then iterate device s exit
+      else advance device s next
+
 def startLoop (device : Device) (s : State) (next : Cursor) (args : Code) :=
-  evaluate device s next.line (header s args) fun s h =>
-    match findNext next with
-    | none => report device s next.line .forWithoutNext
-    | some exit =>
-      let name := (variable? exit.body).map Prod.fst
-      if name.any (· != h.name) then report device s exit.line .nextWithoutFor
-      else
-        let counter : Counter := ⟨h.name, h.bound, h.stride, next, exit⟩
-        let s := store { s with stack := .loop counter :: s.stack } h.name h.start
-        if pastLimit h.start h.bound h.stride then iterate device s exit
-        else advance device s next
+  evaluate device s next.line (header s args) fun s h => enterLoop device s next h
 
 end GWBasic.Spec

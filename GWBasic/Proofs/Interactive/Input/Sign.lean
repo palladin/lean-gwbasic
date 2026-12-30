@@ -42,7 +42,7 @@ private theorem asAtom (sign : Option Bool) (ts : Code) :
       · subst c; cases sign <;> rfl
       cases sign <;> simp [parsedField,radix,atom,dot,comma]
 
-private theorem unsignedSpec (plain : ¬∃ ys, spaces xs = .char '+' :: ys)
+theorem unsignedSpec (plain : ¬∃ ys, spaces xs = .char '+' :: ys)
     (pos : ¬∃ ys, spaces xs = .char '-' :: ys) : Spec.field xs = atom false (spaces xs) := by
   rw [Spec.field]
   generalize spaces xs = ts at *
@@ -62,7 +62,7 @@ private theorem unsignedSpec (plain : ¬∃ ys, spaces xs = .char '+' :: ys)
       rfl
     | _ => rfl
 
-private theorem signedSpec {c : Char} (eq : spaces xs = .char c :: ys)
+theorem signedSpec {c : Char} (eq : spaces xs = .char c :: ys)
     (ch : c = if sign then '-' else '+') :
     Spec.field xs = if radix (spaces ys) then none else atom sign (spaces ys) := by
   subst c
@@ -71,7 +71,7 @@ private theorem signedSpec {c : Char} (eq : spaces xs = .char c :: ys)
   · exact asAtom (some false) (spaces ys)
   · exact asAtom (some true) (spaces ys)
 
-private theorem testRadix (ok : Store.CodeOK xs) :
+theorem testRadix (ok : Store.CodeOK xs) :
     head xs = 11 ∨ head xs = 12 ↔ radix xs = true := by
   cases xs with
   | nil => decide

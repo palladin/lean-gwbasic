@@ -86,7 +86,7 @@ theorem render (numbers : Numbers) : Render := by
     (sourceShape src) (tape.keep fr.mem) position (by omega)
   have kept := currentStored mem val ((fr.reg _ (by decide)).trans limit) fr.mem
   have text : l.text = (toString l.number ++ " ") ++ Spec.expand l.body := by
-    simp [Spec.Line.text, String.append_assoc]; rfl
+    simp [Spec.Line.text, valid.plain _ member, String.append_assoc]; rfl
   refine ⟨u, t, spare, ?_, saved.stored (by decide) kept, ?_, ?_, ?_, ?_⟩
   · rw [startLine, out, ← Trace.append, ← encoded_append, text]
   · intro r hr

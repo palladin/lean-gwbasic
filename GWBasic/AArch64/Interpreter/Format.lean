@@ -12,14 +12,20 @@ open Kraken.AArch64 Kraken.AArch64.Parser
 set_option maxRecDepth 8192
 set_option maxHeartbeats 2000000
 
-/-! Render a packed value into the workspace at 64512. X7 selects
+/-- STR$ may run while the expression stack contains pending operands.
+A 255-character line uses at most 1402 bytes at offsets 64000..65401.
+Keep both the output and the reverse digit buffer above that region. -/
+def formatStart : Int64 := 65408
+def formatDigitEnd : Int64 := 65504
+
+/-! Render a packed value into the workspace at formatStart. X7 selects
 PRINT (0) or LIST (1). Return the byte count in X6, the end in X19,
 and whether the text consists solely of decimal digits in X3. -/
 
 /-- Scale into [10^6, 10^7) or [10^15, 10^16). The comparison constants
 are the MBF predecessors of the endpoints with an empty carry byte.
 X16 tracks the decimal exponent biased by 128. -/
-def formatScale : Kraken.AArch64.Program := ⸨prog|
+def formatScaleWith (finish : Kraken.AArch64.Program) : Kraken.AArch64.Program := ⸨prog|
 format:
   mov x28, x30
   movz x3, #1
@@ -83,18 +89,20 @@ scaleUp:
   b lowerTest
 lowerDone:
   bl roundDisplay
-  bl nearest
+  bl nearest⸩ ++ finish ++ ⸨prog|
   movz x6, #7
   cmp x15, #4
   b.eq toDigits
   movz x6, #16⸩
+
+def formatScale := formatScaleWith []
 
 /-- Write the significant digits backwards down to the address in X8.
 Rounding a double can produce exactly 10^16. Add the final quotient
 back to the leading digit before trimming the zeroes in that case. -/
 def formatDigits : Kraken.AArch64.Program := ⸨prog|
 toDigits:
-  movz x21, #64768
+  movz x21, #❰formatDigitEnd❱
   mov x20, x21
   sub x8, x21, x6
   movz x0, #10
@@ -120,7 +128,7 @@ stripTrailing:
   b.eq stripTrailing
 testExponent:
   add x21, x21, #1
-  movz x19, #64512
+  movz x19, #❰formatStart❱
   add x0, x6, #128
   cmp x16, x0
   b.cs scientific
@@ -167,7 +175,7 @@ fixedTail:
   bl copyDigits
   b formatSuffix
 formatZero:
-  movz x19, #64512
+  movz x19, #❰formatStart❱
   movz x0, #48
   add x27, x25, w19, uxth
   strb w0, [x27]
@@ -186,7 +194,7 @@ appendSuffix:
   strb w0, [x27]
   add x19, x19, #1
 formatDone:
-  movz x0, #64512
+  movz x0, #❰formatStart❱
   sub x6, x19, x0
   ret x28⸩
 
@@ -251,7 +259,7 @@ copyDigits:
   ret
 putMagnitude:
   mov x28, x30
-  movz x20, #64512
+  movz x20, #❰formatStart❱
 putDigit:
   add x27, x25, w20, uxth
   ldrb w0, [x27]

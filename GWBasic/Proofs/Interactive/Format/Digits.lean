@@ -4,12 +4,15 @@ import GWBasic.Proofs.Interactive.Display.Scratch
 /-! Digit generation in the upper work area. This buffers the digits
 while keeping the output area and the expression stack untouched. -/
 
-namespace GWBasic.Proofs.Interactive.Entry.Format
+namespace GWBasic.Proofs.Interactive.Entry
+
+both_images_in Scan.Extended
+namespace Format
 
 open GWBasic.AArch64
 open Kraken.AArch64 (XReg)
 open Spec.MBF
-open Packed
+open_packed
 
 variable {p : Precision} {x : Magnitude} {s t : CPU.State} {gas reserve : Nat}
 
@@ -23,8 +26,8 @@ structure Input (i : Nat) (cs : List Char) (s : CPU.State) : Prop where
   stop : s.get .X21 = .ofNat 64 (i+cs.length)
   buf : bytesAt s i (glyphs cs)
   digits : Digits cs
-  lo : 64700 ≤ i
-  hi : i+cs.length ≤ 64768
+  lo : 65472 ≤ i
+  hi : i+cs.length ≤ 65504
 
 theorem Input.frame {rs} (h : Input i cs s) (fr : Frame s t rs)
     (keep : ∀ r ∈ [XReg.X20,.X21], r ∉ rs := by decide) : Input i cs t :=
@@ -49,9 +52,9 @@ variable {power : Int}
 
 private theorem initDigits (cnt : s.get .X6 = .ofNat 64 p.digits) (gas : Nat) :
     ∃ t, segment (gas+4) pc%L.toDigits s = segment gas pc%L.formatDigit t ∧
-      Frame s t [.X0,.X8,.X20,.X21] ∧ t.get .X21 = 64768 ∧ t.get .X20 = 64768 ∧
-        t.get .X8 = .ofNat 64 (64768-p.digits) ∧ t.get .X0 = 10 := by
-  segment_pc L.toDigits .. L.toDigits_12
+      Frame s t [.X0,.X8,.X20,.X21] ∧ t.get .X21 = 65504 ∧ t.get .X20 = 65504 ∧
+        t.get .X8 = .ofNat 64 (65504-p.digits) ∧ t.get .X0 = 10 := by
+  scan_segment L.toDigits .. L.toDigits_12
   refine ⟨_, rfl, ?_, ?_, ?_, ?_, ?_⟩
   · keep_registers
   all_goals simp [get_put, cnt]
@@ -59,14 +62,14 @@ private theorem initDigits (cnt : s.get .X6 = .ofNat 64 p.digits) (gas : Nat) :
 
 theorem digits (d : Decimal p n power s) (gas : Nat) :
     ∃ g t i, gas ≤ g ∧ segment (gas+263) pc%L.toDigits s = segment g pc%L.testExponent_4 t ∧
-      Scratch 64512 s t [.X1,.X2,.X3,.X4,.X5,.X6,.X7,.X9,.X10,.X11,.X12,.X13,.X15,.X16,
+      Scratch 65408 s t [.X1,.X2,.X3,.X4,.X5,.X6,.X7,.X9,.X10,.X11,.X12,.X13,.X15,.X16,
         .X23,.X24,.X28] ∧ Input i (significant p n) t ∧ significant p n ≠ [] ∧
       (significant p n).length ≤ p.digits := by
   let k := p.digits - 1
-  let i := 64768 - p.digits
+  let i := 65504 - p.digits
   have cnt := digitCount p
   have len : k+1 = p.digits := by unfold k; omega
-  have start : i+k+1 = 64768 := by unfold i; omega
+  have start : i+k+1 = 65504 := by unfold i; omega
   have size : Sized k n := ⟨d.digits.1, by rw [len]; exact d.digits.2⟩
   have lt : n < 2^64 := by
     have := (s.get .X17).isLt
@@ -80,7 +83,7 @@ theorem digits (d : Decimal p n power s) (gas : Nat) :
     (by rw [start]; exact pos) addr (by omega) (j+1+7*(raw k n).length)
   have last : b.get .X21 = .ofNat 64 (i+(raw k n).length) := by
     rw [wr.reg _ (by decide), stop, (raw_spec size).2, ← Nat.add_assoc, start]; rfl
-  have fit : i+(raw k n).length ≤ 64768 := by rw [(raw_spec size).2]; omega
+  have fit : i+(raw k n).length ≤ 65504 := by rw [(raw_spec size).2]; omega
   have room : i+(glyphs (raw k n)).length ≤ 65536 := by rw [glyphs_length]; omega
   have data := wr.bytes room
   have nz := raw_nonzero size
@@ -102,7 +105,10 @@ theorem digits (d : Decimal p n power s) (gas : Nat) :
     ⟨(ft.reg _ (by decide)).trans idx, endAt, buf, (raw_spec size).1.sub sub.subset, by omega, ?_⟩,
     trimmed_nonempty nz, by unfold significant; exact Nat.le_trans hlen (by omega)⟩
   · rw [pre, inGas, gen, finish]
-  · change i+(trimmed (raw k n)).length ≤ 64768
+  · change i+(trimmed (raw k n)).length ≤ 65504
     omega
 
-end GWBasic.Proofs.Interactive.Entry.Format
+end Format
+end_images
+
+end GWBasic.Proofs.Interactive.Entry

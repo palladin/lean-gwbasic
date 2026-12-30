@@ -130,8 +130,9 @@ theorem chunk_size (target : Bool) (c : Char) (cs : List Char) :
   · exact decimal_size target (by assumption)
   · exact read_size _ _
 
-theorem loop_size (fuel : Nat) (target : Bool) (cs : List Char) :
-    weight (scanLine.loop fuel target cs).1 ≤ cs.length := by
+theorem loop_size (fuel : Nat) (target : Bool) (cs : List Char)
+    (reserved : List String := []) :
+    weight (scanLine.loop reserved fuel target cs).1 ≤ cs.length := by
   induction fuel generalizing cs target with
   | zero => exact Nat.zero_le _
   | succ k ih =>
@@ -139,7 +140,7 @@ theorem loop_size (fuel : Nat) (target : Bool) (cs : List Char) :
     | nil => exact Nat.zero_le _
     | cons c cs =>
       let part := chunk target c cs
-      have le := ih (nextMode target c part.1 part.2.1) part.2.1
+      have le := ih (nextMode target c part.1 part.2.1 reserved) part.2.1
       rw [scanLine.loop, List.length_cons]
       dsimp only
       rw [weight_append]

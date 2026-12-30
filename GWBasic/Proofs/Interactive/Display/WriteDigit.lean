@@ -3,6 +3,8 @@ import GWBasic.Proofs.Interactive.Store.WriteRecord
 
 namespace GWBasic.Proofs.Interactive.Entry.Display
 
+display_images
+
 open GWBasic.AArch64
 open Kraken.AArch64 (XReg)
 open Store (ofNat_ge)
@@ -31,7 +33,7 @@ private theorem writeOne (gas : Nat) (small : n ≤ 65535) (bound : k ≤ 4)
     have := Nat.div_le_self n (10^k)
     rw [show (48#64) = .ofNat 64 48 from rfl, ← BitVec.ofNat_add]
     exact Store.lowByte (by omega)
-  segment_pc L.writeDigit .. L.writeDigit_12
+  display_pc L.writeDigit .. L.writeDigit_12
   rw [segment_put]
   simp [get_put, value, p, div, rem, byte, CPU.returnPC]
   refine ⟨_, rfl, ?_, ?_, ?_⟩
@@ -56,7 +58,7 @@ private theorem reducePower (gas : Nat) (bound : k ≤ 4)
       rw [Nat.pow_succ, Nat.mul_div_cancel _ (by decide)]
       simp
   refine ⟨t, ?_, fr, next⟩
-  segment_pc L.writeDigit_16 .. L.writeDigit_28
+  display_pc L.writeDigit_16 .. L.writeDigit_28
   have dv : BitVec.ofNat 64 (10^k) / 10 = .ofNat 64 (10^k / 10) :=
     divNat (power_bound bound) (by decide : 10 < 2^64)
   simp only [get_put, show XReg.X0 ≠ .X21 by decide, ite_false, ite_true, p, dv]
@@ -89,5 +91,7 @@ theorem writeDigit (gas : Nat) (small : n ≤ 65535) (bound : k ≤ 4)
       refine ⟨b, ?_, keep⟩
       rw [run, div, ite_eq_left rfl, internal (step%L.writeDigit_32 _), CPU.returnPC, keep.reg _ (by decide)]
       rfl
+
+end_images
 
 end GWBasic.Proofs.Interactive.Entry.Display

@@ -1,4 +1,5 @@
 import GWBasic.Proofs.Interactive.Loop.Name
+import GWBasic.Proofs.Interactive.Loop.Region
 import GWBasic.Proofs.Interactive.Loop.Scratch
 import GWBasic.Proofs.Interactive.Control.FrameWrite
 
@@ -55,7 +56,6 @@ theorem Prepared.keep (a : Prepared s p hdr m j kind) (fr : Frame m t rs)
   exact ⟨a.room,(fr.reg _ ptr).trans a.ptr,(fr.reg _ dst).trans a.dest,
     a.data.transfer (fun mem _ => mem.same fr.mem),keep.saved a.saved (Nat.le_add_right _ _)⟩
 
-verify_pc L.matchingNext_4 .. L.matchingNext_32
 abbrev markRegs : List XReg := [.X0,.X3,.X27]
 
 private def putByte (m : CPU.State) (index : Word) (b : UInt8) :=
@@ -68,6 +68,9 @@ private theorem markByte (fit : i < 65536) (b : UInt8) :
   apply Writes.before (Writes.byte _)
   keep_registers
 
+both_images
+verify_pc L.matchingNext_4 .. L.matchingNext_32
+
 theorem mark (ptr : m.get .X8 = .ofNat 64 i) (fit : i+24 ≤ 496)
     (pos : m.get .X4 = .ofNat 64 n) (small : n < 65536) (gas : Nat) :
     ∃ t, exec (gas+8) pc%L.matchingNext_4 m = exec gas pc%L.matchingNext_36 t ∧
@@ -79,11 +82,13 @@ theorem mark (ptr : m.get .X8 = .ofNat 64 i) (fit : i+24 ≤ 496)
   have low := markByte (m := m) (by omega : i+12 < 65536) n.toUInt8
   have high := markByte (m := b) (by omega : i+13 < 65536) (n/256).toUInt8
   refine ⟨t,?_,low.join (high.before fr)⟩
-  execute_pc L.matchingNext_4 .. L.matchingNext_32
+  loop_pc L.matchingNext_4 .. L.matchingNext_32
   simp only [t,b,a,putByte,get_put,get_write,ite_true,reduceCtorEq,ite_false,ptr,pos,
     show (12 : Word) = 12#64 by rfl,show (13 : Word) = 13#64 by rfl,
     show (256 : Word) = 256#64 by rfl,← BitVec.ofNat_add,
     Store.lowByte (by omega : n < 2^64),Store.highByte (by omega : n < 2^64),Nat.shiftRight_eq_div_pow]
+
+end_images
 
 theorem prepareExit (a : Prepared s p hdr m j kind) (h : Status s exit stop m 1)
     (cur : Cursor stop exit.body m) (gas : Nat) :

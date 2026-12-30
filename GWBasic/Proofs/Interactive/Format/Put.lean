@@ -1,14 +1,33 @@
 import GWBasic.Proofs.Interactive.Format.Render
+import GWBasic.Proofs.Text.Display
 
 /-! Device calls for the formatted magnitude. In EDIT the capture
 buffer observes exactly the same bytes, up to its remaining space. -/
 
-namespace GWBasic.Proofs.Interactive.Entry.Format
+namespace GWBasic.Proofs.Interactive.Entry
+
+namespace Scan.Extended
+
+namespace Trace
+export GWBasic.Proofs.Interactive.Entry.Display.Extended.Trace (put emit cons)
+end Trace
+
+open AArch64
+
+theorem segment_put (s : CPU.State) (gas : Nat) :
+    segment (gas+1) textpc%L.device_put s =
+      Trace.put (CPU.byte (s.get .X0)) (segment gas (CPU.returnPC s .X30) s) :=
+  Display.ForListing.segment_put s gas
+
+end Scan.Extended
+
+both_images_in Scan.Extended
+namespace Format
 
 open GWBasic.AArch64
 open Kraken.AArch64 (XReg)
 open Spec.MBF
-open Packed (Number Normal Storable)
+open_packed
 
 variable {p : Precision} {x : Magnitude} {s t : CPU.State} {gas reserve : Nat}
 
@@ -27,7 +46,7 @@ private theorem putOne (pos : s.get .X20 = .ofNat 64 i) (fit : i < 65536)
     (byte : s.read (.ofNat 64 i) = b) (gas : Nat) :
     ∃ t, segment (gas+5) pc%L.putDigit s = Trace.put b (segment gas pc%L.putDigit_16 t) ∧
       Frame s t putRegs ∧ t.get .X20 = .ofNat 64 (i+1) := by
-  segment_pc L.putDigit .. L.putDigit_8
+  scan_segment L.putDigit .. L.putDigit_8
   rw [segment_put]
   simp [get_put, read_put, CPU.returnPC, pos, small_mask fit, byte, byte_widen]
   rw [show ({toUInt64 := pc%L.putDigit_12} : Int64) = pc%L.putDigit_12 from rfl, internal (step%L.putDigit_12 _)]
@@ -47,7 +66,7 @@ private theorem putLoop (pos : s.get .X20 = .ofNat 64 i)
     obtain ⟨first, rest⟩ := bytesAt.cons.mp buf
     obtain ⟨u, put, fr, next⟩ := putOne pos (by omega) first (gas+1+7*bs.length+2)
     rw [List.length_cons, Nat.mul_succ, ← Nat.add_assoc, put]
-    segment_pc L.putDigit_16 .. L.putDigit_20
+    scan_segment L.putDigit_16 .. L.putDigit_20
     rw [BitVec.shiftLeft_zero]
     have cmp : Frame u (compared u .X20 (u.get .X19)) [] := Frame.refl.cmp
     have saved := fr.trans (cmp.weaken (by decide))
@@ -68,11 +87,11 @@ private theorem putLoop (pos : s.get .X20 = .ofNat 64 i)
 
 abbrev emitRegs : List XReg := .X28 :: putRegs
 
-theorem putMagnitude (pos : s.get .X19 = .ofNat 64 (64512+bs.length))
-    (buf : bytesAt s 64512 bs) (lo : 0 < bs.length) (hi : bs.length ≤ 21) (gas : Nat) :
+theorem putMagnitude (pos : s.get .X19 = .ofNat 64 (65408+bs.length))
+    (buf : bytesAt s 65408 bs) (lo : 0 < bs.length) (hi : bs.length ≤ 21) (gas : Nat) :
     ∃ g t, gas ≤ g ∧ segment (gas+150) pc%L.putMagnitude s =
       Trace.emit bs (segment g (CPU.returnPC s .X30) t) ∧ Frame s t emitRegs := by
-  let a := (s.put .X28 (s.get .X30)).put .X20 64512
+  let a := (s.put .X28 (s.get .X30)).put .X20 65408
   have fr : Frame s a [.X28,.X20] := by unfold a; keep_registers
   obtain ⟨g, fuel⟩ : ∃ g, gas+148 = g+1+7*bs.length := ⟨gas+147-7*bs.length, by omega⟩
   obtain ⟨t, run, ft⟩ := putLoop (s := a) (by simp [a, get_put]) ((fr.reg _ (by decide)).trans pos)
@@ -82,4 +101,7 @@ theorem putMagnitude (pos : s.get .X19 = .ofNat 64 (64512+bs.length))
   exact ⟨g, t, by omega, (internal (step%L.putMagnitude _)).trans ((internal (step%L.putMagnitude_4 _)).trans run),
     (fr.weaken (by decide)).trans (ft.weaken (by decide))⟩
 
-end GWBasic.Proofs.Interactive.Entry.Format
+end Format
+end_images
+
+end GWBasic.Proofs.Interactive.Entry

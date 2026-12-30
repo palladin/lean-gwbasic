@@ -1,4 +1,4 @@
-import GWBasic.Proofs.Interactive.Verify
+import GWBasic.Proofs.Text.Shared
 
 /-! Enter the BASIC quotation, initialize the program pointer, and
 scan the raw input buffer up to the first non-space byte or NUL. -/
@@ -20,7 +20,7 @@ abbrev Trace := Capture → Cycle Model.State
 
 def segment (gas : Nat) (pc : Int64) (s : CPU.State) : Trace :=
   fun cap => advance (CPU.transition .terminal program) Model.accept Model.State.running
-    (fun t => { t with pc := offset 1 }) gas cap (located pc s)
+    (fun t => { t with pc := offset 1 }) (fun _ s => s) gas cap (located pc s)
 
 /-- Outside the listing and editing routines no capture is active. -/
 def exec (gas : Nat) (pc : Int64) (s : CPU.State) := segment gas pc s none
@@ -109,6 +109,8 @@ theorem Prepared.keep {n} (h : Prepared w line s n) (mem : t.mem = s.mem)
     (keep : ∀ r ∈ [XReg.X9, .X11, .X24, .X13, .X7], t.get r = s.get r) :
     Prepared w line t n :=
   ⟨h.toContext.keep mem keep, h.buffer.same mem⟩
+
+both_images
 
 private def reset (s : CPU.State) :=
   (((s.put .X24 0).put .X13 0).put .X7 65535).put .X4 0
@@ -232,6 +234,8 @@ private theorem skip (ok : LineOK line) (rest : List UInt8) (count : Nat)
     rw [more (step%L.skipInputSpace_16 _), more (step%L.skipInputSpace_20 _)]
     exact go
 
+end_images
+
 theorem split_input (line : List UInt8) :
     ∃ (i : Nat) (rest : List UInt8), line = List.replicate i 32 ++ rest ∧ rest.headD 0 ≠ 32 := by
   induction line with
@@ -252,6 +256,8 @@ theorem submit_pc (s : CPU.State) (line : List UInt8) :
   | nil => intro; rfl
   | cons x _ ih => intro s; exact ih (s.write (.ofNat 64 x.2) x.1)
 
+both_images
+
 private theorem dispatch (h : Prepared w line s) (cursor : s.get .X4 = .ofNat 64 i)
     (b : UInt8) (gas : Nat) :
     ∃ t, Prepared w line t ∧ t.get .X4 = .ofNat 64 i ∧ t.get .X1 = CPU.widen b ∧
@@ -268,24 +274,30 @@ private theorem dispatch (h : Prepared w line s) (cursor : s.get .X4 = .ofNat 64
   change exec gas (if (t.get .X1 == 0) then pc%L.accept else pc%L.firstChar_8) _ = _
   simp only [reg, beq_iff_eq, widen, t]
 
-/-- Offset 876 selects the ordinary editor. Reset the frame stack at
-877 without changing any input, variables or stored program bytes. -/
-private theorem enter (h : Stored w s) (ok : LineOK line) (bs : bytesAt s 0 (line ++ [0]))
-    (gas : Nat) :
-    ∃ t g, Prepared w line t ∧ t.get .X4 = 0 ∧ gas ≤ g ∧
-      exec (gas + 17) pc%L.Lsubmit s = exec g pc%L.skipInputSpace t := by
-  let a := compared (((s.put .X0 876).put .X27 876).put .X0 0) .X0 0
+end_images
+
+private def cleared (a : CPU.State) :=
+  (((a.put .X0 877).put .X27 877).put .X0 0).write 877 0
+
+private theorem clear_keeps (h : Stored w s) (ok : LineOK line)
+    (bs : bytesAt s 0 (line ++ [0])) (a : CPU.State)
+    (mem : a.mem = s.mem)
+    (unchanged : ∀ r, r ≠ .X0 → r ≠ .X27 → a.get r = s.get r) :
+    Stored w (cleared a) ∧ bytesAt (cleared a) 877 [0] ∧
+    bytesAt (cleared a) 0 (line ++ [0]) := by
   let t := (((a.put .X0 877).put .X27 877).put .X0 0).write 877 0
   have same (r : XReg) (h0 : r ≠ .X0 := by decide) (h27 : r ≠ .X27 := by decide) :
       t.get r = s.get r := by
     change ((((a.put .X0 877).put .X27 877).put .X0 0)).get r = _
-    simp [a, compared, Ne.symm h0, Ne.symm h27, CPU.State.get, CPU.State.put,
-      Std.ExtHashMap.getElem?_insert]
+    simp [get_put, Ne.symm h0, Ne.symm h27]
+    exact unchanged r h0 h27
   have saved {i : Nat} {xs : List UInt8} (bytes : bytesAt s i xs) (bound : i + xs.length ≤ 65536)
       (apart : i + xs.length ≤ 877 ∨ 877 < i) : bytesAt t i xs := by
     intro j hj
-    change (s.write (.ofNat 64 877) 0).read (.ofNat 64 (i+j)) = _
-    rw [write_other s (by decide) (by omega) (by omega)]
+    change (a.write (.ofNat 64 877) 0).read (.ofNat 64 (i+j)) = _
+    rw [write_other a (by decide) (by omega) (by omega)]
+    unfold CPU.State.read
+    rw [mem]
     exact bytes j hj
   have stored : Stored w t := by
     refine ⟨h.capacity, (same .X9).trans h.current, ?_, saved h.listing ?_ (.inr (by decide)),
@@ -303,6 +315,75 @@ private theorem enter (h : Stored w s) (ok : LineOK line) (bs : bytesAt s 0 (lin
   have bound := ok.bound
   unfold capacity at bound
   have input := saved bs (by simp; omega) (.inl (by simp; omega))
+  have empty : bytesAt t 877 [0] := by
+    intro i hi
+    have eq : i = 0 := by simpa using hi
+    subst i
+    simp [t,CPU.State.write,CPU.State.read]
+  exact ⟨stored, empty, input⟩
+
+both_images
+/-- The line reader selects the first non-space byte or the final NUL. -/
+private theorem leading (ok : LineOK line) {rest : List UInt8}
+    (parts : line = List.replicate i 32 ++ rest) (first : rest.headD 0 ≠ 32)
+    {fuel : Nat} (work : Prepared w line s) (zero : s.get .X4 = 0)
+    (room : i * 6 + 6 ≤ fuel) :
+    ∃ t g, Prepared w line t ∧ t.get .X4 = .ofNat 64 i ∧ t.get .X1 = CPU.widen (rest.headD 0) ∧
+      fuel = g + 2 + 4 + i * 6 ∧
+      exec fuel pc%L.skipInputSpace s =
+        exec g (if rest.headD 0 = 0 then pc%L.accept else pc%L.firstChar_8) t := by
+  obtain ⟨g, rfl⟩ : ∃ g, fuel = g + 2 + 4 + i * 6 := ⟨fuel - (6 + i * 6), by omega⟩
+  obtain ⟨u, hu, pos, loop⟩ :=
+    skip (i := 0) ok rest i work zero (by simpa using parts) (g + 2 + 4)
+  rw [Nat.zero_add] at pos
+  obtain ⟨t, ready, idx, reg, go⟩ := dispatch hu pos (rest.headD 0) g
+  refine ⟨t, g, ready, idx, reg, rfl, ?_⟩
+  rw [loop, next ok hu parts pos, ite_eq_right first, go]
+end_images
+
+namespace Extended
+
+/-- After the extended entry tests, reset the frame stack and read the
+same source line under the text image's PC and instruction budget. -/
+theorem scan (h : Stored w s) (ok : LineOK line) (bs : bytesAt s 0 (line ++ [0]))
+    {rest : List UInt8} (parts : line = List.replicate i 32 ++ rest)
+    (first : rest.headD 0 ≠ 32) :
+    ∃ t g, Prepared w line t ∧ t.get .X4 = .ofNat 64 i ∧ t.get .X1 = CPU.widen (rest.headD 0) ∧
+      Console.statementSlice ≤ g + i * 6 + 28 ∧
+      exec (Console.statementSlice - 11) textpc%L.submitLine_40 s =
+        exec g (if rest.headD 0 = 0 then textpc%L.accept else textpc%L.firstChar_8) t := by
+  obtain ⟨stored, empty, input⟩ := clear_keeps h ok bs s rfl (fun _ _ _ => rfl)
+  let gas := Console.statementSlice - 22
+  have path : exec (gas + 11) textpc%L.submitLine_40 s =
+      exec (gas + 7) textpc%L.submit (cleared s) := by
+    rw [more (textstep%L.submitLine_40 _), more (textstep%L.submitLine_44 _),
+      more (textstep%L.submitLine_48 _), more (textstep%L.submitLine_52 _) (low := by
+        intro j hj
+        simp only [get_put, ite_true, ite_eq_right (by decide : XReg.X0 ≠ .X27)]
+        exact write_other _ (a := 877) (by decide) hj.1 (Ne.symm hj.2) _)]
+    simp only [get_put, ite_true]
+    rfl
+  obtain ⟨m, fuel, work, zero, enough, run⟩ := enterCommand stored empty input gas
+  have bound := ok.bound
+  unfold capacity at bound
+  have room : i ≤ 255 := by simp [parts] at bound; omega
+  unfold gas Console.statementSlice at enough
+  obtain ⟨v, g, ready, idx, reg, cost, walk⟩ := leading (fuel := fuel) ok parts first work zero (by omega)
+  exact ⟨v, g, ready, idx, reg, by unfold Console.statementSlice; omega, path.trans (run.trans walk)⟩
+
+end Extended
+
+/-- Offset 876 selects the ordinary editor. Reset the frame stack at
+877 without changing any input, variables or stored program bytes. -/
+private theorem enter (h : Stored w s) (ok : LineOK line) (bs : bytesAt s 0 (line ++ [0]))
+    (gas : Nat) :
+    ∃ t g, Prepared w line t ∧ t.get .X4 = 0 ∧ gas ≤ g ∧
+      exec (gas + 17) pc%L.Lsubmit s = exec g pc%L.skipInputSpace t := by
+  let a := compared (((s.put .X0 876).put .X27 876).put .X0 0) .X0 0
+  let t := (((a.put .X0 877).put .X27 877).put .X0 0).write 877 0
+  obtain ⟨stored, empty, input⟩ := clear_keeps h ok bs a rfl (by
+    intro r h0 h27
+    simp [a, get_compared, Ne.symm h0, Ne.symm h27, get_put])
   have idle : s.read 876 = 0 := h.idle 0 (by decide)
   have path : exec (gas + 17) pc%L.Lsubmit s = exec (gas + 7) pc%L.submit t := by
     rw [more (step%L.Lsubmit _), more (step%L.submitLine _), more (step%L.submitLine_4 _),
@@ -320,11 +401,6 @@ private theorem enter (h : Stored w s) (ok : LineOK line) (bs : bytesAt s 0 (lin
     simp only [get_put, ite_true]
     rfl
   rw [path]
-  have empty : bytesAt t 877 [0] := by
-    intro i hi
-    have eq : i = 0 := by simpa using hi
-    subst i
-    simp [t,CPU.State.write,CPU.State.read]
   exact enterCommand stored empty input gas
 
 /-- Every legal line reaches the first meaningful byte in the quotation.
@@ -349,13 +425,8 @@ theorem scan (h : Stored w s) (ok : LineOK line) {rest : List UInt8}
   obtain ⟨m, fuel, work, zero, enough, run⟩ :=
     enter (h.submit ok) ok (input_bytes line ok s) (slice - 17)
   unfold slice at enough
-  obtain ⟨g, rfl⟩ : ∃ g, fuel = g + 2 + 4 + i * 6 := ⟨fuel - (6 + i * 6), by omega⟩
-  obtain ⟨u, hu, pos, loop⟩ :=
-    skip (i := 0) ok rest i work zero (by simpa using parts) (g + 2 + 4)
-  rw [Nat.zero_add] at pos
-  obtain ⟨t, ready, idx, reg, go⟩ := dispatch hu pos (rest.headD 0) g
-  refine ⟨t, g, ready, idx, reg, by unfold slice; omega, ?_⟩
-  rw [beginAt, run, loop, next ok hu parts pos, ite_eq_right first, go]
+  obtain ⟨t, g, ready, idx, reg, cost, walk⟩ := leading (fuel := fuel) ok parts first work zero (by omega)
+  exact ⟨t, g, ready, idx, reg, by unfold slice; omega, beginAt.trans (run.trans walk)⟩
 
 private theorem parse_blank (i : Nat) :
     Spec.parseInput (List.replicate i 32) = .blank := by

@@ -8,6 +8,8 @@ open Kraken.AArch64 (XReg)
 
 variable {p : Spec.Cursor} {m : CPU.State} {n : Nat}
 
+both_images
+
 verify_pc L.saveCursor .. L.pushStored_56
 
 abbrev storeRegs : List XReg := [.X20,.X21,.X27]
@@ -41,19 +43,19 @@ private theorem wordWrite {a off : Nat} {r : XReg} (ptr : m.get .X8 = .ofNat 64 
 
 private theorem savePointer (gas : Nat) (m : CPU.State) :
     exec (gas+7) pc%L.saveCursor_4 m = exec gas pc%L.saveCursor_32 (putWord m 2 .X4) := by
-  execute_pc L.saveCursor_4 .. L.saveCursor_28
+  frame_pc L.saveCursor_4 .. L.saveCursor_28
   simp only [get_put,ite_true,reduceCtorEq,ite_false,get_write]
   rfl
 
 private theorem saveRecord (gas : Nat) (m : CPU.State) :
     exec (gas+7) pc%L.pushStored m = exec gas pc%L.pushStored_28 (putWord m 4 .X10) := by
-  execute_pc L.pushStored .. L.pushStored_24
+  frame_pc L.pushStored .. L.pushStored_24
   simp only [get_put,ite_true,reduceCtorEq,ite_false,get_write]
   rfl
 
 private theorem saveLine (gas : Nat) (m : CPU.State) :
     exec (gas+7) pc%L.pushStored_28 m = exec gas pc%L.pushStored_56 (putWord m 6 .X12) := by
-  execute_pc L.pushStored_28 .. L.pushStored_52
+  frame_pc L.pushStored_28 .. L.pushStored_52
   simp only [get_put,ite_true,reduceCtorEq,ite_false,get_write]
   rfl
 
@@ -80,14 +82,14 @@ private theorem origin (ptr : m.get .X8 = .ofNat 64 i) (room : i+7 < 65536)
     ∃ g t, gas ≤ g ∧ exec (gas+19) pc%L.saveCursor_32 m = exec g (CPU.returnPC m .X30) t ∧
       Writes m t (i+4) (word row ++ word (p.line.getD 0)) saveRegs ∧
       (p.line ≠ none → t.get .X10 = m.get .X10 ∧ t.get .X12 = m.get .X12) := by
-  execute_pc L.saveCursor_32 .. L.saveCursor_36
+  frame_pc L.saveCursor_32 .. L.saveCursor_36
   let a := compared m .X24 0
   cases eq : p.line with
   | none =>
     have zero := noLine eq
     subst row
     rw [ite_eq_right (by simp [compared_eq,direct,eq,mode])]
-    execute_pc L.saveCursor_40 .. L.saveCursor_44
+    frame_pc L.saveCursor_40 .. L.saveCursor_44
     let b := (a.put .X10 0).put .X12 0
     have fr : Frame m b [.X10,.X12] := by unfold b a; keep_registers
     obtain ⟨t,run,wr⟩ := stored (m := b) ((fr.reg _ (by decide)).trans ptr) room
@@ -128,5 +130,7 @@ theorem saveCursor (ptr : m.get .X8 = .ofNat 64 i) (room : i+7 < 65536)
   exact ⟨g,t,left,run,by
     unfold savedBytes; rw [List.append_assoc]; exact (w.weaken (by decide)).join wr,
     fun st => ⟨(kept st).1.trans (w.reg _ (by decide)),(kept st).2.trans (w.reg _ (by decide))⟩⟩
+
+end_images
 
 end GWBasic.Proofs.Interactive.Entry.Flow.Stack

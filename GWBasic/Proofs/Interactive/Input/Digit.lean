@@ -1,4 +1,5 @@
 import GWBasic.Proofs.Interactive.Input.Reading
+import GWBasic.Proofs.Interactive.Input.Region
 
 namespace GWBasic.Proofs.Interactive.Entry.Flow.Input
 
@@ -8,8 +9,6 @@ open Packed
 open Expression.Radix (Base Acc)
 
 variable {m : CPU.State} {n : Nat} {r : Base} {b : UInt8} {d : Nat}
-
-verify_pc L.fieldDigit .. L.fieldAccumulate_24
 
 def raw (b : UInt8) : Option Word :=
   let v := CPU.widen b
@@ -24,15 +23,34 @@ private theorem decode_eq (r : Base) :
     ∀ b : UInt8, checked r b = (Expression.Radix.decode r b).map (BitVec.ofNat 64) := by
   cases r <;> decide +kernel
 
+namespace Extended.Digit
+
+def region : Text.Block.Region where
+  cut pc := pc == textpc%L.redoInput || pc == textpc%L.fieldAccumulate_8
+
+noncomputable abbrev exec := Text.Block.exec region
+
+theorem more {gas pc dst s t}
+    (h : Text.Block.atInstruction pc s = .ok (.internal, located dst t))
+    (inside : (region.cut pc || pc == Text.ImageIndex.pollPC) = false := by decide +kernel) :
+    exec (gas+1) pc s = exec gas dst t :=
+  Text.Block.more h inside (fun _ impossible => False.elim impossible)
+
+end Extended.Digit
+
+both_images_in Extended.Digit
+
+verify_pc L.fieldDigit .. L.fieldAccumulate_4
+
 private theorem prepare (val : m.get .X1 = CPU.widen b) (gas : Nat) :
     ∃ g t, gas ≤ g ∧ exec (gas+7) pc%L.fieldDigit_20 m =
       exec g (if (raw b).isSome then pc%L.fieldAccumulate else pc%L.redoInput) t ∧
       Frame m t [.X20] ∧ ∀ w, raw b = some w → t.get .X20 = w := by
-  execute_pc L.fieldDigit_20 .. L.fieldDigit_28
+  input_pc L.fieldDigit_20 .. L.fieldDigit_28
   simp only [compared_ge,get_put,ite_true,val,Bool.not_eq_true',decide_eq_false_iff_not,raw]
   by_cases dec : 10 ≤ CPU.widen b-48
   · simp only [ite_eq_right (not_not_intro dec)]
-    execute_pc L.fieldDigit_32 .. L.fieldDigit_40
+    input_pc L.fieldDigit_32 .. L.fieldDigit_40
     simp only [compared_ge,get_put,get_compared,ite_true,ite_false,reduceCtorEq,val,decide_eq_true_eq]
     by_cases letter : 6 ≤ CPU.widen b-65
     · simp only [ite_eq_left letter,Option.isSome_none,Bool.false_eq_true,ite_false]
@@ -72,7 +90,7 @@ theorem decodeDigit (val : m.get .X1 = CPU.widen b) (width : m.get .X8 = .ofNat 
     obtain ⟨j,rfl⟩ := splitGas g 2
     rw [run]
     simp only [Option.isSome_some,ite_true]
-    execute_pc L.fieldAccumulate .. L.fieldAccumulate_4
+    input_pc L.fieldAccumulate .. L.fieldAccumulate_4
     simp only [compared_ge,decide_eq_true_eq,BitVec.shiftLeft_zero,v,fr.reg _ (by decide : XReg.X8 ∉ [XReg.X20]),width]
     simp only [Option.bind_some] at spec
     cases dec : Expression.Radix.decode r b with
@@ -90,6 +108,27 @@ theorem decodeDigit (val : m.get .X1 = CPU.widen b) (width : m.get .X8 = .ofNat 
       refine ⟨_,_,by omega,rfl,fr.cmp,?_⟩
       intro k hk; cases hk
       rw [get_compared,v]; exact Option.some.inj spec
+
+end_images
+
+namespace Extended.Sum
+
+def region : Text.Block.Region where
+  cut pc := pc == textpc%L.redoInput || pc == textpc%L.fieldDigit
+
+noncomputable abbrev exec := Text.Block.exec region
+
+theorem more {gas pc dst s t}
+    (h : Text.Block.atInstruction pc s = .ok (.internal, located dst t))
+    (inside : (region.cut pc || pc == Text.ImageIndex.pollPC) = false := by decide +kernel) :
+    exec (gas+1) pc s = exec gas dst t :=
+  Text.Block.more h inside (fun _ impossible => False.elim impossible)
+
+end Extended.Sum
+
+both_images_in Extended.Sum
+
+verify_pc L.fieldAccumulate_8 .. L.fieldAccumulate_24
 
 theorem accumulate (a : Acc r n m) (base : r ≠ .decimal) (fit : n < 65536)
     (val : m.get .X20 = .ofNat 64 d) (digit : d < r.radix) (gas : Nat) :
@@ -109,7 +148,7 @@ theorem accumulate (a : Acc r n m) (base : r ≠ .decimal) (fit : n < 65536)
     refine ⟨Expression.Radix.Base.ready_keep a.ready f,
       (f.reg _ (by decide)).trans a.kind,(f.reg _ (by decide)).trans a.sign,?_⟩
     simp [t,get_put,get_compared]
-  execute_pc L.fieldAccumulate_8 .. L.fieldAccumulate_20
+  input_pc L.fieldAccumulate_8 .. L.fieldAccumulate_20
   have eq : m.get .X17*m.get .X8 + m.get .X20 = .ofNat 64 k := by
     rw [a.value,a.ready base,val,← BitVec.ofNat_mul,← BitVec.ofNat_add]
   simp only [eq,get_put,ite_true,reduceCtorEq,ite_false,BitVec.shiftLeft_zero]
@@ -121,5 +160,7 @@ theorem accumulate (a : Acc r n m) (base : r ≠ .decimal) (fit : n < 65536)
     exact ⟨_,_,by omega,rfl,f,acc⟩
   rw [ite_eq_left (by simp [Bool.eq_false_iff,check,ok]),ite_eq_right ok]
   exact ⟨_,_,by omega,rfl,f,acc⟩
+
+end_images
 
 end GWBasic.Proofs.Interactive.Entry.Flow.Input

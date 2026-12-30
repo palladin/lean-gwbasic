@@ -23,7 +23,8 @@ def Returned (w : Spec.Workspace) (line : List UInt8) (run : Cycle Model.State) 
 
 /-- The suffix passed to the tokenizer is exactly the source selected
 by the specification. None denotes direct mode. -/
-structure Scanner (w : Spec.Workspace) (line : List UInt8) where
+structure Scanner (w : Spec.Workspace) (line : List UInt8) (reserved : List String := [])
+    (minimum : Nat := Reader.available) where
   number : Option Nat
   text : List UInt8
   state : CPU.State
@@ -32,10 +33,10 @@ structure Scanner (w : Spec.Workspace) (line : List UInt8) where
   bound : ∀ n, number = some n → n ≤ 65529
   suffix : text <:+ line
   cursor : state.get .X4 = Reader.pos line text
-  enough : Reader.available ≤ gas
-  input : Spec.parseInput line =
-    Spec.Tokenizer.input (fun ts => number.elim (.direct ts) (fun n => .edit ⟨n, ts⟩))
-      (Reader.chars text)
+  enough : minimum ≤ gas
+  input : Spec.parseInput line reserved =
+    Spec.Tokenizer.input (fun ts => number.elim (.direct ts) (fun n => .edit ⟨n, ts, Spec.Tokenizer.listing (Reader.chars text) reserved⟩))
+      (Reader.chars text) reserved
 
 def Scanner.run {w line} (sc : Scanner w line) := exec sc.gas pc%L.directInput sc.state
 

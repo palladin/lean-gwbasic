@@ -5,6 +5,8 @@ one bound proportional to the byte size of the original listing. -/
 
 namespace GWBasic.Proofs.Interactive.Entry.Store
 
+both_images
+
 open GWBasic.Core GWBasic.AArch64
 open Kraken.AArch64 (XReg)
 open Spec (Line)
@@ -17,7 +19,7 @@ variable {s : CPU.State} {i gas : Nat} {pre post : List Line} {l old : Line} {w 
 private theorem found (h : Target w pre (old :: post) l i s)
     (small : l.number ≤ 65529) (ok : Source old.body)
     (budget : 21008 + 11 * (records (old :: post)).length ≤ gas) :
-    Outcome w (resized pre post l) (exec gas pc%L.locateEdit_16 s) := by
+    EditResult w s (resized pre post l) (exec gas pc%L.locateEdit_16 s) := by
   have length : (records (old :: post)).length = (record old).length + (records post).length :=
     List.length_append
   have bound := h.old
@@ -49,11 +51,11 @@ private theorem found (h : Target w pre (old :: post) l i s)
     · rw [record_length]; omega
     · rw [fr.reg _ (by decide), h.endPtr, length, Nat.add_assoc]
   rw [run]
-  exact resize target small (by omega)
+  exact .before fr.mem (resize target small (by omega))
 
 private theorem insert (h : Target w pre post l i s) (small : l.number ≤ 65529)
     (budget : 21008 + 11*(records post).length ≤ gas) :
-    Outcome w (if emptyLine l then .error .undefinedLine else resized pre post l) (exec gas pc%L.insert s) := by
+    EditResult w s (if emptyLine l then .error .undefinedLine else resized pre post l) (exec gas pc%L.insert s) := by
   obtain ⟨k, rfl⟩ := splitGas gas 2
   have size := h.size
   change (body l).length ≤ 2295 at size
@@ -61,18 +63,16 @@ private theorem insert (h : Target w pre post l i s) (small : l.number ≤ 65529
   have eq : (compared s .X6 0).equal = true ↔ emptyLine l := by
     rw [compared_eq, beq_iff_eq, h.len, ← added_zero]
     exact ofNat_eq smallLen (by decide : 0 < 2^64)
-  execute_pc L.insert .. L.insert_4
+  store_pc L.insert .. L.insert_4
   by_cases erase : emptyLine l
   · rw [ite_eq_left erase, ite_eq_left (eq.mpr erase)]
-    obtain ⟨v, work, back⟩ := Diagnostic.undefinedLine (s := compared s .X6 0)
-      (h.toContext.keep rfl (fun _ _ => rfl)) (g := k) (by omega)
-    rw [back]
-    exact .error work
+    exact .missing (t := compared s .X6 0)
+      (h.toContext.keep rfl (fun _ _ => rfl)) rfl (by omega)
   · rw [ite_eq_right erase, ite_eq_right (mt eq.mp erase)]
     have target : Target w pre post l i (compared s .X6 0) :=
       ⟨keepStage h.toStaged (Frame.cmp (rs := []) Frame.refl), h.old, h.start_le, h.dest,
         h.len, h.src, h.endPtr, h.front, h.tail⟩
-    exact resize target small (by omega)
+    exact .before (t := compared s .X6 0) rfl (resize target small (by omega))
 
 theorem edit_spec (small : l.number ≤ 65529) (w : Spec.Workspace) :
     w.edit l = if l.number = first (right w l) then resized (left w l) (right w l).tail l
@@ -108,16 +108,17 @@ theorem edit_spec (small : l.number ≤ 65529) (w : Spec.Workspace) :
       simp [erase, byUsed, updated, addition, capacity, List.append_assoc] <;>
       first | rfl | split <;> rfl
 
-theorem edit (ok : Listing w.lines) (small : l.number ≤ 65529) (src : Source l.body)
+theorem edit_result (ok : Listing w.lines) (small : l.number ≤ 65529) (src : Source l.body)
     (h : Scan.Ready w l.number (body l) s) (enough : Scan.remaining ≤ gas) :
-    Outcome w (w.edit l) (exec gas pc%L.edit s) := by
+    EditResult w s (w.edit l) (exec gas pc%L.edit s) := by
   have bound := h.stored.capacity
   rw [← program_size, ← split_lines w.lines l.number, List.flatMap_append, List.length_append] at bound
   change (records (left w l)).length + (records (right w l)).length ≤ 60300 at bound
   have cost : 21008 + 21 + 11*60300 ≤ Scan.remaining := by decide
-  obtain ⟨g, a, lo, run, h'⟩ := locate (gas := gas) (reserve := 21008+11*(records (right w l)).length)
+  obtain ⟨g, a, lo, mem, run, h'⟩ := locate (gas := gas) (reserve := 21008+11*(records (right w l)).length)
     ok small src h (by omega)
   rw [edit_spec small, run]
+  apply EditResult.before mem
   split
   · rename_i hit
     have rightOK : Listing (right w l) := ok.sub (List.dropWhile_subset _)
@@ -126,5 +127,14 @@ theorem edit (ok : Listing w.lines) (small : l.number ≤ 65529) (src : Source l
     | nil => change l.number = 65535 at hit; omega
     | cons old post => exact found h' small (rightOK.source old (by simp)) lo
   · exact insert h' small lo
+
+end_images
+
+variable {w : Spec.Workspace} {l : Line} {s : CPU.State} {gas : Nat}
+
+theorem edit (ok : Listing w.lines) (small : l.number ≤ 65529) (src : Source l.body)
+    (h : Scan.Ready w l.number (body l) s) (enough : Scan.remaining ≤ gas) :
+    Outcome w (w.edit l) (exec gas pc%L.edit s) := by
+  exact (edit_result ok small src h enough).finish
 
 end GWBasic.Proofs.Interactive.Entry.Store

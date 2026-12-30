@@ -23,6 +23,7 @@ structure State where
   pc : Int64 := 0
   equal : Bool := false
   ge : Bool := false
+  signedLT : Bool := false
   vars : Std.ExtHashMap XReg Word := ∅
   mem : Memory := ∅
 
