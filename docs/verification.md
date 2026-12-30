@@ -26,7 +26,8 @@ printf '10 A$=INKEY$:IF A$="" THEN 10 ELSE PRINT ASC(A$)\nRUN\n' | lake exe veri
 every observation depth when the check succeeds. The search limit defaults
 to 1,000 cycles per branch. A failed search is inconclusive unless a
 distinguishing prefix is found. The checker also looks for such a prefix
-using idle polls and no breaks. [The counterexample theorem](../GWBasic/Proofs/Text/Observation.lean)
+using idle polls, no breaks, missing files and failed saves.
+[The counterexample theorem](../GWBasic/Proofs/Text/Observation.lean)
 shows why a single difference at the canonical fuel disproves agreement.
 
 For text-mode files, `--input KEYS FILE [DEPTH]` reads a
@@ -128,9 +129,24 @@ still prints `42`.
 
 ## Running the tests
 
+The [CI workflow](../.github/workflows/ci.yml) runs on pushes to `main`,
+pull requests and manual runs. Linux builds the Lean proofs and tools,
+runs the tests and verifies an interactive session and a silent loop.
+The [architecture test](../Tests/Architecture.lean) checks module boundaries
+and audits the axioms used by `interpreter_correct`.
+
+On Apple Silicon, CI assembles the native interpreter and compares all
+three runners against recorded PC-BASIC results. It also checks both menus
+of [IBM’s MORTGAGE.BAS](mortgage.md). The workflow downloads the sample
+from a fixed archive revision and verifies its SHA-256 checksum.
+
+Run the portable checks locally with these commands.
+
 ```sh
-lake build
-lake test
+lake build --wfail GWBasic gwbasic assembly native verify bench
+lake test --wfail
+lake exe verify --text-session examples/session.txt
+lake exe verify examples/silent.bas
 lake exe compare_session
 lake exe compare_pcbasic
 ```

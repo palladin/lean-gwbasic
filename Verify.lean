@@ -64,7 +64,8 @@ def main (args : List String) : IO UInt32 := do
       if (certify (Text.session_correct (keys := keys) (limit := limit))).isSome then
         IO.println "Lean and Kraken agree from boot for these keys at every depth, for all break and INKEY$ replies."
         return 0
-      if (certify (Text.counterexample (keys := keys) (stops := []) (polls := []) (n := limit))).isSome then
+      if (certify (Text.counterexample (keys := keys) (stops := []) (polls := [])
+          (n := limit) (reads := []) (writes := []))).isSome then
         IO.eprintln "A distinguishing prefix was found with no breaks and idle INKEY$ replies."
       else
         IO.eprintln s!"Agreement unverified. A branch differed, faulted or reached depth {limit}."

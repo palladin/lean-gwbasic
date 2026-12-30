@@ -1,5 +1,7 @@
 # GW-BASIC in Lean
 
+[![CI](https://github.com/palladin/lean-gwbasic/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/palladin/lean-gwbasic/actions/workflows/ci.yml)
+
 This project implements an interactive, text-mode subset of **GW-BASIC 3.23
 for DOS**. Both the [executable Lean specification](GWBasic/Spec) and the
 [AArch64 interpreter](GWBasic/AArch64/Interpreter/TextMode.lean) written

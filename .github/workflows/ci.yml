@@ -1,0 +1,75 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  lean:
+    name: Lean proofs and tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Build the interpreters, proofs and tools
+        uses: leanprover/lean-action@841eaf6e2f0625d0822542fb7d8c2ebde453927c # v1.8.0
+        with:
+          auto-config: 'false'
+          build: 'true'
+          build-args: --wfail GWBasic gwbasic assembly native verify bench
+          use-mathlib-cache: 'false'
+
+      # Run after the cache is saved so include_str picks up changes to the
+      # BASIC examples and docs/GW-BASIC.md even when no Lean source changed.
+      - name: Run tests and audit proof dependencies
+        run: lake test --wfail
+
+      - name: Verify an interactive session and a silent loop
+        run: |
+          lake exe verify --text-session examples/session.txt
+          lake exe verify examples/silent.bas
+
+  native:
+    name: Native AArch64 on Apple Silicon
+    runs-on: macos-15
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Build the CLI and native code generator
+        uses: leanprover/lean-action@841eaf6e2f0625d0822542fb7d8c2ebde453927c # v1.8.0
+        with:
+          auto-config: 'false'
+          build: 'true'
+          build-args: --wfail gwbasic native
+          use-mathlib-cache: 'false'
+
+      - name: Assemble and link the native interpreter
+        run: lake exe native
+
+      - name: Compare Lean, Kraken and native sessions with PC-BASIC
+        run: lake --wfail exe compare_session --native ./bin/gwbasic
+
+      - name: Compare Lean, Kraken and native file runs with PC-BASIC
+        run: lake --wfail exe compare_pcbasic --native ./bin/gwbasic
+
+      - name: Check both menus of IBM's MORTGAGE.BAS
+        run: |
+          curl -fsSL --retry 3 --max-time 30 -o "$RUNNER_TEMP/MORTGAGE.BAS" \
+            https://raw.githubusercontent.com/microsoft/MS-DOS/fce0f75959b9806f4016beb7b19e19b37cc97b6c/v1.25/bin/MORTGAGE.BAS
+          echo "ff26ebc2c77075adc75ea6e790295a4b3b832077bc412e7789297b71ab027bba  $RUNNER_TEMP/MORTGAGE.BAS" | shasum -a 256 -c -
+          lake exe compare_pcbasic --native ./bin/gwbasic --mortgage "$RUNNER_TEMP/MORTGAGE.BAS"
