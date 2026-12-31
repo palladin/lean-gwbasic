@@ -5,14 +5,10 @@ import GWBasic.Proofs.Text.Statement.Chunk
 namespace GWBasic.Proofs.Text.Control.Stack
 
 open Interactive
-open Interactive.Entry.Store (Text)
-open Interactive.Entry.Flow (Shape ContextMode)
 open Spec (Code Token wordChar)
 open Spec.Tokenizer
-open Screen (Aligned)
-open Record (unpack)
 
-variable {xs ys zs : Code} {x : Token} {c : Char} {cs : List Char} {q : ContextMode}
+variable {ys : Code} {c : Char} {cs : List Char}
 
 def Plain (t : Token) :=
   t ≠ .char ':' ∧ t ≠ .char '\'' ∧ t ≠ .char '"' ∧ t ≠ .keyword .rem ∧ t ≠ .keyword .data

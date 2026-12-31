@@ -7,8 +7,6 @@ loaded LIST code, including every device call in each name. -/
 namespace GWBasic.Proofs.Interactive.Entry.Scan.Extended.Listing
 
 open Core AArch64
-open Kraken.AArch64 (XReg)
-
 open Lean
 open Interpreter (keywords textKeywords)
 
@@ -61,6 +59,5 @@ theorem table : Checks textpc%L.list_after_OR textpc%L.listToken dictionary :=
   standard.append extended
 
 theorem short : ∀ k ∈ dictionary, (encoded k.word).length ≤ 6 := by decide +kernel
-
 
 end GWBasic.Proofs.Interactive.Entry.Scan.Extended.Listing

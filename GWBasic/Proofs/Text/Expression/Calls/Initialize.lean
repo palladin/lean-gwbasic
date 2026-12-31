@@ -6,19 +6,12 @@ import GWBasic.Proofs.Text.Expression.Entry
 namespace GWBasic.Proofs.Text.Expression.Calls
 
 open Core AArch64 Interactive
-open Control (Active Live)
-open Interactive.Entry (Frame located get_put splitGas)
+open Interactive.Entry (Frame located get_put get_write)
 open Kraken.AArch64 (MachineData MachineState XReg)
-open Temps (At Area)
-open ImageIndex (opcode codeSize)
-open Machine (reg)
+open Temps (At Init)
 
-variable {s t : CPU.State} {m u : MachineState} {d e f : MachineData}
-  {p q off n cap gas : Nat} {pc dst : Int64} {x y : Word} {r a b : XReg}
-
-
-open Temps (Init)
-open Interactive.Entry (get_write)
+variable {s t : CPU.State} {m u : MachineState} {d e f : MachineData} {p n gas : Nat}
+  {pc dst : Int64} {x y : Word} {a b : XReg}
 
 verify_text L.argument .. L.argument
 verify_text L.argument_8 .. L.argument_28

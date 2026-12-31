@@ -7,21 +7,13 @@ immediately following spaces, then returns through X30. -/
 namespace GWBasic.Proofs.Text.Control.Path
 
 open Core AArch64 Interactive
-open Interactive.Entry (Frame located get_put splitGas SpaceLoop leading)
-open Interactive.Entry.Flow (packed head size splitArgs begins)
-open Interactive.Entry.Reader (digit)
-open Statement (Cursor Changes Drop Fragment handler body normalized delimiter)
-open Record (unpack)
-open Spec (Code spaces)
+open Interactive.Entry (Frame located get_put splitGas leading afterSpaces compared)
+open Interactive.Entry.Flow (head)
+open Statement (Cursor Changes fetchNext fetch_frame)
 open Kraken.AArch64 (MachineState XReg)
 
-variable {w shadow : Spec.Workspace} {env : Runtime} {s t : CPU.State}
-  {m u : MachineState} {loc : Option Nat} {lines : List Spec.Line} {gas stop need : Nat}
-  {xs ys : Code} {pc dst : Int64} {P : Invariant}
-
-
-open Interactive.Entry (afterSpaces compared read_put)
-open Statement (fetchNext fetch_frame)
+variable {w shadow : Spec.Workspace} {env : Runtime} {s t : CPU.State} {m u : MachineState}
+  {loc : Option Nat} {lines : List Spec.Line} {gas stop need : Nat} {pc dst : Int64}
 
 verify_text L.nextChar .. L.skipSpace_16
 

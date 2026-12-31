@@ -7,30 +7,17 @@ subroutine checks its tag and computes the physical address. -/
 namespace GWBasic.Proofs.Text.Expression
 
 open Core AArch64 Interactive
-open Control (Active Live)
-open Interactive.Entry (Frame located get_put splitGas)
+open Control (Active)
+open Interactive.Entry (Frame located get_put)
 open Kraken.AArch64 (MachineData MachineState XReg)
 
-variable {w shadow : Spec.Workspace} {env : Runtime} {pc dst : Int64}
-  {loc : Option Nat} {lines : List Spec.Line} {s t : CPU.State} {m u : MachineState}
-  {d : MachineData} {onBar : Bool} {gas : Nat}
-
-open Interactive.Entry.Flow (Shape packed head splitArgs split_spaces)
-open Statement (Fragment normalized handler body Cursor delimiter)
-open Control (Tail Tokens SourceAt Correction)
-open Spec (Code Token spaces)
-open Record (unpack)
-
-variable {r : Fragment} {xs ys : Code} {P : Invariant} {last : Nat}
-
-open Interactive.Entry.Store.Extended (CodeOK)
-open Interactive.Entry.Packed (Holds)
-open Spec (Datum)
-open Screen (Aligned)
+variable {w shadow : Spec.Workspace} {env : Runtime} {dst : Int64} {loc : Option Nat}
+  {lines : List Spec.Line} {s t : CPU.State} {m : MachineState} {d : MachineData} {gas : Nat}
+  {last : Nat}
 
 namespace Pointer
 
-open Interactive.Entry (compared compared_eq get_compared)
+open Interactive.Entry (compared)
 open ImageIndex (opcode)
 
 verify_text L.stringPointer .. L.stringPointer_4
@@ -84,5 +71,4 @@ theorem compute {sp} (h : Active w env shadow loc lines textpc%L.stringPointer_8
   simp [t,a,address,get_put]
 
 end Pointer
-
 end GWBasic.Proofs.Text.Expression

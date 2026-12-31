@@ -6,42 +6,18 @@ import GWBasic.Proofs.Text.Expression.Binary.Operation
 namespace GWBasic.Proofs.Text.Expression.Binary.Power
 
 open Core AArch64 Interactive
-open Control (Active Correction)
-open Interactive.Entry (Frame located get_put splitGas compared compared_eq compared_ge get_compared)
-open Kraken.AArch64 (MachineData MachineState XReg)
-open Control.Path (exec)
-open Control.Path renaming more → silent
-open Temps (At Count Kept)
-open Spec (Datum Op Relation Code Value)
-open Spec.Expression (Infix)
-open Spec.Session (perform)
+open Control (Correction)
+open Interactive.Entry (Frame get_put splitGas compared_eq get_compared)
+open Kraken.AArch64 (MachineState)
+open Spec (Datum Code Value)
+open Spec.Power
+open Interactive.Entry.Arithmetic (Other)
+open Integer
 
-variable {s t : CPU.State} {m u : MachineState} {d e : MachineData} {pc dst : Int64}
-  {a n i j gas need : Nat} {b : UInt8} {x y : Value} {op : Infix} {left right : Datum}
+variable {s t : CPU.State} {m u : MachineState} {dst : Int64} {a n i gas : Nat} {x y : Value}
   {w shadow : Spec.Workspace} {env : Runtime} {loc : Option Nat} {lines : List Spec.Line}
   {last : Nat} {st : Stack} {r : Statement.Fragment} {xs : Code} {pending : Spec.Pending}
-  {P : Invariant} {k : Action.Done Datum} {rel : Relation}
-
-
-open Spec (Evaluation)
-open Spec.MBF (magnitude)
-open Calls (Slot Space)
-open Spec.Power
-open Interactive.Entry.Packed (Number Holds signWord Storable)
-open Interactive.Entry (widthCode)
-open Interactive.Entry.Scan.Extended (region)
-open Interactive.Entry.Scan.Extended renaming more → scanStep, exec → scanRun
-open Interactive.Entry.Scan.Extended.Arithmetic (Outcome regs)
-variable {p count bits : Nat} {base acc : Spec.Power.Binary} {rs : List XReg}
-variable {ans : Evaluation Value} {neg : Bool} {cost : Nat}
-open Spec.MBF (Magnitude)
-variable {v : Magnitude}
-open Interactive.Entry.Scan.Extended.Conversion (Site)
-open Interactive.Entry.Scan.Extended.Conversion renaming callRegs → convScratch
-open Interactive.Entry.Arithmetic (Other)
-
-
-open Integer
+  {P : Invariant} {k : Action.Done Datum} {p : Nat}
 
 def site (y : Value) : Int64 :=
   if y.kind = .integer then textpc%L.exponentiate_12 else textpc%L.realPower

@@ -7,34 +7,14 @@ SPC goes straight to syntax without evaluating an argument. -/
 namespace GWBasic.Proofs.Text.Expression
 
 open Core AArch64 Interactive
-open Control (Active Live)
-open Interactive.Entry (Frame located get_put splitGas)
-open Kraken.AArch64 (MachineData MachineState XReg)
-
-variable {w shadow : Spec.Workspace} {env : Runtime} {pc dst : Int64}
-  {loc : Option Nat} {lines : List Spec.Line} {s t : CPU.State} {m u : MachineState}
-  {d : MachineData} {onBar : Bool} {gas : Nat}
-
-open Interactive.Entry.Flow (Shape packed head splitArgs split_spaces)
-open Statement (Fragment normalized handler body Cursor delimiter)
-open Control (Tail Tokens SourceAt Correction)
-open Spec (Code Token spaces)
-open Record (unpack)
-
-variable {r : Fragment} {xs ys : Code} {P : Invariant} {last : Nat}
-
-open Interactive.Entry.Store.Extended (CodeOK)
-open Interactive.Entry.Packed (Holds)
-open Spec (Datum)
-open Screen (Aligned)
-
-open Interactive.Entry.Flow (split_cons space_free size)
-
-variable {a n need : Nat} {c : Char}
-
+open Interactive.Entry (Frame get_put)
+open Kraken.AArch64 (MachineData MachineState)
 open Temps (At)
 open Control.Path (exec more exactSteps)
 open Interactive.Entry hiding exec more
+
+variable {s t : CPU.State} {m u : MachineState} {d : MachineData} {gas : Nat} {last : Nat}
+  {a n : Nat} {c : Char}
 
 namespace Primary
 
@@ -116,5 +96,4 @@ theorem dispatch {b : UInt8} (h : At n textpc%L.primary s m) (ch : s.get .X1 = C
     exact ⟨j,t,u,by unfold j;omega,all,last,kept.trans k7,same.trans x7⟩
 
 end Primary
-
 end GWBasic.Proofs.Text.Expression

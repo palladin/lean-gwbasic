@@ -6,11 +6,7 @@ import GWBasic.Proofs.Text.Expression.Calls.Access
 namespace GWBasic.Proofs.Text.Guest
 
 open Core AArch64 Interactive
-open Interactive.Entry (Frame located get_put compared compared_eq get_compared splitGas)
-open Kraken.AArch64 (MachineData MachineState XReg)
-open Expression (Path extendStep)
-open Expression.Temps (At)
-open ImageIndex (opcode)
+open Kraken.AArch64 (MachineData MachineState)
 
 abbrev Rows := List (Nat × UInt8)
 

@@ -6,41 +6,18 @@ including the exact continuation and the remaining fuel guarantee. -/
 namespace GWBasic.Proofs.Text.Expression
 
 open Core AArch64 Interactive
-open Control (Active Live)
-open Interactive.Entry (Frame located get_put splitGas)
-open Kraken.AArch64 (MachineData MachineState XReg)
-
-variable {w shadow : Spec.Workspace} {env : Runtime} {pc dst : Int64}
-  {loc : Option Nat} {lines : List Spec.Line} {s t : CPU.State} {m u : MachineState}
-  {d : MachineData} {onBar : Bool} {gas : Nat}
-
-open Interactive.Entry.Flow (Shape packed head splitArgs split_spaces)
-open Statement (Fragment normalized handler body Cursor delimiter)
-open Control (Tail Tokens SourceAt Correction)
-open Spec (Code Token spaces)
-open Record (unpack)
-
-variable {st : Stack} {r : Fragment} {xs ys : Code} {P : Invariant} {last : Nat}
-
-open Interactive.Entry.Store.Extended (CodeOK)
-open Interactive.Entry.Packed (Holds)
-open Spec (Datum)
-open Screen (Aligned)
-
-open Interactive.Entry.Flow (split_cons space_free size)
-
-variable {a n need : Nat} {c : Char}
-
-
-open Temps (At Count Kept Init)
-open Spec.Session (perform lift)
+open Kraken.AArch64 (MachineState)
+open Interactive.Entry.Flow (packed)
+open Statement (Fragment)
+open Spec (Code spaces)
+open Spec.Session (perform)
 open Interactive.Entry (leading)
-open Control.Reference (keep)
-
-variable {v : Datum} {fuel : Nat} {pending : Spec.Pending} {k : Success}
-
-
 open Literal (quote)
+
+variable {w shadow : Spec.Workspace} {env : Runtime} {dst : Int64} {loc : Option Nat}
+  {lines : List Spec.Line} {s t : CPU.State} {m u : MachineState} {gas : Nat} {st : Stack}
+  {r : Fragment} {xs ys : Code} {P : Invariant} {last : Nat} {n : Nat} {fuel : Nat}
+  {pending : Spec.Pending} {k : Success}
 
 theorem literal (pending : Spec.Pending) (k : Success)
     (h : Top w env shadow r loc lines last dst st n (quote::xs) textpc%L.literalString s m)
@@ -65,6 +42,5 @@ theorem literal (pending : Spec.Pending) (k : Success)
   have result := h.advance fr after kept (span.input h.input) here (by omega)
   rw [span.literal tokens,Action.pure,eq]
   exact cont used result (val.weaken h.stack.floor) le
-
 
 end GWBasic.Proofs.Text.Expression

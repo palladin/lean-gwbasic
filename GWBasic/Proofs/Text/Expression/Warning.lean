@@ -5,41 +5,16 @@ import GWBasic.Proofs.Text.Expression.Top
 namespace GWBasic.Proofs.Text.Expression
 
 open Core AArch64 Interactive
-open Control (Active Live)
-open Interactive.Entry (Frame located get_put splitGas)
-open Kraken.AArch64 (MachineData MachineState XReg)
-
-variable {w shadow : Spec.Workspace} {env : Runtime} {pc dst : Int64}
-  {loc : Option Nat} {lines : List Spec.Line} {s t : CPU.State} {m u : MachineState}
-  {d : MachineData} {onBar : Bool} {gas : Nat}
-
-open Interactive.Entry.Flow (Shape packed head splitArgs split_spaces)
-open Statement (Fragment normalized handler body Cursor delimiter)
-open Control (Tail Tokens SourceAt Correction)
-open Spec (Code Token spaces)
-open Record (unpack)
-
-variable {r : Fragment} {xs ys : Code} {P : Invariant} {last : Nat}
-
-open Interactive.Entry.Store.Extended (CodeOK)
-open Interactive.Entry.Packed (Holds)
-open Spec (Datum)
-open Screen (Aligned)
-
-open Interactive.Entry.Flow (split_cons space_free size)
-
-variable {a n need : Nat} {c : Char}
-
-
-open Temps (At Count Kept Init)
-open Spec.Session (perform lift)
-open Interactive.Entry (leading)
+open Interactive.Entry (Frame)
+open Kraken.AArch64 (MachineState XReg)
+open Statement (Fragment)
+open Spec (Code)
+open Temps (At)
 open Control.Reference (keep)
 
-variable {v : Datum} {fuel : Nat} {pending : Spec.Pending} {k : Success}
-
-
-variable {rs : List XReg} {st : Stack} {next : Int64}
+variable {w shadow : Spec.Workspace} {env : Runtime} {pc dst : Int64} {loc : Option Nat}
+  {lines : List Spec.Line} {s t : CPU.State} {m u : MachineState} {r : Fragment} {xs : Code}
+  {last : Nat} {n : Nat} {rs : List XReg} {st : Stack} {next : Int64}
 
 theorem Top.update (h : Top w env shadow r loc lines last dst st n xs pc s m)
     (fr : Frame s t rs) (after : At n next t u) (kept : CPU.PreservesUpper m.data u.data)
@@ -54,6 +29,5 @@ theorem Top.update (h : Top w env shadow r loc lines last dst st n xs pc s m)
     h.stack.keep fr (.upper kept) (Nat.le_refl _) (save _ (by decide)),h.room,
     by unfold CPU.returnPC;rw [fr.reg _ (save _ (by decide))];exact h.link,h.depth,
     h.saved.frame fr (.upper kept) (.inl (save _ (by decide)))⟩
-
 
 end GWBasic.Proofs.Text.Expression

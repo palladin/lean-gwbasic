@@ -6,41 +6,20 @@ token. The following text starts at a fresh scanner boundary. -/
 namespace GWBasic.Proofs.Text.Expression
 
 open Core AArch64 Interactive
-open Control (Active Live)
-open Interactive.Entry (Frame located get_put splitGas)
-open Kraken.AArch64 (MachineData MachineState XReg)
-
-variable {w shadow : Spec.Workspace} {env : Runtime} {pc dst : Int64}
-  {loc : Option Nat} {lines : List Spec.Line} {s t : CPU.State} {m u : MachineState}
-  {d : MachineData} {onBar : Bool} {gas : Nat}
-
-open Interactive.Entry.Flow (Shape packed head splitArgs split_spaces)
-open Statement (Fragment normalized handler body Cursor delimiter)
-open Control (Tail Tokens SourceAt Correction)
-open Spec (Code Token spaces)
+open Interactive.Entry.Flow (Shape space_free)
+open Statement (Fragment)
+open Spec (Code spaces)
 open Record (unpack)
-
-variable {r : Fragment} {xs ys : Code} {P : Invariant} {last : Nat}
-
-open Interactive.Entry.Store.Extended (CodeOK)
-open Interactive.Entry.Packed (Holds)
-open Spec (Datum)
 open Screen (Aligned)
 
-open Interactive.Entry.Flow (split_cons space_free size)
-
-variable {a n need : Nat} {c : Char}
+variable {r : Fragment} {xs ys : Code} {a : Nat} {c : Char}
 
 namespace Number
 
-open Interactive.Entry.Store (Text)
-open Spec (NumericType Value)
-open Interactive.Entry (leading afterSpaces)
-open Control.Reference (keep)
+open Spec (Value)
+open Spec.Tokenizer
 
 variable {v : Value}
-
-open Spec.Tokenizer
 
 theorem decimalToken (cs : List Char) :
     ∃ v, (decimal false cs).1 = [.numeric v] := by
@@ -89,6 +68,4 @@ theorem pointInput (h : Input r (.char '.' :: xs)) :
     consumedChar h.toTail.toTokens (Nat.lt_succ_self _) rfl rfl⟩
 
 end Number
-
-
 end GWBasic.Proofs.Text.Expression

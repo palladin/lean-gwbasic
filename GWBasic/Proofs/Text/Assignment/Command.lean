@@ -1,65 +1,25 @@
 import GWBasic.Proofs.Text.Assignment.Start
 import GWBasic.Proofs.Text.Assignment.Implicit
-import GWBasic.Proofs.Text.Control.Invalid
+import GWBasic.Proofs.Text.Statement.Handler
 
 /-! A single assignment routine covers both spellings in direct and stored execution. -/
 
 namespace GWBasic.Proofs.Text.Assignment
 
 open Expression
-
 open Core AArch64 Interactive
-open Control (Active Live)
-open Interactive.Entry (Frame located get_put splitGas)
-open Kraken.AArch64 (MachineData MachineState XReg)
-
-variable {w shadow : Spec.Workspace} {env : Runtime} {pc dst : Int64}
-  {loc : Option Nat} {lines : List Spec.Line} {s t : CPU.State} {m u : MachineState}
-  {d : MachineData} {onBar : Bool} {gas : Nat}
-
-open Interactive.Entry.Flow (Shape packed head splitArgs split_spaces)
-open Statement (Fragment normalized handler body Command Cursor delimiter)
-open Control (Tail Tokens SourceAt Correction)
-open Spec (Code Token spaces)
-open Record (unpack)
-
-variable {r : Fragment} {xs ys : Code} {P : Invariant} {last : Nat}
-
-open Interactive.Entry.Store.Extended (CodeOK)
-open Interactive.Entry.Packed (Holds)
-open Spec (Datum)
-open Screen (Aligned)
-
-open Interactive.Entry.Flow (split_cons space_free size)
-
-variable {a n need : Nat} {c : Char}
-
-
-open Temps (At Count Kept Init)
-open Spec.Session (perform lift)
-open Interactive.Entry (leading)
-open Control.Reference (keep)
-
-variable {v : Datum} {fuel : Nat} {pending : Spec.Pending} {k : Success}
-
-open Control.Path (nextRegs)
-open Temps (skipCost)
-open Screen (mark)
-variable {bs : List UInt8} {b : UInt8} {raw : Code} {rs : List XReg}
-
+open Control (Active SourceAt)
+open Kraken.AArch64 (MachineState)
+open Statement (normalized handler body Command Cursor)
+open Spec (Code Binding)
+open Temps (Count)
 open Evaluation
-open Spec (Symbol Binding)
-open Spec.Action (allocate)
-variable {sym : Symbol} {ix steps : List Nat} {tail : Code} {i : Nat}
-
 open Expression.Symbols
-open Spec (NumericType Value)
-variable {other : Spec.Environment} {row : Binding} {older newer rows : List Binding}
-  {j pos : Nat} {ty : NumericType} {letter : Fin 26} {value : Value}
+open Entry.Flow.Assignment (name)
 
-open Entry (Writes)
-open Entry.Flow.Assignment (name regs)
-variable {x : String} {done : Action.Done Spec.Workspace}
+variable {w shadow : Spec.Workspace} {env : Runtime} {loc : Option Nat} {s : CPU.State}
+  {m : MachineState} {gas : Nat} {xs : Code} {P : Invariant} {last : Nat} {a : Nat} {c : Char}
+  {pending : Spec.Pending} {tail : Code} {row : Binding}
 
 theorem implicitSpec (cmd : Command w env) (start : handler (body cmd.row) = .assignment) :
     cmd.spec = run w env cmd.pending cmd.loc cmd.following (normalized cmd.row) := by
@@ -89,31 +49,19 @@ theorem correct (cmd : Command w env)
   exact assign h (by unfold Statement.reserve at enough;have := Evaluation.bound input;omega)
 
 theorem direct (cmd : Statement.Direct w env shadow)
-    (eq : handler (body cmd.row) = .assignment) : Matches (Related P) cmd.spec cmd.run := by
-  have here := cmd.here
-  rw [eq] at here
-  exact correct cmd.command eq (.direct cmd.buffer)
-    (Active.direct cmd.saved cmd.work here) cmd.cursor cmd.scratch cmd.enough
+    (eq : handler (body cmd.row) = .assignment) : Matches (Related P) cmd.spec cmd.run :=
+  cmd.handle eq correct
 
 theorem storedImplicit (cmd : Control.Running w env shadow)
-    (eq : handler (body cmd.row) = .assignment) : Matches (Related P) cmd.spec cmd.run := by
-  have here := cmd.active
-  rw [eq] at here
-  exact correct cmd.command eq (.stored cmd.position cmd.base cmd.mode cmd.number)
-    here cmd.cursor cmd.scratch cmd.enough
+    (eq : handler (body cmd.row) = .assignment) : Matches (Related P) cmd.spec cmd.run :=
+  cmd.handle eq correct
 
 theorem directLet (cmd : Statement.Direct w env shadow)
-    (eq : handler (body cmd.row) = .letVar) : Matches (Related P) cmd.spec cmd.run := by
-  have here := cmd.here
-  rw [eq] at here
-  exact explicit cmd.command eq (.direct cmd.buffer)
-    (Active.direct cmd.saved cmd.work here) cmd.cursor cmd.scratch cmd.enough
+    (eq : handler (body cmd.row) = .letVar) : Matches (Related P) cmd.spec cmd.run :=
+  cmd.handle eq explicit
 
 theorem storedLet (cmd : Control.Running w env shadow)
-    (eq : handler (body cmd.row) = .letVar) : Matches (Related P) cmd.spec cmd.run := by
-  have here := cmd.active
-  rw [eq] at here
-  exact explicit cmd.command eq (.stored cmd.position cmd.base cmd.mode cmd.number)
-    here cmd.cursor cmd.scratch cmd.enough
+    (eq : handler (body cmd.row) = .letVar) : Matches (Related P) cmd.spec cmd.run :=
+  cmd.handle eq explicit
 
 end GWBasic.Proofs.Text.Assignment

@@ -7,13 +7,10 @@ temporaries, guest bytes and the physical stack remain available. -/
 namespace GWBasic.Proofs.Text.Expression.Temps
 
 open Core AArch64 Interactive
-open Interactive.Entry (located)
-open Kraken.AArch64 (MachineData MachineState XReg)
-open High (Mapped HasByte writeByte)
-open ImageIndex (opcode)
+open Kraken.AArch64 (MachineData MachineState)
+open High (Mapped writeByte)
 
-variable {s t : CPU.State} {m u : MachineState} {d e f : MachineData}
-  {i p q : Word} {n a gas : Nat} {b : UInt8} {pc dst : Int64}
+variable {u : MachineState} {d e f : MachineData} {p q : Word} {n a : Nat} {b : UInt8}
 
 def start (n : Nat) := 73728 + n*256
 

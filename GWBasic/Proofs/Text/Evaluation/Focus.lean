@@ -6,46 +6,21 @@ import GWBasic.Proofs.Text.Control.Marker
 namespace GWBasic.Proofs.Text.Evaluation
 
 open Expression
-
 open Core AArch64 Interactive
-open Control (Active Live)
-open Interactive.Entry (Frame located get_put splitGas)
-open Kraken.AArch64 (MachineData MachineState XReg)
-
-variable {w shadow : Spec.Workspace} {env : Runtime} {pc dst : Int64}
-  {loc : Option Nat} {lines : List Spec.Line} {s t : CPU.State} {m u : MachineState}
-  {d : MachineData} {onBar : Bool} {gas : Nat}
-
-open Interactive.Entry.Flow (Shape packed head splitArgs split_spaces)
-open Statement (Fragment normalized handler body Command Cursor delimiter)
-open Control (Tail Tokens SourceAt Correction)
-open Spec (Code Token spaces)
-open Record (unpack)
-
-variable {r : Fragment} {xs ys : Code} {P : Invariant} {last : Nat}
-
+open Control (Active Tokens SourceAt)
+open Interactive.Entry (Frame located)
+open Kraken.AArch64 (MachineState XReg)
+open Interactive.Entry.Flow (packed)
+open Statement (Fragment body Cursor)
+open Spec (Code spaces)
 open Interactive.Entry.Store.Extended (CodeOK)
-open Interactive.Entry.Packed (Holds)
-open Spec (Datum)
-open Screen (Aligned)
-
-open Interactive.Entry.Flow (split_cons space_free size)
-
-variable {a n need : Nat} {c : Char}
-
-
-open Temps (At Count Kept Init)
-open Spec.Session (perform lift)
-open Interactive.Entry (leading)
+open Temps (At Count Kept skipCost)
 open Control.Reference (keep)
-
-variable {v : Datum} {fuel : Nat} {pending : Spec.Pending} {k : Success}
-
 open Control.Path (nextRegs)
-open Temps (skipCost)
-open Screen (mark)
-variable {bs : List UInt8} {b : UInt8} {raw : Code} {rs : List XReg}
 
+variable {w shadow : Spec.Workspace} {env : Runtime} {pc dst : Int64} {loc : Option Nat}
+  {lines : List Spec.Line} {s t : CPU.State} {m u : MachineState} {gas : Nat} {r : Fragment}
+  {xs : Code} {last : Nat} {a n : Nat} {c : Char} {b : UInt8} {rs : List XReg}
 
 structure Focus (w : Spec.Workspace) (env : Runtime) (shadow : Spec.Workspace)
     (r : Fragment) (loc : Option Nat) (lines : List Spec.Line) (last n : Nat)

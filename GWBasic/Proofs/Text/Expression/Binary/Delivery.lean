@@ -8,65 +8,24 @@ import GWBasic.Proofs.Text.Control.Failure
 namespace GWBasic.Proofs.Text.Expression
 
 open Core AArch64 Interactive
-open Control (Active Live)
-open Interactive.Entry (Frame located get_put splitGas)
-open Kraken.AArch64 (MachineData MachineState XReg)
+open Kraken.AArch64 (MachineState)
+open Statement (Fragment)
+open Control (Correction)
+open Spec (Code Datum)
+open Temps (At)
+open Spec.Session (perform)
 
-variable {w shadow : Spec.Workspace} {env : Runtime} {pc dst : Int64}
-  {loc : Option Nat} {lines : List Spec.Line} {s t : CPU.State} {m u : MachineState}
-  {d : MachineData} {onBar : Bool} {gas : Nat}
-
-open Interactive.Entry.Flow (Shape packed head splitArgs split_spaces)
-open Statement (Fragment normalized handler body Cursor delimiter)
-open Control (Tail Tokens SourceAt Correction)
-open Spec (Code Token spaces)
-open Record (unpack)
-
-variable {r : Fragment} {xs ys : Code} {P : Invariant} {last : Nat}
-
-open Interactive.Entry.Store.Extended (CodeOK)
-open Interactive.Entry.Packed (Holds)
-open Spec (Datum)
-open Screen (Aligned)
-
-open Interactive.Entry.Flow (split_cons space_free size)
-
-variable {a n need : Nat} {c : Char}
-
-
-open Temps (At Count Kept Init)
-open Spec.Session (perform lift)
-open Interactive.Entry (leading)
-open Control.Reference (keep)
-
-variable {v : Datum} {fuel : Nat} {pending : Spec.Pending} {k : Success}
-
-variable {st : Stack} {b : UInt8} {prec : Nat}
-open Spec.Expression (parse primary)
+variable {w shadow : Spec.Workspace} {env : Runtime} {pc dst : Int64} {loc : Option Nat}
+  {lines : List Spec.Line} {s t : CPU.State} {m u : MachineState} {gas : Nat} {r : Fragment}
+  {xs : Code} {P : Invariant} {last : Nat} {n : Nat} {pending : Spec.Pending} {k : Success}
+  {st : Stack}
 
 namespace Binary
 
-open Spec (Op Relation)
-open Spec.Expression (infix? Infix)
-open Incoming (priority)
-open Interactive.Entry.Store (tag)
-open Interactive.Entry.Flow (head_cons size_cons)
-variable {op : Infix} {zs tail : Code} {x y : Token}
-
-open Interactive.Entry (Writes compared compared_eq get_compared get_write byte_widen)
-open Control.Path (exec nextRegs)
-open Control.Path renaming more → silent
-open ImageIndex (opcode codeSize)
-variable {i : Nat} {word : Word}
-
-open Interactive.Entry.Packed (width clobbered)
-open Interactive.Entry.Packed renaming bytes → byteCount
-variable {left right : Datum} {value : Spec.Value}
-
-
+open Control.Path (exec)
 open Spec (Evaluation Value)
 open Interactive.Entry.Scan.Extended (region)
-open Interactive.Entry.Scan.Extended.Arithmetic (Outcome regs)
+open Interactive.Entry.Scan.Extended.Arithmetic (Outcome)
 
 def evaluated (e : Evaluation Value) : Spec.Action Datum := do
   return .num (← Spec.Action.liftEval e)
@@ -115,5 +74,4 @@ theorem delivery {result : Evaluation Value} (repair : Correction P) (pending : 
       (cont (h.update fr after kept 0 (Nat.zero_le _) column) ⟨.num val,fun _ => nofun⟩ le)
 
 end Binary
-
 end GWBasic.Proofs.Text.Expression

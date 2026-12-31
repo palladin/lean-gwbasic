@@ -5,33 +5,20 @@ import GWBasic.Proofs.Text.Print.Cost
 namespace GWBasic.Proofs.Text.Print
 
 open Core AArch64 Interactive
-open Entry (Frame get_put compared compared_eq compared_ge located splitGas encoded)
-open Entry.Extended.Diagnostic (Message exec more)
-open Entry (get_compared)
-open Kraken.AArch64 (MachineState MachineData XReg)
-
-variable {m u : MachineState} {s t : CPU.State} {gas n i j : Nat} {pc dst : Int64}
-  {bs : List UInt8} {b : UInt8} {rs : List XReg}
-open Expression.Temps (At)
-open High (HasByte)
-
-variable {d e : MachineData} {p q : Word} {cs ds : List Char} {c : Char} {x : String}
+open Entry (Frame get_put compared compared_eq splitGas)
+open Entry.Extended.Diagnostic (exec more)
+open Kraken.AArch64 (MachineState XReg)
 open Spec.Session (perform)
 open Terminal (Width)
-variable {cols col len : Nat} {loc : Option Nat} {k : Action.Done Unit}
-open Expression (StringAt address)
 open Evaluation (Focus)
-open Spec (Code Datum Value)
+open Spec (Code)
 open Statement (Fragment)
-variable {w shadow : Spec.Workspace} {env : Runtime} {lines : List Spec.Line}
-  {stop : Nat} {xs ys : Code} {r : Fragment} {P : Invariant} {pending : Spec.Pending}
-open Entry.Flow (head packed size)
-open Expression (args rest budget Input Success Top Consumed)
-open Expression.Temps (skipCost)
-open Spec (spaces)
-open Spec.Session (lift)
-variable {steps : List Nat} {raw tail : Code} {trailing : Bool} {v : Datum}
+open Expression (args rest)
 
+variable {m u : MachineState} {s t : CPU.State} {gas n i j : Nat} {dst : Int64} {b : UInt8}
+  {c : Char} {cols col : Nat} {loc : Option Nat} {k : Action.Done Unit} {w shadow : Spec.Workspace}
+  {env : Runtime} {lines : List Spec.Line} {stop : Nat} {xs : Code} {r : Fragment} {P : Invariant}
+  {pending : Spec.Pending}
 
 verify_text L.printEol .. L.printEol
 verify_text L.textEol .. L.textEol_16
@@ -80,7 +67,6 @@ theorem emitBreaks (width : s.get .X22 = .ofNat 64 cols) (pos : s.get .X13 = .of
   refine ⟨13,t,by decide,Frame.refl.cmp.trans fr,last,?_⟩
   rw [more (textstep%L.textEol_4 _),BitVec.shiftLeft_zero,more (textstep%L.textEol_8 a),
     ite_eq_left (cmp.mpr eq),breaks,ite_eq_right eq,run]
-
 
 theorem printed (h : Focus w env shadow r loc lines stop n xs textpc%L.printEol s m)
     (enough : 2000036 ≤ gas)

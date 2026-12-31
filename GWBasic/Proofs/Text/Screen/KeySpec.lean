@@ -7,21 +7,14 @@ of that last test therefore reports an error in the new environment. -/
 namespace GWBasic.Proofs.Text.Screen
 
 open Core AArch64 Interactive
-open Control (Active Live)
-open Interactive.Entry (Frame located get_put splitGas)
-open Kraken.AArch64 (MachineData MachineState XReg)
-
-variable {w shadow : Spec.Workspace} {env : Runtime} {pc dst : Int64}
-  {loc : Option Nat} {lines : List Spec.Line} {s t : CPU.State} {m u : MachineState}
-  {d : MachineData} {onBar : Bool} {gas : Nat}
-
-open Interactive.Entry.Flow (Shape packed head splitArgs split_spaces)
-open Statement (Fragment normalized handler body Command Cursor delimiter)
-open Control (Tail Tokens SourceAt Correction)
+open Interactive.Entry.Flow (Shape splitArgs split_spaces)
+open Statement (Fragment normalized body Command)
+open Control (Tail Tokens)
 open Spec (Code Token spaces)
 open Record (unpack)
 
-variable {r : Fragment} {xs ys : Code} {P : Invariant} {last : Nat}
+variable {w : Spec.Workspace} {env : Runtime} {loc : Option Nat} {onBar : Bool} {r : Fragment}
+  {xs ys : Code}
 
 def keyAction (cmd : Command w env) (xs : Code) :=
   Spec.Session.perform .terminal (env.state w cmd.pending) cmd.loc env

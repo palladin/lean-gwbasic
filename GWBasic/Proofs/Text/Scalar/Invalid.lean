@@ -6,19 +6,13 @@ import GWBasic.Proofs.Interactive.Assignment.Memory
 namespace GWBasic.Proofs.Text.Scalar
 
 open Core AArch64 Interactive
-open Control (Active Live Tokens Tail SourceAt)
-open Interactive.Entry (Frame located get_put compared compared_eq get_compared splitGas leading)
-open Interactive.Entry.Flow (packed head size splitArgs space_free)
-open Interactive.Entry.Flow.Assignment (name)
-open Kraken.AArch64 (MachineState XReg)
-open Spec (Code Token spaces NumericType)
-open Statement (Fragment Cursor)
-open Expression (Input args rest Consumed)
-open Defaults (alpha letter)
-open Screen (Edge)
-variable {xs ys zs : Code} {r : Fragment} {i : Fin 26} {kind : NumericType} {b : UInt8}
+open Interactive.Entry.Flow (head)
+open Spec (Code Token spaces wordChar identifier textKeywords variable?)
+open Statement (Fragment)
+open Expression (Input args)
+open Defaults (alpha)
 
-open Spec (wordChar identifier textKeywords variable?)
+variable {xs ys : Code} {r : Fragment}
 
 private theorem second {c : Char} (alpha : c.isAlpha)
     (reserved : textKeywords.contains (identifier (.char c :: xs)).1) :

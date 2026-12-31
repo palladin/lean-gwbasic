@@ -6,19 +6,15 @@ namespace GWBasic.Proofs.Text.Expression.Calls
 
 open Core AArch64 Interactive
 open Control (Active Live)
-open Interactive.Entry (Frame located get_put splitGas)
+open Interactive.Entry (Frame)
 open Kraken.AArch64 (MachineData MachineState XReg)
-open Temps (At Area)
-open ImageIndex (opcode codeSize)
+open Temps (At)
 open Machine (reg)
 
-variable {s t : CPU.State} {m u : MachineState} {d e f : MachineData}
-  {p q off n cap gas : Nat} {pc dst : Int64} {x y : Word} {r a b : XReg}
-
-variable {w shadow : Spec.Workspace} {env : Runtime} {loc : Option Nat} {lines : List Spec.Line}
-  {last : Nat} {st : Stack} {r' : Statement.Fragment} {xs : Spec.Code} {next : Int64}
-  {rs : List XReg}
-
+variable {s t : CPU.State} {m u : MachineState} {d e : MachineData} {p q n cap : Nat}
+  {pc dst : Int64} {x : Word} {a : XReg} {w shadow : Spec.Workspace} {env : Runtime}
+  {loc : Option Nat} {lines : List Spec.Line} {last : Nat} {st : Stack} {r' : Statement.Fragment}
+  {xs : Spec.Code} {next : Int64} {rs : List XReg}
 
 theorem Preserved.lower (h : Preserved cap d e) (i : Word) (k : Nat) (lo : 65536 ≤ i.toNat)
     (hi : i.toNat+k ≤ 196608) : Mem.loadBytes e.dmem i k = Mem.loadBytes d.dmem i k :=

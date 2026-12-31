@@ -6,16 +6,11 @@ capacity check, length initialization and return through X30. -/
 namespace GWBasic.Proofs.Text.Expression.Temps
 
 open Core AArch64 Interactive
-open Interactive.Entry (located)
-open Kraken.AArch64 (MachineData MachineState XReg)
-open High (Mapped HasByte writeByte)
-open ImageIndex (opcode)
-
-variable {s t : CPU.State} {m u : MachineState} {d e f : MachineData}
-  {i p q : Word} {n a gas : Nat} {b : UInt8} {pc dst : Int64}
-
+open Kraken.AArch64 (MachineState XReg)
+open High (HasByte)
 open Interactive.Entry (Frame get_put compared compared_ge)
-open ImageIndex (pollPC)
+
+variable {s t : CPU.State} {m u : MachineState} {n a gas : Nat} {b : UInt8}
 
 abbrev changes : List XReg := [.X17,.X0,.X16,.X15]
 

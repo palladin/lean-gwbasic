@@ -7,18 +7,15 @@ lexical boundary so an expanded keyword cannot extend the numeral. -/
 namespace GWBasic.Proofs.Text.Expression.Radix
 
 open Interactive
-open Interactive.Entry.Store (Text Printable)
-open Interactive.Entry.Flow (splitArgs packed head size)
-open Interactive.Entry.Flow.Expression.Radix (Base decode range small)
-open Statement (Fragment Cursor)
+open Interactive.Entry.Store (Text)
+open Interactive.Entry.Flow (head)
+open Interactive.Entry.Flow.Expression.Radix (Base decode small)
 open Spec (Code Token spaces)
 open Record (unpack)
 open Screen (Aligned)
-open Control (Tail Tokens)
-
-variable {r : Fragment} {xs ys : Code} {cs : List Char} {c : Char} {base : Base} {n : Nat}
-
 open Spec.Parser (digit)
+
+variable {xs ys : Code} {cs : List Char} {c : Char} {base : Base} {n : Nat}
 
 def seq (cs : List Char) (xs : Code) := cs.map Token.char ++ xs
 

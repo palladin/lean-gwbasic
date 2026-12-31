@@ -1,6 +1,6 @@
 import GWBasic.Proofs.Text.Screen.Clear
 import GWBasic.Proofs.Text.Expression.Boundary
-import GWBasic.Proofs.Text.Control.Invalid
+import GWBasic.Proofs.Text.Statement.Handler
 
 /-! Synchronize the CLS dispatcher. Only an explicit mode requires
 evaluation of a typed BASIC expression. -/
@@ -8,21 +8,15 @@ evaluation of a typed BASIC expression. -/
 namespace GWBasic.Proofs.Text.Screen.Cls
 
 open Core AArch64 Interactive
-open Control (Active Live)
-open Interactive.Entry (Frame located get_put splitGas)
-open Kraken.AArch64 (MachineData MachineState XReg)
-
-variable {w shadow : Spec.Workspace} {env : Runtime} {pc dst : Int64}
-  {loc : Option Nat} {lines : List Spec.Line} {s t : CPU.State} {m u : MachineState}
-  {d : MachineData} {onBar : Bool} {gas : Nat}
-
+open Control (Active Tail Tokens SourceAt)
+open Kraken.AArch64 (MachineState)
 open Interactive.Entry.Flow (Shape packed head splitArgs split_spaces)
-open Statement (Fragment normalized handler body Command Cursor delimiter)
-open Control (Tail Tokens SourceAt Correction)
-open Spec (Code Token spaces)
+open Statement (normalized handler body Command Cursor delimiter)
+open Spec (Code spaces)
 open Record (unpack)
 
-variable {r : Fragment} {xs ys : Code} {P : Invariant} {last : Nat}
+variable {w shadow : Spec.Workspace} {env : Runtime} {loc : Option Nat} {s t : CPU.State}
+  {m u : MachineState} {gas : Nat} {xs : Code} {P : Invariant} {last : Nat}
 
 def evaluate (cmd : Command w env) (args rest : Code) :=
   Spec.Session.perform .terminal (env.state w cmd.pending) cmd.loc env
@@ -87,17 +81,11 @@ theorem correct (value : Value P) (cmd : Command w env) (start : handler (body c
       ((upper.memory _ _ (by decide) (by decide)).trans scratch) ge
 
 theorem direct (value : Value P) (cmd : Statement.Direct w env shadow)
-    (eq : handler (body cmd.row) = .cls) : Matches (Related P) cmd.spec cmd.run := by
-  have here := cmd.here
-  rw [eq] at here
-  exact correct value cmd.command eq (.direct cmd.buffer)
-    (Active.direct cmd.saved cmd.work here) cmd.cursor cmd.scratch cmd.enough
+    (eq : handler (body cmd.row) = .cls) : Matches (Related P) cmd.spec cmd.run :=
+  cmd.handle eq (correct value)
 
 theorem stored (value : Value P) (cmd : Control.Running w env shadow)
-    (eq : handler (body cmd.row) = .cls) : Matches (Related P) cmd.spec cmd.run := by
-  have here := cmd.active
-  rw [eq] at here
-  exact correct value cmd.command eq (.stored cmd.position cmd.base cmd.mode cmd.number)
-    here cmd.cursor cmd.scratch cmd.enough
+    (eq : handler (body cmd.row) = .cls) : Matches (Related P) cmd.spec cmd.run :=
+  cmd.handle eq (correct value)
 
 end GWBasic.Proofs.Text.Screen.Cls

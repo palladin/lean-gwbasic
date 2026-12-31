@@ -5,39 +5,18 @@ import GWBasic.Proofs.Text.Conditional.Source
 namespace GWBasic.Proofs.Text.Conditional
 
 open Core AArch64 Interactive
-open Interactive.Entry (Frame located get_put splitGas encoded read_put compared compared_ge leading)
-open Interactive.Entry.Flow (packed head size splitArgs begins)
-open Interactive.Entry.Reader (digit)
-open Statement (Cursor Changes Drop Fragment handler body normalized delimiter)
-open Record (unpack)
-open Spec (Code spaces)
-open Kraken.AArch64 (MachineState XReg)
-
-variable {w shadow : Spec.Workspace} {env : Runtime} {s t : CPU.State}
-  {m u : MachineState} {loc : Option Nat} {lines : List Spec.Line} {gas stop need : Nat}
-  {xs ys : Code} {pc dst : Int64} {P : Invariant}
-
-open Control (Active Live SourceAt Tail Tokens)
-open Expression (Input)
-open Control.Path (exec more)
-open Statement (Rest)
-variable {i n : Nat} {b : UInt8} {r : Fragment} {pending : Spec.Pending}
-open Interactive.Entry (compared_eq)
-open Interactive.Entry.Store.Extended (CodeOK)
-open Spec.Parser (skipSeparators)
-open Spec (Token Keyword Value)
-open Screen (Aligned)
-open Interactive.Entry.Flow (space_free reference_none)
-open Interactive.Entry.Packed (Holds)
-open Spec.Session (lift)
-open Interactive.Entry (get_compared)
-open Interactive.Entry.Flow (head_cons Shape ContextMode)
-open Interactive.Entry.Store.Extended (width tag tag_ok)
+open Interactive.Entry (Frame get_put compared_eq get_compared)
+open Interactive.Entry.Flow (packed head head_cons ContextMode)
+open Statement (Cursor Fragment)
+open Spec (Code Token Keyword)
+open Control (Tokens)
+open Interactive.Entry.Store.Extended (tag_ok)
 open Expression (extendStep)
 open Expression renaming Path → Steps
-variable {x : Token} {q : ContextMode} {c : Char}
-variable {value : Value} {key : Keyword}
-open Interactive.Entry.Flow.Conditional (depth found alternative_cons depth_le)
+open Interactive.Entry.Flow.Conditional (depth found)
+
+variable {s t : CPU.State} {stop : Nat} {xs : Code} {n : Nat} {r : Fragment} {x : Token}
+  {q : ContextMode} {key : Keyword}
 
 verify_text L.findElse .. L.elseArm
 

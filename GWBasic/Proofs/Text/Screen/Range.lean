@@ -7,13 +7,9 @@ The next four instructions check that the mode is in 0 through 2. -/
 namespace GWBasic.Proofs.Text.Screen.Cls
 
 open Core AArch64 Interactive
-open Control (Active Live)
-open Interactive.Entry (Frame located get_put splitGas)
-open Kraken.AArch64 (MachineData MachineState XReg)
+open Interactive.Entry (Frame)
 
-variable {w shadow : Spec.Workspace} {env : Runtime} {pc dst : Int64}
-  {loc : Option Nat} {lines : List Spec.Line} {s t : CPU.State} {m u : MachineState}
-  {d : MachineData} {onBar : Bool} {gas : Nat}
+variable {s t : CPU.State}
 
 namespace Range
 
@@ -54,5 +50,4 @@ theorem steps {z : Int16} (val : Holds s (.integer z)) :
     rw [destination,ite_eq_right (by simp [neg])]
 
 end Range
-
 end GWBasic.Proofs.Text.Screen.Cls

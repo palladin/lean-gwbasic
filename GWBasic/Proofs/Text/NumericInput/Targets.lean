@@ -7,34 +7,15 @@ import GWBasic.Proofs.Interactive.Input.Targets
 namespace GWBasic.Proofs.Text.NumericInput
 
 open Core AArch64 Interactive
-open Control (Active Live)
-open Interactive.Entry (Frame located get_put splitGas)
-open Kraken.AArch64 (MachineState XReg)
-open ImageIndex (opcode codeSize)
-open Entry.Flow.Input (Intact Keeps Filtering normalized normalLine noSpaces)
-open Answer (Resumed Parked)
-
-variable {w shadow : Spec.Workspace} {env : Runtime} {s t v : CPU.State}
-  {m u y : MachineState} {pc dst : Int64} {gas n i j reserve : Nat}
-  {line bs : List UInt8}
-open Entry.Flow (packed size head splitArgs)
-open Entry.Flow.Stack (savedBytes word)
-open Entry.Flow renaming address → positionOf
-open Control (SourceAt Tokens Tail)
-open Spec (Code Token spaces Request)
-open Statement (Fragment Cursor)
-open Expression (Input args rest)
-open Entry.Store.Extended (CodeOK)
-open Spec.Session (lift)
-open Entry (encoded output_match)
-variable {xs ys zs : Code} {req : Request} {r : Fragment} {loc : Option Nat}
-  {lines : List Spec.Line} {last : Nat} {P : Invariant} {pending : Spec.Pending}
+open Entry.Flow (head)
+open Spec (Code spaces)
+open Statement (Fragment delimiter)
+open Expression (Input args)
 open Entry.Flow.Assignment (name)
-open Entry.Flow (space_free)
-open Entry (leading)
 open Defaults (alpha)
-open Statement (delimiter)
-variable {i' : Fin 26} {kind : Spec.NumericType} {prompt : String}
+
+variable {v : CPU.State} {n : Nat} {xs ys : Code} {r : Fragment} {i' : Fin 26}
+  {kind : Spec.NumericType}
 
 def parse (fuel : Nat) (xs : Code) := Spec.targets.loop fuel (args xs)
 def targetPC (fuel : Nat) (xs : Code) : Int64 :=

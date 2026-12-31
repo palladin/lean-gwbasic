@@ -6,18 +6,13 @@ string, including any colons or apostrophes inside it. -/
 namespace GWBasic.Proofs.Text.Expression.Literal
 
 open Interactive
-open Interactive.Entry.Store (Text Printable)
-open Interactive.Entry.Flow (splitArgs packed size)
-open Statement (Fragment Cursor)
+open Interactive.Entry.Flow (splitArgs size size_cons)
 open Spec (Code Token spaces)
 open Record (unpack)
-open Screen (Aligned)
-open Control (Tail Tokens)
-
-variable {r : Fragment} {xs ys : Code} {cs : List Char} {closed : Bool} {c : Char}
-
+open Control (Tokens)
 open Spec.Parser (splitStatement)
-open Interactive.Entry.Flow (size_cons)
+
+variable {ys : Code} {cs : List Char} {closed : Bool} {c : Char}
 
 theorem Span.source (h : Span cs closed ys) :
     splitStatement.split false true (unpack (text cs closed ys)) =

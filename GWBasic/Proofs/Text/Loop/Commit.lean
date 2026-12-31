@@ -5,32 +5,24 @@ import GWBasic.Proofs.Text.Loop.Reservation
 namespace GWBasic.Proofs.Text.Loop
 
 open Core AArch64 Interactive
-open Control (Active Live SourceAt Tokens)
-open Entry (Frame get_put get_compared compared compared_eq compared_ge located splitGas)
-open Entry.Flow (packed head size)
+open Control (Active SourceAt)
+open Entry.Flow (packed size)
 open Entry.Flow renaming address → positionOf
-open Entry.Flow.Stack (base count tagOf Parameters word)
-open Entry.Store.Extended (CodeOK)
-open Statement (Cursor Fragment delimiter)
+open Entry.Flow.Stack (base tagOf word)
+open Statement (Cursor Fragment)
 open Expression (Input)
-open Control.Reference (keep)
-open Control.Path (exec more reach)
 open Record (unpack)
-open Spec (Code Token spaces Value NumericType Counter)
+open Spec (Code NumericType Counter Header)
 open Spec.Session (lift)
-open Kraken.AArch64 (MachineState XReg)
-variable {w shadow : Spec.Workspace} {env : Runtime} {loc : Option Nat} {lines : List Spec.Line}
-  {m u : MachineState} {s t : CPU.State} {stop gas n : Nat} {pc dst : Int64}
-  {r : Fragment} {xs ys zs : Code} {i : Fin 26} {kind : NumericType} {b : UInt8}
-  {fs : List Spec.Frame} {c : Counter} {P : Invariant}
-open Entry (Writes)
-open Entry.Flow.Loop (Data At arguments room span markRegs)
+open Kraken.AArch64 (MachineState)
+open Entry.Flow.Loop (arguments room)
 open Entry.Flow.Loop renaming counter → makeCounter
 open Control.Stack (siteOf)
-open Spec (Header)
-open Expression (Path extendStep)
-variable {p exit : Spec.Cursor} {hdr : Header} {rs : List XReg} {pending : Spec.Pending}
 
+variable {w shadow : Spec.Workspace} {env : Runtime} {loc : Option Nat} {lines : List Spec.Line}
+  {m : MachineState} {s : CPU.State} {stop gas : Nat} {pc : Int64} {r : Fragment} {xs ys : Code}
+  {i : Fin 26} {kind : NumericType} {b : UInt8} {c : Counter} {P : Invariant} {p exit : Spec.Cursor}
+  {hdr : Header} {pending : Spec.Pending}
 
 def exitFragment (input : Input r xs) : Fragment :=
   ⟨r.origin,⟨r.source.number,unpack xs,none⟩,⟨r.encoded.number,xs,none⟩,

@@ -5,25 +5,11 @@ import GWBasic.Proofs.Text.Terminal.Word
 namespace GWBasic.Proofs.Text.Terminal
 
 open Core AArch64 Interactive
-open Control (Active Live SourceAt Tail Tokens)
-open Interactive.Entry (Frame located get_put compared compared_eq compared_ge get_compared splitGas)
-open Kraken.AArch64 (MachineData MachineState XReg)
-open ImageIndex (opcode codeSize)
-open Spec (Code Token spaces Datum)
-open Statement (Fragment Cursor)
-open Expression (Input)
-open Expression.Temps (Count)
-
-variable {w shadow : Spec.Workspace} {env : Runtime} {s t : CPU.State}
-  {m u : MachineState} {d e : MachineData} {pc dst : Int64} {loc : Option Nat}
-  {lines : List Spec.Line} {gas n i j a last : Nat} {b : UInt8} {p q : Word}
-  {xs ys : Code} {r : Fragment} {P : Invariant} {pending : Spec.Pending}
-  {bs : List UInt8} {reg : XReg}
-
+open Kraken.AArch64 (MachineData)
 open High (storeBytes)
-open Evaluation (Focus)
 open Expression (Caller)
-variable {off : Nat}
+
+variable {d e : MachineData} {i j a : Nat} {p q : Word}
 
 inductive Setting
   | screen | color | width | locate

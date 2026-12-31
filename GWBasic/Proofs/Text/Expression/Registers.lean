@@ -8,15 +8,12 @@ namespace GWBasic.Proofs.Text.Expression.Temps
 
 open Core AArch64 Interactive
 open Interactive.Entry (located)
-open Kraken.AArch64 (MachineData MachineState XReg)
-open High (Mapped HasByte writeByte)
-open ImageIndex (opcode)
+open Kraken.AArch64 (MachineState XReg)
+open High (writeByte)
+open ImageIndex (opcode pollPC codeSize)
 
-variable {s t : CPU.State} {m u : MachineState} {d e f : MachineData}
-  {i p q : Word} {n a gas : Nat} {b : UInt8} {pc dst : Int64}
-
-open Interactive.Entry (Frame get_put compared compared_ge)
-open ImageIndex (pollPC codeSize)
+variable {s t : CPU.State} {m u : MachineState} {p : Word} {n a gas : Nat} {b : UInt8}
+  {pc dst : Int64}
 
 structure At (n : Nat) (pc : Int64) (s : CPU.State) (m : MachineState) : Prop where
   rep : Block.Represents (located pc s) m

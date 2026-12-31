@@ -8,17 +8,13 @@ cursor must point to the same continuation. -/
 namespace GWBasic.Proofs.Text.Control
 
 open Core AArch64 Interactive
-open Interactive.Entry (Frame Context located)
 open Interactive.Entry.Store.Extended (CodeOK)
 open Interactive.Entry.Flow (Shape packed head splitArgs)
-open Statement (Fragment normalized handler Cursor Rest delimiter)
+open Statement (Fragment normalized Rest delimiter)
 open Record (unpack)
 open Spec (Code Token spaces)
-open Kraken.AArch64 (MachineState XReg)
 
-variable {w shadow : Spec.Workspace} {env : Spec.Environment} {s t : CPU.State}
-  {m u : MachineState} {loc : Option Nat} {lines : List Spec.Line} {gas last : Nat}
-  {r : Fragment} {xs ys : Code} {pc dst : Int64} {P : Invariant}
+variable {t : CPU.State} {r : Fragment} {xs : Code}
 
 structure Tail (r : Fragment) (xs : Code) : Prop extends Tokens xs where
   suffix : List.IsSuffix xs r.encoded.body

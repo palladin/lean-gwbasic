@@ -7,43 +7,17 @@ proved MBF conversion for this case in both instruction images. -/
 namespace GWBasic.Proofs.Text.Expression
 
 open Core AArch64 Interactive
-open Control (Active Live)
-open Interactive.Entry (Frame located get_put splitGas)
-open Kraken.AArch64 (MachineData MachineState XReg)
-
-variable {w shadow : Spec.Workspace} {env : Runtime} {pc dst : Int64}
-  {loc : Option Nat} {lines : List Spec.Line} {s t : CPU.State} {m u : MachineState}
-  {d : MachineData} {onBar : Bool} {gas : Nat}
-
-open Interactive.Entry.Flow (Shape packed head splitArgs split_spaces)
-open Statement (Fragment normalized handler body Cursor delimiter)
-open Control (Tail Tokens SourceAt Correction)
-open Spec (Code Token spaces)
-open Record (unpack)
-
-variable {r : Fragment} {xs ys : Code} {P : Invariant} {last : Nat}
-
-open Interactive.Entry.Store.Extended (CodeOK)
+open Interactive.Entry (splitGas)
+open Kraken.AArch64 (MachineState)
+open Interactive.Entry.Flow (head)
+open Statement (Fragment)
+open Spec (Code Datum)
 open Interactive.Entry.Packed (Holds)
-open Spec (Datum)
-open Screen (Aligned)
+open Temps (At)
 
-open Interactive.Entry.Flow (split_cons space_free size)
-
-variable {a n need : Nat} {c : Char}
-
-
-open Temps (At Count Kept Init)
-open Spec.Session (perform lift)
-open Interactive.Entry (leading)
-open Control.Reference (keep)
-
-variable {v : Datum} {fuel : Nat} {pending : Spec.Pending} {k : Success}
-
-
-open Interactive.Entry (Scratch get_write byte_widen)
-open Control.Path (exec more nextRegs)
-variable {st : Stack} {b : UInt8} {next : Int64}
+variable {w shadow : Spec.Workspace} {env : Runtime} {dst : Int64} {loc : Option Nat}
+  {lines : List Spec.Line} {s t : CPU.State} {m u : MachineState} {gas : Nat} {r : Fragment}
+  {xs : Code} {last : Nat} {a n : Nat} {v : Datum} {k : Success} {st : Stack} {b : UInt8}
 
 namespace Stack
 
@@ -85,5 +59,4 @@ theorem sign (h : Top w env shadow r loc lines last dst (st.push b) n xs textpc%
     exact ⟨g,t,u,by omega,top,result,x.trans y⟩
 
 end Stack
-
 end GWBasic.Proofs.Text.Expression

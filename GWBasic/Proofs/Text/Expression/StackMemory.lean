@@ -7,43 +7,17 @@ and the entire command buffer, including the terminating zero. -/
 namespace GWBasic.Proofs.Text.Expression
 
 open Core AArch64 Interactive
-open Control (Active Live)
-open Interactive.Entry (Frame located get_put splitGas)
-open Kraken.AArch64 (MachineData MachineState XReg)
-
-variable {w shadow : Spec.Workspace} {env : Runtime} {pc dst : Int64}
-  {loc : Option Nat} {lines : List Spec.Line} {s t : CPU.State} {m u : MachineState}
-  {d : MachineData} {onBar : Bool} {gas : Nat}
-
-open Interactive.Entry.Flow (Shape packed head splitArgs split_spaces)
-open Statement (Fragment normalized handler body Cursor delimiter)
-open Control (Tail Tokens SourceAt Correction)
-open Spec (Code Token spaces)
-open Record (unpack)
-
-variable {r : Fragment} {xs ys : Code} {P : Invariant} {last : Nat}
-
-open Interactive.Entry.Store.Extended (CodeOK)
-open Interactive.Entry.Packed (Holds)
-open Spec (Datum)
-open Screen (Aligned)
-
-open Interactive.Entry.Flow (split_cons space_free size)
-
-variable {a n need : Nat} {c : Char}
-
-
-open Temps (At Count Kept Init)
-open Spec.Session (perform lift)
-open Interactive.Entry (leading)
+open Control (Active Live SourceAt)
+open Kraken.AArch64 (MachineState XReg)
+open Statement (Fragment)
+open Spec (Code)
+open Temps (At Kept)
 open Control.Reference (keep)
+open Interactive.Entry (Scratch)
 
-variable {v : Datum} {fuel : Nat} {pending : Spec.Pending} {k : Success}
-
-
-open Interactive.Entry (Scratch get_write byte_widen)
-open Control.Path (exec more nextRegs)
-variable {st : Stack} {b : UInt8} {next : Int64}
+variable {w shadow : Spec.Workspace} {env : Runtime} {pc dst : Int64} {loc : Option Nat}
+  {lines : List Spec.Line} {s t : CPU.State} {m u : MachineState} {r : Fragment} {xs : Code}
+  {last : Nat} {a n : Nat} {k : Success} {st : Stack} {b : UInt8} {next : Int64}
 
 namespace Stack
 
@@ -109,5 +83,4 @@ theorem active {sp} (before : Active w env shadow loc lines pc s m sp) (fr : Pre
   callerActive before (fr.weaken (Nat.le_refl _) (by decide)) after h
 
 end Stack
-
 end GWBasic.Proofs.Text.Expression

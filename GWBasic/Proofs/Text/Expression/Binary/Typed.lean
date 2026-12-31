@@ -3,27 +3,19 @@ import GWBasic.Proofs.Text.Expression.Binary.Power.Correct
 
 /-! Prove the two ordinary typed paths and the two errors for mixed operands. -/
 
-namespace GWBasic.Proofs.Text.Expression
-
-namespace Binary
+namespace GWBasic.Proofs.Text.Expression.Binary
 
 open Core AArch64 Interactive
-open Control (Active Correction)
-open Interactive.Entry (Frame located get_put splitGas compared compared_eq compared_ge get_compared)
-open Kraken.AArch64 (MachineData MachineState XReg)
-open Control.Path (exec)
-open Control.Path renaming more → silent
-open Temps (At Count Kept)
-open Spec (Datum Op Relation Code Value)
+open Control (Correction)
+open Interactive.Entry (splitGas)
+open Kraken.AArch64 (MachineState)
+open Spec (Datum Code Value)
 open Spec.Expression (Infix)
-open Spec.Session (perform)
 
-variable {s t : CPU.State} {m u : MachineState} {d e : MachineData} {pc dst : Int64}
-  {a n i j gas need : Nat} {b : UInt8} {x y : Value} {op : Infix} {left right : Datum}
-  {w shadow : Spec.Workspace} {env : Runtime} {loc : Option Nat} {lines : List Spec.Line}
-  {last : Nat} {st : Stack} {r : Statement.Fragment} {xs : Code} {pending : Spec.Pending}
-  {P : Invariant} {k : Action.Done Datum} {rel : Relation}
-
+variable {s t : CPU.State} {m u : MachineState} {dst : Int64} {a n i gas : Nat} {x y : Value}
+  {op : Infix} {left right : Datum} {w shadow : Spec.Workspace} {env : Runtime} {loc : Option Nat}
+  {lines : List Spec.Line} {last : Nat} {st : Stack} {r : Statement.Fragment} {xs : Code}
+  {pending : Spec.Pending} {P : Invariant} {k : Action.Done Datum}
 
 theorem numberCase (repair : Correction P) (regular : logic op = false) :
     Operation P textpc%L.reduceTyped_32 31874 op (.num x) (.num y) := by
@@ -85,6 +77,4 @@ theorem applyOp (repair : Correction P) : Apply P := by
   exact next pending k (h.move fr last kept) (lhs.keep fr kept) (rhs.keep fr kept)
     ((fr.reg _ (by decide)).trans tag) limit (by omega) cont
 
-end Binary
-
-end GWBasic.Proofs.Text.Expression
+end GWBasic.Proofs.Text.Expression.Binary

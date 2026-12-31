@@ -5,16 +5,13 @@ import GWBasic.Proofs.Text.Expression.Calls.Load
 namespace GWBasic.Proofs.Text.Expression.Calls
 
 open Core AArch64 Interactive
-open Control (Active Live)
-open Interactive.Entry (Frame located get_put splitGas)
-open Kraken.AArch64 (MachineData MachineState XReg)
-open Temps (At Area)
+open Interactive.Entry (located get_put)
+open Kraken.AArch64 (MachineState XReg)
+open Temps (At)
 open ImageIndex (opcode codeSize)
-open Machine (reg)
 
-variable {s t : CPU.State} {m u : MachineState} {d e f : MachineData}
-  {p q off n cap gas : Nat} {pc dst : Int64} {x y : Word} {r a b : XReg}
-
+variable {s : CPU.State} {m u : MachineState} {p off n gas : Nat} {pc : Int64} {x y : Word}
+  {r : XReg}
 
 private theorem get (s : CPU.State) (pc : Int64) (r : XReg) :
     (located pc s).get r = s.get r := rfl

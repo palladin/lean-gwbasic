@@ -5,45 +5,25 @@ import GWBasic.Proofs.Text.Expression.Symbols.Heap.Amount
 namespace GWBasic.Proofs.Text.Expression.Symbols
 
 open Core AArch64 Interactive
-open Control (Active Live SourceAt Tail Tokens Correction)
-open Interactive.Entry (Frame located get_put splitGas)
-open Interactive.Entry.Flow (Shape packed head splitArgs split_spaces split_cons space_free size)
-open Kraken.AArch64 (MachineData MachineState XReg)
-open Statement (Fragment Cursor)
-open Spec (Code Token spaces Datum Symbol NumericType wordChar)
-open Spec.Session (perform)
-open Record (unpack)
-open Screen (Aligned)
-open Temps (At Count Kept Init)
+open Interactive.Entry (Frame get_put)
+open Kraken.AArch64 (MachineData MachineState)
+open Statement (Fragment)
+open Spec (Code Symbol)
+open Calls (Space Slot)
 
-variable {w shadow : Spec.Workspace} {env : Runtime} {pc dst next target : Int64}
-  {loc : Option Nat} {lines : List Spec.Line} {s t : CPU.State} {m u : MachineState}
-  {d e : MachineData} {gas need n a i j p last fuel : Nat} {P : Invariant} {r : Fragment}
-  {xs ys zs : Code} {c : Char} {cs ds : List Char} {b : UInt8} {letter : Fin 26}
-  {st : Stack} {v : Datum} {pending : Spec.Pending} {k : Success} {rs : List XReg}
-  {sym : Symbol} {ix : List Nat}
-
-open Interactive.Entry (compared compared_ge compared_eq get_compared read_put)
-open Control.Path (nextRegs)
-variable {bs : List UInt8}
-
-open Calls (Space Slot Link SavedSlots)
-variable {ret : Int64} {dim : Bool}
+variable {w shadow : Spec.Workspace} {env : Runtime} {dst target : Int64} {loc : Option Nat}
+  {lines : List Spec.Line} {s t : CPU.State} {m u : MachineState} {d : MachineData}
+  {gas n a p last : Nat} {r : Fragment} {xs : Code} {b : UInt8} {st : Stack} {sym : Symbol}
+  {ix : List Nat} {ret : Int64} {dim : Bool}
 
 namespace Heap
 
 open Spec (Binding)
-open Variables (contains occupied entries entry chars view)
-open ImageIndex (opcode codeSize)
-variable {row : Binding} {older rows : List Binding} {x y : Word} {ptr off : Nat}
+open Variables (occupied)
+open ImageIndex (opcode)
 
-variable {ctx : Context st dst ret}
-
-variable {dims : List Nat} {ans : Option Nat}
-
-open Spec.Action (resolve allocate)
-variable {done : Action.Done (Binding × Nat)}
-
+variable {row : Binding} {older : List Binding} {x : Word} {ptr : Nat} {ctx : Context st dst ret}
+  {done : Action.Done (Binding × Nat)}
 
 verify_text L.cellSize_12 .. L.cellSize_20
 verify_text L.haveTop .. L.haveTop_12
@@ -97,5 +77,4 @@ theorem ceilingPath (ptr : s.get .X22 = .ofNat 64 (Variables.address env.binding
     exact ⟨_,Frame.refl.put (by decide),by rw [get_put,ite_eq_left rfl];exact pos,p.extend (by decide)⟩
 
 end Heap
-
 end GWBasic.Proofs.Text.Expression.Symbols

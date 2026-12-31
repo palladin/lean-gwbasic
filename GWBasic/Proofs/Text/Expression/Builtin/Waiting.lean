@@ -5,55 +5,25 @@ import GWBasic.Proofs.Text.Expression.Builtin.After
 namespace GWBasic.Proofs.Text.Expression
 
 open Core AArch64 Interactive
-open Control (Active Live)
-open Interactive.Entry (Frame located get_put splitGas)
-open Kraken.AArch64 (MachineData MachineState XReg)
-
-variable {w shadow : Spec.Workspace} {env : Runtime} {pc dst : Int64}
-  {loc : Option Nat} {lines : List Spec.Line} {s t : CPU.State} {m u : MachineState}
-  {d : MachineData} {onBar : Bool} {gas : Nat}
-
-open Interactive.Entry.Flow (Shape packed head splitArgs split_spaces)
-open Statement (Fragment normalized handler body Cursor delimiter)
-open Control (Tail Tokens SourceAt Correction)
-open Spec (Code Token spaces)
-open Record (unpack)
-
-variable {r : Fragment} {xs ys : Code} {P : Invariant} {last : Nat}
-
+open Control (Active Live SourceAt)
+open Interactive.Entry (Frame get_put)
+open Kraken.AArch64 (MachineState XReg)
+open Interactive.Entry.Flow (packed)
+open Statement (Fragment body Cursor)
+open Spec (Code Datum)
 open Interactive.Entry.Store.Extended (CodeOK)
-open Interactive.Entry.Packed (Holds)
-open Spec (Datum)
-open Screen (Aligned)
-
-open Interactive.Entry.Flow (split_cons space_free size)
-
-variable {a n need : Nat} {c : Char}
-
-
-open Temps (At Count Kept Init)
-open Spec.Session (perform lift)
-open Interactive.Entry (leading)
+open Temps (At Count Kept)
 open Control.Reference (keep)
 
-variable {v : Datum} {fuel : Nat} {pending : Spec.Pending} {k : Success}
-
-variable {st : Stack} {b : UInt8} {prec : Nat}
-open Spec.Expression (parse primary)
+variable {w shadow : Spec.Workspace} {env : Runtime} {pc dst : Int64} {loc : Option Nat}
+  {lines : List Spec.Line} {s t : CPU.State} {m u : MachineState} {r : Fragment} {xs : Code}
+  {last : Nat} {a n : Nat} {v : Datum} {k : Success} {st : Stack}
 
 namespace Builtin
-open Screen (mark)
-open Statement (spelling)
-open Interactive.Entry.Flow (head_cons)
-variable {next : Int64} {rs : List XReg} {zs tail : Code}
 
-variable {f : Fn}
+open Calls (Space SavedSlots)
 
-open Calls (Link Space Slot SavedSlots)
-open Temps (skipCost)
-open Control.Path (nextRegs)
-variable {c : Context st dst f} {target : Int64}
-
+variable {next : Int64} {rs : List XReg} {f : Fn} {c : Context st dst f} {target : Int64}
 
 structure Waiting (w : Spec.Workspace) (env : Runtime) (shadow : Spec.Workspace)
     (r : Fragment) (loc : Option Nat) (lines : List Spec.Line) (last : Nat)
@@ -122,5 +92,4 @@ theorem move (h : Waiting w env shadow r loc lines last c n xs pc s m)
 end Waiting
 
 end Builtin
-
 end GWBasic.Proofs.Text.Expression

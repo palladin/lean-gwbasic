@@ -5,57 +5,26 @@ import GWBasic.Proofs.Text.Expression.Builtin.Route
 namespace GWBasic.Proofs.Text.Expression
 
 open Core AArch64 Interactive
-open Control (Active Live)
-open Interactive.Entry (Frame located get_put splitGas)
-open Kraken.AArch64 (MachineData MachineState XReg)
-
-variable {w shadow : Spec.Workspace} {env : Runtime} {pc dst : Int64}
-  {loc : Option Nat} {lines : List Spec.Line} {s t : CPU.State} {m u : MachineState}
-  {d : MachineData} {onBar : Bool} {gas : Nat}
-
-open Interactive.Entry.Flow (Shape packed head splitArgs split_spaces)
-open Statement (Fragment normalized handler body Cursor delimiter)
-open Control (Tail Tokens SourceAt Correction)
-open Spec (Code Token spaces)
-open Record (unpack)
-
-variable {r : Fragment} {xs ys : Code} {P : Invariant} {last : Nat}
-
-open Interactive.Entry.Store.Extended (CodeOK)
-open Interactive.Entry.Packed (Holds)
-open Spec (Datum)
-open Screen (Aligned)
-
-open Interactive.Entry.Flow (split_cons space_free size)
-
-variable {a n need : Nat} {c : Char}
-
-
-open Temps (At Count Kept Init)
-open Spec.Session (perform lift)
-open Interactive.Entry (leading)
+open Interactive.Entry (Frame get_put splitGas)
+open Kraken.AArch64 (MachineData MachineState)
+open Interactive.Entry.Flow (head)
+open Statement (Fragment)
+open Control (Correction)
+open Spec (Code Datum)
+open Spec.Session (perform)
 open Control.Reference (keep)
 
-variable {v : Datum} {fuel : Nat} {pending : Spec.Pending} {k : Success}
-
-variable {st : Stack} {b : UInt8} {prec : Nat}
-open Spec.Expression (parse primary)
+variable {w shadow : Spec.Workspace} {env : Runtime} {dst : Int64} {loc : Option Nat}
+  {lines : List Spec.Line} {s t : CPU.State} {m u : MachineState} {d : MachineData} {gas : Nat}
+  {r : Fragment} {xs ys : Code} {P : Invariant} {last : Nat} {a n : Nat} {v : Datum} {fuel : Nat}
+  {pending : Spec.Pending} {k : Success} {st : Stack}
 
 namespace Builtin
-open Screen (mark)
-open Statement (spelling)
-open Interactive.Entry.Flow (head_cons)
-variable {next : Int64} {rs : List XReg} {zs tail : Code}
 
-variable {f : Fn}
-
-open Calls (Link Space Slot SavedSlots)
-open Temps (skipCost)
-open Control.Path (nextRegs)
-variable {c : Context st dst f} {target : Int64}
-
-
+open Calls (Space Slot)
 open Spec.Expression (closing unary)
+
+variable {tail : Code} {f : Fn} {c : Context st dst f} {target : Int64}
 
 def unaryCall (f : Fn) (v : Datum) (xs : Code) : Spec.Action (Datum × Code) := do
   let tail ← closing xs
@@ -107,5 +76,4 @@ theorem after (repair : Correction P) (op : Operation P f) : After P f := by
   exact top.active.syntaxError repair pending (by unfold budget at enough;omega)
 
 end Builtin
-
 end GWBasic.Proofs.Text.Expression

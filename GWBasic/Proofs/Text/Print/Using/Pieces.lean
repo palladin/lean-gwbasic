@@ -5,25 +5,15 @@ import GWBasic.Proofs.Text.Print.Using.Chunk
 namespace GWBasic.Proofs.Text.Print.Using
 
 open Core AArch64 Interactive
-open Entry (Frame get_put get_compared compared compared_eq compared_ge located splitGas encoded Scratch)
-open Control.Path (exec more)
-open Expression (Path)
+open Entry (Frame splitGas)
 open Expression.Temps (At)
 open Kraken.AArch64 (MachineState MachineData XReg)
-
-variable {m u : MachineState} {s t : CPU.State} {gas n i j k places width len : Nat} {pc dst : Int64}
-  {bs : List UInt8} {b : UInt8} {rs : List XReg} {cs ds : List Char} {c : Char}
-  {v : Spec.Value} {neg : Bool} {d e : MachineData} {p q : Word}
-open Entry (Writes get_write)
-open Expression.Builtin.Str (fixed)
-variable {z : Nat} {a : CPU.State}
 open Expression.Calls (Space Slot)
 open Spec.Text (Field)
-variable {fmt : Field}
 
-open ImageIndex (opcode codeSize)
-variable {pat : Pattern} {off cols col : Nat} {str : String}
-
+variable {m u : MachineState} {s t : CPU.State} {gas n i j k len : Nat} {pc dst : Int64} {b : UInt8}
+  {rs : List XReg} {c : Char} {d : MachineData} {a : CPU.State} {fmt : Field} {pat : Pattern}
+  {str : String}
 
 structure Ready (pat : Pattern) (n : Nat) (str : String) (d : MachineData) : Prop extends Resident pat n d where
   stack : Space d sp

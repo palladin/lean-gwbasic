@@ -8,24 +8,17 @@ import GWBasic.Proofs.Text.Control.NextChar
 namespace GWBasic.Proofs.Text.Screen
 
 open Core AArch64 Interactive
-open Control (Active Live)
-open Interactive.Entry (Frame located get_put splitGas)
-open Kraken.AArch64 (MachineData MachineState XReg)
-
-variable {w shadow : Spec.Workspace} {env : Runtime} {pc dst : Int64}
-  {loc : Option Nat} {lines : List Spec.Line} {s t : CPU.State} {m u : MachineState}
-  {d : MachineData} {onBar : Bool} {gas : Nat}
-
-open Interactive.Entry.Flow (Shape packed head splitArgs split_spaces)
-open Statement (Fragment normalized handler body Command Cursor delimiter)
-open Control (Tail Tokens SourceAt Correction)
-open Spec (Code Token spaces)
-open Record (unpack)
-
-variable {r : Fragment} {xs ys : Code} {P : Invariant} {last : Nat}
-
+open Control (Active Tail Tokens SourceAt Correction)
+open Interactive.Entry (Frame located leading_le)
+open Kraken.AArch64 (MachineState)
+open Interactive.Entry.Flow (packed)
+open Statement (Command Cursor)
+open Spec (Code spaces)
 open Control.Path
-open Interactive.Entry (leading leading_le)
+
+variable {w shadow : Spec.Workspace} {env : Runtime} {pc dst : Int64} {loc : Option Nat}
+  {lines : List Spec.Line} {s t : CPU.State} {m u : MachineState} {onBar : Bool} {gas : Nat}
+  {xs : Code} {P : Invariant} {last : Nat}
 
 verify_text L.keyCommand .. L.keyCommand_20
 verify_text L.hideBar .. L.hideBar

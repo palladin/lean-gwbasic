@@ -6,26 +6,11 @@ import GWBasic.Proofs.Text.Evaluation.Focus
 namespace GWBasic.Proofs.Text.Answer
 
 open Core AArch64 Interactive
-open Control (Active Live SourceAt Tail Tokens)
-open Interactive.Entry (Frame located get_put compared compared_eq compared_ge get_compared splitGas)
 open Kraken.AArch64 (MachineData MachineState XReg)
-open ImageIndex (opcode codeSize)
-open Spec (Code Token spaces Datum)
-open Statement (Fragment Cursor)
-open Expression (Input)
-open Expression.Temps (Count)
+open ImageIndex (opcode codeSize code linked)
 
-variable {w shadow : Spec.Workspace} {env : Runtime} {s t : CPU.State}
-  {m u : MachineState} {d e : MachineData} {pc dst : Int64} {loc : Option Nat}
-  {lines : List Spec.Line} {gas n i j a last : Nat} {b : UInt8} {p q : Word}
-  {xs ys : Code} {r : Fragment} {P : Invariant} {pending : Spec.Pending}
-  {bs : List UInt8} {reg : XReg}
-open Interactive.Entry (Writes get_write read_put)
-open Expression.Temps (At)
-variable {line : List UInt8} {flag : UInt8} {v : CPU.State} {y : MachineState}
-
-
-open ImageIndex (code poll linked)
+variable {w : Spec.Workspace} {m u : MachineState} {d : MachineData} {pc : Int64} {gas a : Nat}
+  {reg : XReg} {flag : UInt8}
 
 set_option maxRecDepth 8192
 

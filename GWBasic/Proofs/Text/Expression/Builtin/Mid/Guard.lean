@@ -5,63 +5,22 @@ import GWBasic.Proofs.Text.Expression.Builtin.Mid.Span
 namespace GWBasic.Proofs.Text.Expression
 
 open Core AArch64 Interactive
-open Control (Active Live)
-open Interactive.Entry (Frame located get_put splitGas)
-open Kraken.AArch64 (MachineData MachineState XReg)
-
-variable {w shadow : Spec.Workspace} {env : Runtime} {pc dst : Int64}
-  {loc : Option Nat} {lines : List Spec.Line} {s t : CPU.State} {m u : MachineState}
-  {d : MachineData} {onBar : Bool} {gas : Nat}
-
-open Interactive.Entry.Flow (Shape packed head splitArgs split_spaces)
-open Statement (Fragment normalized handler body Cursor delimiter)
-open Control (Tail Tokens SourceAt Correction)
-open Spec (Code Token spaces)
-open Record (unpack)
-
-variable {r : Fragment} {xs ys : Code} {P : Invariant} {last : Nat}
-
-open Interactive.Entry.Store.Extended (CodeOK)
-open Interactive.Entry.Packed (Holds)
+open Interactive.Entry (Frame)
+open Kraken.AArch64 (MachineData MachineState)
 open Spec (Datum)
-open Screen (Aligned)
-
-open Interactive.Entry.Flow (split_cons space_free size)
-
-variable {a n need : Nat} {c : Char}
-
-
-open Temps (At Count Kept Init)
-open Spec.Session (perform lift)
-open Interactive.Entry (leading)
+open Temps (At Kept)
 open Control.Reference (keep)
 
-variable {v : Datum} {fuel : Nat} {pending : Spec.Pending} {k : Success}
-
-variable {st : Stack} {b : UInt8} {prec : Nat}
-open Spec.Expression (parse primary)
+variable {s t : CPU.State} {m u : MachineState} {d : MachineData} {gas : Nat} {a n : Nat}
+  {b : UInt8}
 
 namespace Builtin
-open Screen (mark)
-open Statement (spelling)
-open Interactive.Entry.Flow (head_cons)
-variable {next : Int64} {rs : List XReg} {zs tail : Code}
 
-variable {f : Fn}
-
-open Calls (Link Space Slot SavedSlots)
-open Temps (skipCost)
-open Control.Path (nextRegs)
-variable {c : Context st dst f} {target : Int64}
 variable {done : Action.Done Datum} {x : String} {i : Word}
-
 
 namespace Mid
 
-open Temps (ptr position plus)
-open High (HasByte writeByte)
-open Literal (Copied)
-variable {j count first : Nat} {e : MachineData} {c : Context st dst .mid}
+variable {j count first : Nat}
 
 verify_text L.substringByte .. L.substringByte_12
 
@@ -116,7 +75,5 @@ theorem guard (h : At (n+1) textpc%L.substringByte s m) (span : Span n i x first
     exact last'
 
 end Mid
-
 end Builtin
-
 end GWBasic.Proofs.Text.Expression

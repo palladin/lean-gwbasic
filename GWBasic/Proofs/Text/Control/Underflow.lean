@@ -8,22 +8,16 @@ namespace GWBasic.Proofs.Text.Control.Stack
 
 open Path
 open Core AArch64 Interactive
-open Interactive.Entry (Frame located get_put splitGas encoded read_put compared compared_ge leading)
-open Interactive.Entry.Flow (packed head size splitArgs begins)
-open Interactive.Entry.Reader (digit)
-open Statement (Cursor Changes Drop Fragment handler body normalized delimiter)
+open Interactive.Entry (located splitGas encoded)
+open Interactive.Entry.Flow (packed size splitArgs parse_command)
+open Statement (Cursor handler body normalized Command physical semantic)
 open Record (unpack)
 open Spec (Code spaces)
-open Kraken.AArch64 (MachineState XReg)
+open Kraken.AArch64 (MachineState)
 
-variable {w shadow : Spec.Workspace} {env : Runtime} {s t : CPU.State}
-  {m u : MachineState} {loc : Option Nat} {lines : List Spec.Line} {gas stop need : Nat}
-  {xs ys : Code} {pc dst : Int64} {P : Invariant}
-
-
-open Statement (Command physical semantic)
-open Interactive.Entry.Store.Extended (CodeOK)
-open Interactive.Entry.Flow (parse_command)
+variable {w shadow : Spec.Workspace} {env : Runtime} {s t : CPU.State} {m u : MachineState}
+  {loc : Option Nat} {lines : List Spec.Line} {gas stop need : Nat} {xs : Code} {pc dst : Int64}
+  {P : Invariant}
 
 theorem underflow {bad ok : Int64} {b : UInt8} {bs : List UInt8} {d : Spec.Diagnostic}
     (h : Active w env shadow loc lines pc s m) (cur : Cursor stop (b::bs) s)

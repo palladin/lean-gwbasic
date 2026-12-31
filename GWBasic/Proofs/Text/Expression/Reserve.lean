@@ -5,17 +5,12 @@ import GWBasic.Proofs.Text.Expression.Allocate
 namespace GWBasic.Proofs.Text.Expression.Temps
 
 open Core AArch64 Interactive
-open Interactive.Entry (located)
-open Kraken.AArch64 (MachineData MachineState XReg)
-open High (Mapped HasByte writeByte)
-open ImageIndex (opcode)
-
-variable {s t : CPU.State} {m u : MachineState} {d e f : MachineData}
-  {i p q : Word} {n a gas : Nat} {b : UInt8} {pc dst : Int64}
-
-open Interactive.Entry (Frame get_put compared compared_ge)
+open Interactive.Entry (located Frame get_put)
+open Kraken.AArch64 (MachineState XReg)
+open High (HasByte)
 open ImageIndex (pollPC)
 
+variable {s t : CPU.State} {m u : MachineState} {n gas : Nat} {b : UInt8} {pc dst : Int64}
 
 abbrev allocated : List XReg := .X30 :: changes
 
@@ -34,4 +29,5 @@ theorem call (h : At n pc s m) (small : n < 256)
   rw [link] at after
   exact ⟨t,b,(Frame.refl.put (by decide)).trans (fr.weaken (by decide)),after,idx,pos,tag,len,
     (Kept.upper k₁).trans k₂,x₁.trans x₂⟩
+
 end GWBasic.Proofs.Text.Expression.Temps

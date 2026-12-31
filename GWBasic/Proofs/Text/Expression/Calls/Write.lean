@@ -5,18 +5,13 @@ import GWBasic.Proofs.Text.Expression.Calls.Store
 namespace GWBasic.Proofs.Text.Expression.Calls
 
 open Core AArch64 Interactive
-open Control (Active Live)
-open Interactive.Entry (Frame located get_put splitGas)
-open Kraken.AArch64 (MachineData MachineState XReg)
-open Temps (At Area)
+open Kraken.AArch64 (MachineData MachineState XReg Instr XRegOrXzr)
+open Temps (At)
 open ImageIndex (opcode codeSize)
 open Machine (reg)
 
-variable {s t : CPU.State} {m u : MachineState} {d e f : MachineData}
-  {p q off n cap gas : Nat} {pc dst : Int64} {x y : Word} {r a b : XReg}
-
-
-open Kraken.AArch64 (Instr XRegOrXzr)
+variable {s : CPU.State} {m u : MachineState} {d e : MachineData} {p q off n cap gas : Nat}
+  {pc : Int64} {r a : XReg}
 
 def value (s : CPU.State) : XRegOrXzr → Word
   | .reg a => s.get a

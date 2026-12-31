@@ -8,18 +8,14 @@ both cases, so both space rules are expressed in terms of the next tag. -/
 namespace GWBasic.Proofs.Interactive.Entry.Scan.Extended.Listing
 
 open Core AArch64
-open Kraken.AArch64 (XReg)
-open Spec (Code Token Keyword)
-open Flow (packed size head address size_cons head_cons)
+open Spec (Code Token)
+open Flow (head head_cons Shape ContextMode)
 open Text.Control (Tokens)
-open Text.Record (unpack unpackToken)
-open Store.Extended (CodeOK tag printable_byte)
-
-variable {m t : CPU.State} {stop gas reserve : Nat} {xs ys : Code} {x : Token}
-
-open Flow (Shape ContextMode)
+open Text.Record (unpack expandByte)
+open Store.Extended (printable_byte)
 open Text.Listing (put After)
-open Text.Record (expandByte)
+
+variable {t : CPU.State} {xs : Code} {x : Token}
 
 def literal (c : Char) (xs : Code) :=
   if c == ':' && (unpack xs).head? == some (.keyword .otherwise) then "" else String.singleton c
@@ -139,6 +135,5 @@ theorem expand {mode : ContextMode} (ok : Tokens (x :: xs))
       simp [String.append_assoc]
     · rw [plainWord test,String.append_empty]
   | _ => rw [put.eq_def,Spec.expand];rfl
-
 
 end GWBasic.Proofs.Interactive.Entry.Scan.Extended.Listing

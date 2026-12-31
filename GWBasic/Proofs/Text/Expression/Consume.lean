@@ -9,30 +9,15 @@ for cursor movement through the actual byte stream. -/
 namespace GWBasic.Proofs.Text.Expression
 
 open Core AArch64 Interactive
-open Control (Active Live)
-open Interactive.Entry (Frame located get_put splitGas)
-open Kraken.AArch64 (MachineData MachineState XReg)
-
-variable {w shadow : Spec.Workspace} {env : Runtime} {pc dst : Int64}
-  {loc : Option Nat} {lines : List Spec.Line} {s t : CPU.State} {m u : MachineState}
-  {d : MachineData} {onBar : Bool} {gas : Nat}
-
-open Interactive.Entry.Flow (Shape packed head splitArgs split_spaces)
-open Statement (Fragment normalized handler body Cursor delimiter)
-open Control (Tail Tokens SourceAt Correction)
+open Kraken.AArch64 (MachineData MachineState)
+open Interactive.Entry.Flow (Shape split_spaces split_cons space_free size)
+open Statement (Fragment)
+open Control (Tail Tokens)
 open Spec (Code Token spaces)
 open Record (unpack)
 
-variable {r : Fragment} {xs ys : Code} {P : Invariant} {last : Nat}
-
-open Interactive.Entry.Store.Extended (CodeOK)
-open Interactive.Entry.Packed (Holds)
-open Spec (Datum)
-open Screen (Aligned)
-
-open Interactive.Entry.Flow (split_cons space_free size)
-
-variable {a n need : Nat} {c : Char}
+variable {t : CPU.State} {m : MachineState} {d : MachineData} {r : Fragment} {xs ys : Code}
+  {a : Nat} {c : Char}
 
 /-- The expanded characters consumed at the front of the argument must
 be exactly those consumed at the front of the line. IF retains the rest
@@ -139,6 +124,5 @@ theorem Input.afterKey (h : Input r (key :: xs)) :
   have eq : args (key :: xs) = Statement.spelling "INKEY" ++ args xs := rfl
   refine ⟨⟨tail.spaced,aligned.spaces,space_free _⟩,consumedChar h.toTail.toTokens ?_ rfl⟩
   rw [eq,List.length_append,show (Statement.spelling "INKEY").length = 5 from rfl];omega
-
 
 end GWBasic.Proofs.Text.Expression

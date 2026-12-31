@@ -5,56 +5,25 @@ import GWBasic.Proofs.Text.Expression.Builtin.Unary
 namespace GWBasic.Proofs.Text.Expression
 
 open Core AArch64 Interactive
-open Control (Active Live)
-open Interactive.Entry (Frame located get_put splitGas)
-open Kraken.AArch64 (MachineData MachineState XReg)
-
-variable {w shadow : Spec.Workspace} {env : Runtime} {pc dst : Int64}
-  {loc : Option Nat} {lines : List Spec.Line} {s t : CPU.State} {m u : MachineState}
-  {d : MachineData} {onBar : Bool} {gas : Nat}
-
-open Interactive.Entry.Flow (Shape packed head splitArgs split_spaces)
-open Statement (Fragment normalized handler body Cursor delimiter)
-open Control (Tail Tokens SourceAt Correction)
-open Spec (Code Token spaces)
-open Record (unpack)
-
-variable {r : Fragment} {xs ys : Code} {P : Invariant} {last : Nat}
-
-open Interactive.Entry.Store.Extended (CodeOK)
-open Interactive.Entry.Packed (Holds)
-open Spec (Datum)
-open Screen (Aligned)
-
-open Interactive.Entry.Flow (split_cons space_free size)
-
-variable {a n need : Nat} {c : Char}
-
-
-open Temps (At Count Kept Init)
-open Spec.Session (perform lift)
-open Interactive.Entry (leading)
+open Interactive.Entry (Frame located splitGas)
+open Kraken.AArch64 (MachineState)
+open Interactive.Entry.Flow (head)
+open Statement (Fragment body)
+open Control (Correction)
+open Spec (Code Datum)
+open Temps (At)
+open Spec.Session (perform)
 open Control.Reference (keep)
 
-variable {v : Datum} {fuel : Nat} {pending : Spec.Pending} {k : Success}
-
-variable {st : Stack} {b : UInt8} {prec : Nat}
-open Spec.Expression (parse primary)
+variable {w shadow : Spec.Workspace} {env : Runtime} {pc dst : Int64} {loc : Option Nat}
+  {lines : List Spec.Line} {s t : CPU.State} {m u : MachineState} {gas : Nat} {r : Fragment}
+  {xs : Code} {P : Invariant} {last : Nat} {n need : Nat} {v : Datum} {pending : Spec.Pending}
+  {st : Stack} {b : UInt8}
 
 namespace Builtin
-open Screen (mark)
-open Statement (spelling)
-open Interactive.Entry.Flow (head_cons)
-variable {next : Int64} {rs : List XReg} {zs tail : Code}
 
-variable {f : Fn}
-
-open Calls (Link Space Slot SavedSlots)
-open Temps (skipCost)
-open Control.Path (nextRegs)
-variable {c : Context st dst f} {target : Int64}
-variable {done : Action.Done Datum} {x : String} {i : Word}
-
+variable {next : Int64} {f : Fn} {c : Context st dst f} {target : Int64} {done : Action.Done Datum}
+  {x : String} {i : Word}
 
 def StringBody (P : Invariant) (f : Fn) (pc : Int64) : Prop :=
   ∀ {w shadow env r loc lines last target dst st n xs s m x i gas}
@@ -95,5 +64,4 @@ theorem string (repair : Correction P) (need : TakesString f)
     exact body c pending done (h.move all after high) (slot.keep high) ptr close (by omega) cont
 
 end Builtin
-
 end GWBasic.Proofs.Text.Expression

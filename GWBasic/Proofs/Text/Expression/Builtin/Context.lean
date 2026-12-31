@@ -9,54 +9,19 @@ import GWBasic.Proofs.Text.Expression.Calls.Write
 namespace GWBasic.Proofs.Text.Expression
 
 open Core AArch64 Interactive
-open Control (Active Live)
-open Interactive.Entry (Frame located get_put splitGas)
-open Kraken.AArch64 (MachineData MachineState XReg)
+open Kraken.AArch64 (MachineData MachineState)
+open Spec (Code Datum)
+open Temps (At)
+open Spec.Expression (parse)
 
-variable {w shadow : Spec.Workspace} {env : Runtime} {pc dst : Int64}
-  {loc : Option Nat} {lines : List Spec.Line} {s t : CPU.State} {m u : MachineState}
-  {d : MachineData} {onBar : Bool} {gas : Nat}
-
-open Interactive.Entry.Flow (Shape packed head splitArgs split_spaces)
-open Statement (Fragment normalized handler body Cursor delimiter)
-open Control (Tail Tokens SourceAt Correction)
-open Spec (Code Token spaces)
-open Record (unpack)
-
-variable {r : Fragment} {xs ys : Code} {P : Invariant} {last : Nat}
-
-open Interactive.Entry.Store.Extended (CodeOK)
-open Interactive.Entry.Packed (Holds)
-open Spec (Datum)
-open Screen (Aligned)
-
-open Interactive.Entry.Flow (split_cons space_free size)
-
-variable {a n need : Nat} {c : Char}
-
-
-open Temps (At Count Kept Init)
-open Spec.Session (perform lift)
-open Interactive.Entry (leading)
-open Control.Reference (keep)
-
-variable {v : Datum} {fuel : Nat} {pending : Spec.Pending} {k : Success}
-
-variable {st : Stack} {b : UInt8} {prec : Nat}
-open Spec.Expression (parse primary)
+variable {dst : Int64} {s : CPU.State} {m : MachineState} {d : MachineData} {gas : Nat} {xs : Code}
+  {a n : Nat} {c : Char} {v : Datum} {st : Stack} {b : UInt8}
 
 namespace Builtin
-open Screen (mark)
-open Statement (spelling)
-open Interactive.Entry.Flow (head_cons)
-variable {next : Int64} {rs : List XReg} {zs tail : Code}
+
+open Calls (Link Space SavedSlots)
 
 variable {f : Fn}
-
-open Calls (Link Space Slot SavedSlots)
-open Temps (skipCost)
-open Control.Path (nextRegs)
-
 
 structure Context (st : Stack) (dst : Int64) (f : Fn) where
   p : Nat
@@ -125,5 +90,4 @@ theorem save (c : Context st dst f) (h : At n textpc%L.callFunction s m) (sp : S
 end Context
 
 end Builtin
-
 end GWBasic.Proofs.Text.Expression

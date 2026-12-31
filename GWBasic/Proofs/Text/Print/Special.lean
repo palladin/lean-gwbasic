@@ -5,32 +5,20 @@ import GWBasic.Proofs.Text.Print.Values
 namespace GWBasic.Proofs.Text.Print
 
 open Core AArch64 Interactive
-open Entry (Frame get_put compared compared_eq compared_ge located splitGas encoded)
-open Control.Path (exec more)
-open Kraken.AArch64 (MachineState MachineData XReg)
-
-variable {m u : MachineState} {s t : CPU.State} {gas n i j : Nat} {pc dst : Int64}
-  {bs : List UInt8} {b : UInt8} {rs : List XReg}
-open Expression.Temps (At)
-open High (HasByte)
-
-variable {d e : MachineData} {p q : Word} {cs ds : List Char} {c : Char} {x : String}
+open Entry (Frame compared splitGas)
+open Kraken.AArch64 (MachineState)
 open Spec.Session (perform)
-open Terminal (Width)
-variable {cols col len : Nat} {loc : Option Nat} {k : Action.Done Unit}
-open Expression (StringAt address)
 open Evaluation (Focus)
-open Spec (Code Datum Value)
+open Spec (Code spaces)
 open Statement (Fragment)
-variable {w shadow : Spec.Workspace} {env : Runtime} {lines : List Spec.Line}
-  {stop : Nat} {xs ys : Code} {r : Fragment} {P : Invariant} {pending : Spec.Pending}
-open Entry.Flow (head packed size)
-open Expression (args rest budget Input Success Top Consumed)
+open Entry.Flow (head)
+open Expression (args rest)
 open Expression.Temps (skipCost)
-open Spec (spaces)
-open Spec.Session (lift)
-variable {steps : List Nat} {raw tail : Code} {trailing : Bool} {v : Datum}
 
+variable {m u : MachineState} {s t : CPU.State} {gas n j : Nat} {dst : Int64} {b : UInt8}
+  {loc : Option Nat} {w shadow : Spec.Workspace} {env : Runtime} {lines : List Spec.Line}
+  {stop : Nat} {xs : Code} {r : Fragment} {P : Invariant} {pending : Spec.Pending}
+  {steps : List Nat} {raw tail : Code}
 
 verify_text L.usingCommand .. L.usingCommand_4
 

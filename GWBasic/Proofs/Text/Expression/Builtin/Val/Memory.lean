@@ -8,20 +8,14 @@ import GWBasic.Proofs.Interactive.Decimal.Val
 namespace GWBasic.Proofs.Text.Expression.Builtin.Val
 
 open Core AArch64 Interactive
-open Interactive.Entry (Frame located get_put splitGas compared get_compared compared_eq compared_ge get_write)
-open Interactive.Entry.Packed (Holds signWord)
-open Kraken.AArch64 (MachineState MachineData XReg)
-open Temps (At)
-open Spec (Value)
-open Interactive.Entry.Reader (chars char_code digit)
+open Interactive.Entry (Frame)
+open Kraken.AArch64 (MachineData XReg)
+open Interactive.Entry.Reader (chars)
 open Spec.Expression (valBlank)
-
-variable {s t r : CPU.State} {pc dst : Int64} {gas cost need n j k p : Nat}
-  {m u : MachineState} {rs : List XReg} {d e : MachineData} {i : Word}
-  {v : Value} {x : String} {bs out tail : List UInt8} {b : UInt8} {neg : Bool}
-
-
 open Entry.Scan.Extended.Decimal.Val (saved)
+
+variable {s t r : CPU.State} {j : Nat} {rs : List XReg} {d : MachineData} {i : Word} {x : String}
+  {bs out : List UInt8} {b : UInt8}
 
 structure Protected (s t : CPU.State) : Prop where
   low : ∀ {i bs}, bytesAt s i bs → 256 ≤ i → i + bs.length ≤ 63600 → bytesAt t i bs

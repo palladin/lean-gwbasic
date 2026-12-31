@@ -7,47 +7,14 @@ decrement of X6, leaving the preceding operators intact. -/
 namespace GWBasic.Proofs.Text.Expression
 
 open Core AArch64 Interactive
-open Control (Active Live)
-open Interactive.Entry (Frame located get_put splitGas)
-open Kraken.AArch64 (MachineData MachineState XReg)
+open Interactive.Entry (Frame get_put)
+open Control.Path (exec more)
 
-variable {w shadow : Spec.Workspace} {env : Runtime} {pc dst : Int64}
-  {loc : Option Nat} {lines : List Spec.Line} {s t : CPU.State} {m u : MachineState}
-  {d : MachineData} {onBar : Bool} {gas : Nat}
-
-open Interactive.Entry.Flow (Shape packed head splitArgs split_spaces)
-open Statement (Fragment normalized handler body Cursor delimiter)
-open Control (Tail Tokens SourceAt Correction)
-open Spec (Code Token spaces)
-open Record (unpack)
-
-variable {r : Fragment} {xs ys : Code} {P : Invariant} {last : Nat}
-
-open Interactive.Entry.Store.Extended (CodeOK)
-open Interactive.Entry.Packed (Holds)
-open Spec (Datum)
-open Screen (Aligned)
-
-open Interactive.Entry.Flow (split_cons space_free size)
-
-variable {a n need : Nat} {c : Char}
-
-
-open Temps (At Count Kept Init)
-open Spec.Session (perform lift)
-open Interactive.Entry (leading)
-open Control.Reference (keep)
-
-variable {v : Datum} {fuel : Nat} {pending : Spec.Pending} {k : Success}
-
-
-open Interactive.Entry (Scratch get_write byte_widen)
-open Control.Path (exec more nextRegs)
-variable {st : Stack} {b : UInt8} {next : Int64}
+variable {s t : CPU.State} {gas : Nat} {n : Nat} {b : UInt8}
 
 namespace Stack
 
-open Interactive.Entry (compared compared_ge compared_eq get_compared read_compared read_put)
+open Interactive.Entry (compared_ge compared_eq get_compared read_compared read_put)
 
 verify_text L.atomReady .. L.atomReady_44
 verify_text L.pendingPriority .. L.pendingPriority_12
@@ -99,7 +66,5 @@ theorem readOp (top : s.get .X6 = .ofNat 64 (n+1)) (fit : n < 65536) (lo : 64000
   · keep_registers
   all_goals simp [get_put]
 
-
 end Stack
-
 end GWBasic.Proofs.Text.Expression

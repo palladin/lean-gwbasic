@@ -6,38 +6,17 @@ address. The value in X1 at entry can be stale. -/
 namespace GWBasic.Proofs.Text.Expression
 
 open Core AArch64 Interactive
-open Control (Active Live)
-open Interactive.Entry (Frame located get_put splitGas)
+open Interactive.Entry (Frame located get_put afterSpaces leading inspect read_put)
 open Kraken.AArch64 (MachineData MachineState XReg)
-
-variable {w shadow : Spec.Workspace} {env : Runtime} {pc dst : Int64}
-  {loc : Option Nat} {lines : List Spec.Line} {s t : CPU.State} {m u : MachineState}
-  {d : MachineData} {onBar : Bool} {gas : Nat}
-
-open Interactive.Entry.Flow (Shape packed head splitArgs split_spaces)
-open Statement (Fragment normalized handler body Cursor delimiter)
-open Control (Tail Tokens SourceAt Correction)
-open Spec (Code Token spaces)
-open Record (unpack)
-
-variable {r : Fragment} {xs ys : Code} {P : Invariant} {last : Nat}
-
-open Interactive.Entry.Store.Extended (CodeOK)
-open Interactive.Entry.Packed (Holds)
-open Spec (Datum)
-open Screen (Aligned)
-
-open Interactive.Entry.Flow (split_cons space_free size)
-
-variable {a n need : Nat} {c : Char}
-
-
-open Interactive.Entry (afterSpaces leading inspect read_put)
-open Statement (Changes)
+open Interactive.Entry.Flow (packed head size)
+open Statement (Cursor Changes)
+open Control (Tokens)
+open Spec (Code spaces)
 open Control.Path (exec more nextRegs)
 open Temps (At)
 
-variable {bs : List UInt8} {b : UInt8} {rs : List XReg}
+variable {pc dst : Int64} {s t : CPU.State} {m u : MachineState} {d : MachineData} {gas : Nat}
+  {xs : Code} {last : Nat} {a n : Nat} {c : Char} {bs : List UInt8} {b : UInt8} {rs : List XReg}
 
 structure PointerAt (last : Nat) (bs : List UInt8) (s : CPU.State) : Prop where
   fits : last < 65536
@@ -142,6 +121,5 @@ theorem Temps.At.skip (h : At n pc s m) (valid : Tokens xs) (cur : PointerAt las
   obtain ⟨u,last,k,same⟩ := h.path path gas
   rw [show gas+(0+5+leading (packed xs)*5+1) = gas+6+leading (packed xs)*5 by omega] at same
   exact ⟨t,u,(fr.weaken (by decide)).trans (ft.weaken (by decide)),last,ptr,k,same⟩
-
 
 end GWBasic.Proofs.Text.Expression

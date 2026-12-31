@@ -7,19 +7,15 @@ delimiter follows the literal. -/
 namespace GWBasic.Proofs.Text.Expression.Radix
 
 open Interactive
-open Interactive.Entry.Store (Text Printable)
-open Interactive.Entry.Flow (splitArgs packed head size)
+open Interactive.Entry.Flow (splitArgs head size space_free)
 open Interactive.Entry.Flow.Expression.Radix (Base decode range small)
-open Statement (Fragment Cursor)
+open Statement (Fragment)
 open Spec (Code Token spaces)
 open Record (unpack)
-open Screen (Aligned)
 open Control (Tail Tokens)
-
-variable {r : Fragment} {xs ys : Code} {cs : List Char} {c : Char} {base : Base} {n : Nat}
-
-open Interactive.Entry.Flow (Shape space_free)
 open Spec.Parser (digit)
+
+variable {r : Fragment} {xs ys : Code} {cs : List Char} {c : Char} {base : Base}
 
 theorem Span.noDigit (s : Span base cs xs) {t : Token} (eq : args (final base xs) = t::ys) :
     digit base.radix t = none := by

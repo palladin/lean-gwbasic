@@ -5,40 +5,18 @@ import GWBasic.Proofs.Text.Expression.Symbols.Heap.Record
 namespace GWBasic.Proofs.Text.Expression.Symbols
 
 open Core AArch64 Interactive
-open Control (Active Live SourceAt Tail Tokens Correction)
-open Interactive.Entry (Frame located get_put splitGas)
-open Interactive.Entry.Flow (Shape packed head splitArgs split_spaces split_cons space_free size)
-open Kraken.AArch64 (MachineData MachineState XReg)
-open Statement (Fragment Cursor)
-open Spec (Code Token spaces Datum Symbol NumericType wordChar)
-open Spec.Session (perform)
-open Record (unpack)
-open Screen (Aligned)
-open Temps (At Count Kept Init)
+open Interactive.Entry.Flow (size)
+open Spec (Datum Symbol NumericType)
 
-variable {w shadow : Spec.Workspace} {env : Runtime} {pc dst next target : Int64}
-  {loc : Option Nat} {lines : List Spec.Line} {s t : CPU.State} {m u : MachineState}
-  {d e : MachineData} {gas need n a i j p last fuel : Nat} {P : Invariant} {r : Fragment}
-  {xs ys zs : Code} {c : Char} {cs ds : List Char} {b : UInt8} {letter : Fin 26}
-  {st : Stack} {v : Datum} {pending : Spec.Pending} {k : Success} {rs : List XReg}
-  {sym : Symbol} {ix : List Nat}
-
-open Interactive.Entry (compared compared_ge compared_eq get_compared read_put)
-open Control.Path (nextRegs)
-variable {bs : List UInt8}
-
-open Calls (Space Slot Link SavedSlots)
-variable {ret : Int64} {dim : Bool}
+variable {s : CPU.State} {i j : Nat} {v : Datum} {sym : Symbol}
 
 namespace Heap
 
 open Spec (Binding)
-open Variables (contains occupied entries entry chars view)
-open ImageIndex (opcode codeSize)
-variable {row : Binding} {older rows : List Binding} {x y : Word} {ptr off : Nat}
-
-
+open Variables (chars view)
 open Interactive.Entry.Packed renaming bytes → count
+
+variable {row : Binding} {older : List Binding} {x : Word}
 
 theorem size_num {v' : NumericType} (kind : sym.kind = some v') : sym.size = count v' := by
   rw [Symbol.size,kind]
@@ -75,5 +53,4 @@ theorem Record.cell (rec : Record s row older) (lt : j < row.cells.size) :
     unfold position <;> omega
 
 end Heap
-
 end GWBasic.Proofs.Text.Expression.Symbols

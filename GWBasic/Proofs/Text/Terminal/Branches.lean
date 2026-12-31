@@ -5,37 +5,15 @@ import GWBasic.Proofs.Text.Terminal.Reader
 namespace GWBasic.Proofs.Text.Terminal
 
 open Core AArch64 Interactive
-open Control (Active Live SourceAt Tail Tokens)
-open Interactive.Entry (Frame located get_put compared compared_eq compared_ge get_compared splitGas)
-open Kraken.AArch64 (MachineData MachineState XReg)
-open ImageIndex (opcode codeSize)
-open Spec (Code Token spaces Datum)
-open Statement (Fragment Cursor)
-open Expression (Input)
-open Expression.Temps (Count)
+open Interactive.Entry (Frame located compared compared_eq compared_ge)
+open Kraken.AArch64 (MachineState)
+open Spec (Code)
+open Statement (Fragment)
+open Interactive.Entry.Flow (head)
 
-variable {w shadow : Spec.Workspace} {env : Runtime} {s t : CPU.State}
-  {m u : MachineState} {d e : MachineData} {pc dst : Int64} {loc : Option Nat}
-  {lines : List Spec.Line} {gas n i j a last : Nat} {b : UInt8} {p q : Word}
-  {xs ys : Code} {r : Fragment} {P : Invariant} {pending : Spec.Pending}
-  {bs : List UInt8} {reg : XReg}
-variable {vs : Args} {key : Setting} {v : Datum}
-open Interactive.Entry.Flow (packed head size splitArgs)
-open Expression (args rest budget)
-open Spec.Session (perform lift)
-open Control.Path (exec more reach)
-open Interactive.Entry.Test (Case Checks)
-open Evaluation (Focus)
-open Interactive.Entry.Store.Extended (CodeOK)
-open Statement (Rest delimiter)
-open Interactive.Entry (encoded encoded_append output_match)
-variable {rs : List XReg} {newEnv : Runtime}
-open Spec.Text (colorCode)
-open Evaluation (resume)
-variable {raw tail : Code} {k : Action.Done Args} {steps : List Nat}
-open Expression.Temps (At Kept skipCost)
-variable {cs : List Case} {idx : Nat}
-
+variable {w shadow : Spec.Workspace} {env : Runtime} {s t : CPU.State} {m u : MachineState}
+  {pc : Int64} {loc : Option Nat} {lines : List Spec.Line} {gas n a last : Nat} {xs : Code}
+  {r : Fragment} {vs : Args} {key : Setting} {idx : Nat}
 
 namespace Reader
 
@@ -101,5 +79,4 @@ theorem separator (h : Reader w env shadow r loc lines last n xs key vs idx text
   exact ⟨_,u,h.keep Frame.refl.cmp hu (ka.trans ku),ea.trans eu⟩
 
 end Reader
-
 end GWBasic.Proofs.Text.Terminal

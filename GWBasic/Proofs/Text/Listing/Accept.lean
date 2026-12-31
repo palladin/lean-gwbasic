@@ -7,13 +7,11 @@ the initial line in both editors, with subsequent key replies unrestricted. -/
 namespace GWBasic.Proofs.Text.Control.Listing
 
 open Core AArch64 Interactive
-open Interactive.Entry.Store.Extended (start first before after records)
-open Interactive.Entry (Frame located get_put compared splitGas)
-open Kraken.AArch64 (MachineState XReg)
+open Interactive.Entry (Frame located compared splitGas)
+open Kraken.AArch64 (MachineState)
 
-variable {w shadow : Spec.Workspace} {env : Spec.Environment} {pc pc' : Int64}
-  {s t : CPU.State} {m u : MachineState} {n gas : Nat} {pre post : List Row} {r : Row} {P : Invariant}
-
+variable {w shadow : Spec.Workspace} {env : Spec.Environment} {pc : Int64} {s t : CPU.State}
+  {m u : MachineState} {gas : Nat} {pre post : List Row} {r : Row} {P : Invariant}
 
 def region : Block.Region where
   cut pc := pc == textpc%L.writeLine || pc == textpc%L.accept || pc == textpc%L.device_edit ||
@@ -99,6 +97,5 @@ theorem editRow (live : Live w env shadow textpc%L.writeLine s m)
   obtain ⟨g,t,u,left,row,eq⟩ := capture live p base num (reserve := 4) budget
   rw [eq,Spec.Session.lift,Spec.prefill,Interactive.Entry.map_output]
   exact Interactive.Entry.output_match _ (finish row ((row.preserved.reg _ (by decide)).trans edit) left)
-
 
 end GWBasic.Proofs.Text.Control.Listing

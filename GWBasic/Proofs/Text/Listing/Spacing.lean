@@ -7,14 +7,10 @@ tag. A few reserved names may immediately precede &H or &O. -/
 namespace GWBasic.Proofs.Interactive.Entry.Scan.Extended.Listing
 
 open Core AArch64
-open Kraken.AArch64 (XReg)
-open Spec (Code Token Keyword)
-open Flow (packed size head address size_cons head_cons)
-open Text.Control (Tokens)
-open Text.Record (unpack unpackToken)
-open Store.Extended (CodeOK tag printable_byte)
+open Spec (Code)
+open Flow (head address)
 
-variable {m t : CPU.State} {stop gas reserve : Nat} {xs ys : Code} {x : Token}
+variable {m t : CPU.State} {stop gas : Nat} {xs : Code}
 
 verify_text L.afterToken .. L.checkListRadix_20
 verify_text L.listSpace .. L.listSpace_8
@@ -99,7 +95,6 @@ theorem afterName (buf : Buffer stop xs m)
       (saved.weaken (by decide)).trans (mem.weaken (by decide))⟩
   · exact ⟨g, t, by omega, rfl, saved.weaken (by decide)⟩
 
-
 verify_text L.listName .. L.listName_24
 
 def radix (b : UInt8) := b == 11 || b == 12
@@ -155,6 +150,5 @@ theorem following (buf : Buffer stop xs m)
     · obtain ⟨k,rfl⟩ := splitGas g 28
       obtain ⟨j,u,lo,path,keep⟩ := afterName (buf.keep fr.mem) ((fr.reg _ (by decide)).trans pos) k
       exact ⟨j,u,by omega,path,(fr.weaken (by decide)).trans keep⟩
-
 
 end GWBasic.Proofs.Interactive.Entry.Scan.Extended.Listing

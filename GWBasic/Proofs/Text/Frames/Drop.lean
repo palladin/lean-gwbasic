@@ -6,27 +6,15 @@ import GWBasic.Proofs.Text.Control.SourceAt
 namespace GWBasic.Proofs.Text.Control.Stack
 
 open Core AArch64 Interactive
-open Interactive.Entry (Frame located get_put splitGas encoded read_put compared compared_ge leading)
-open Interactive.Entry.Flow (packed head size splitArgs begins)
-open Interactive.Entry.Reader (digit)
-open Statement (Cursor Changes Drop Fragment handler body normalized delimiter)
-open Record (unpack)
-open Spec (Code spaces)
-open Kraken.AArch64 (MachineState XReg)
-
-variable {w shadow : Spec.Workspace} {env : Runtime} {s t : CPU.State}
-  {m u : MachineState} {loc : Option Nat} {lines : List Spec.Line} {gas stop need : Nat}
-  {xs ys : Code} {pc dst : Int64} {P : Invariant}
-
-open Interactive.Entry (Writes)
-open Interactive.Entry.Flow.Stack (base count word savedBytes Retains)
+open Interactive.Entry (Frame located get_put compared compared_ge Writes)
+open Interactive.Entry.Flow (head)
+open Kraken.AArch64 (MachineState)
+open Interactive.Entry.Flow.Stack (base count)
 open Interactive.Entry.Flow.Stack.Extended
-open Statement (Rest)
-variable {fs : List Spec.Frame} {i j n a cost : Nat} {b : UInt8} {bs : List UInt8}
-  {rs : List XReg} {p : Spec.Cursor} {r : Fragment} {v : CPU.State}
-variable {f : Spec.Frame} {pending : Spec.Pending}
-open Interactive.Entry (compared_eq)
-open Interactive.Entry.Store.Extended (CodeOK)
+
+variable {w shadow : Spec.Workspace} {env : Runtime} {s t : CPU.State} {m u : MachineState}
+  {loc : Option Nat} {lines : List Spec.Line} {gas : Nat} {pc dst : Int64} {fs : List Spec.Frame}
+  {a : Nat} {b : UInt8} {f : Spec.Frame}
 
 theorem Lookup.present {bad ok : Int64} (site : Lookup pc bad ok)
     (h : Active w env shadow loc lines pc s m) (stack : env.stack = f::fs) (gas : Nat) :
@@ -79,6 +67,5 @@ theorem pop (h : Active w env shadow loc lines pc s m) (stack : env.stack = f::f
     exact ⟨t,u,⟨live,h.origin.keep (w'.reg _ (by decide)) (w'.reg _ (by decide)) (w'.reg _ (by decide)),
       (w'.reg _ (by decide)).trans h.column,⟨Nat.le_of_lt room,w'.bytes (by simp),tail⟩⟩,
       w',head,(w'.reg _ (by decide)).trans ptr,(Statement.internal_cycle step _).trans run⟩
-
 
 end GWBasic.Proofs.Text.Control.Stack

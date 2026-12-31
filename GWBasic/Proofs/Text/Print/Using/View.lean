@@ -5,39 +5,21 @@ import GWBasic.Proofs.Text.Print.Using.Total
 namespace GWBasic.Proofs.Text.Print.Using
 
 open Core AArch64 Interactive
-open Entry (Frame get_put get_compared compared compared_eq compared_ge located splitGas encoded Scratch)
-open Control.Path (exec more)
-open Expression (Path)
-open Expression.Temps (At)
-open Kraken.AArch64 (MachineState MachineData XReg)
-
-variable {m u : MachineState} {s t : CPU.State} {gas n i j k places width len : Nat} {pc dst : Int64}
-  {bs : List UInt8} {b : UInt8} {rs : List XReg} {cs ds : List Char} {c : Char}
-  {v : Spec.Value} {neg : Bool} {d e : MachineData} {p q : Word}
-open Entry (Writes get_write)
+open Entry (Frame located encoded Scratch)
+open Expression.Temps (At Kept Count skipCost)
+open Kraken.AArch64 (MachineState XReg)
 open Expression.Builtin.Str (fixed)
-variable {z : Nat} {a : CPU.State}
-open Expression.Calls (Space Slot)
-open Spec.Text (Field)
-variable {fmt : Field}
-
-open ImageIndex (opcode codeSize)
-variable {pat : Pattern} {off cols col : Nat} {str : String}
-
+open Expression.Calls (Space)
 open Entry.Flow (head packed size)
 open Entry.Store.Extended (CodeOK)
-open Entry.Packed (Holds)
 open Statement (Fragment Cursor)
-open Expression (Stack args rest budget Input Success Top Consumed)
-open Expression.Temps (Kept Count skipCost)
-open Spec (Code Datum)
-open Spec.Session (perform lift)
-open Evaluation (Focus)
-variable {w shadow : Spec.Workspace} {env : Runtime} {loc : Option Nat} {lines : List Spec.Line}
-  {stop : Nat} {xs ys raw tail : Code} {r : Fragment} {P : Invariant} {pending : Spec.Pending}
-
+open Expression (Stack args Input Consumed)
+open Spec (Code)
 open Control.Reference (keep)
-open Control.Path (nextRegs)
+
+variable {m u : MachineState} {s t : CPU.State} {gas n i : Nat} {pc dst : Int64} {b : UInt8}
+  {rs : List XReg} {c : Char} {col : Nat} {w shadow : Spec.Workspace} {env : Runtime}
+  {loc : Option Nat} {lines : List Spec.Line} {stop : Nat} {xs tail : Code} {r : Fragment}
 
 structure View (w : Spec.Workspace) (env : Runtime) (shadow : Spec.Workspace)
     (r : Fragment) (loc : Option Nat) (lines : List Spec.Line) (last n : Nat)

@@ -7,45 +7,25 @@ text-specific primary tests have succeeded. -/
 namespace GWBasic.Proofs.Text.Expression
 
 open Core AArch64 Interactive
-open Control (Active Live)
-open Interactive.Entry (Frame located get_put splitGas)
-open Kraken.AArch64 (MachineData MachineState XReg)
+open Interactive.Entry (Frame)
+open Kraken.AArch64 (MachineState)
+open Interactive.Entry.Flow (head)
+open Statement (delimiter)
+open Control (Tokens)
+open Spec (Code)
 
-variable {w shadow : Spec.Workspace} {env : Runtime} {pc dst : Int64}
-  {loc : Option Nat} {lines : List Spec.Line} {s t : CPU.State} {m u : MachineState}
-  {d : MachineData} {onBar : Bool} {gas : Nat}
-
-open Interactive.Entry.Flow (Shape packed head splitArgs split_spaces)
-open Statement (Fragment normalized handler body Cursor delimiter)
-open Control (Tail Tokens SourceAt Correction)
-open Spec (Code Token spaces)
-open Record (unpack)
-
-variable {r : Fragment} {xs ys : Code} {P : Invariant} {last : Nat}
-
-open Interactive.Entry.Store.Extended (CodeOK)
-open Interactive.Entry.Packed (Holds)
-open Spec (Datum)
-open Screen (Aligned)
-
-open Interactive.Entry.Flow (split_cons space_free size)
-
-variable {a n need : Nat} {c : Char}
+variable {s t : CPU.State} {m u : MachineState} {gas : Nat} {xs : Code} {n : Nat} {c : Char}
 
 namespace Number
 
-open Interactive.Entry.Store (Text)
-open Spec (NumericType Value)
-open Interactive.Entry (leading afterSpaces)
-open Control.Reference (keep)
-open Temps (At Count Kept Init)
-
-variable {v : Value}
-
+open Spec (Value)
+open Temps (At)
 open Control.Path (exec more)
 open Interactive.Entry hiding exec more
 open Interactive.Entry.Flow (head_cons)
 open Interactive.Entry.Reader (digit)
+
+variable {v : Value}
 
 verify_text L.numericPrimary .. L.numericPrimary_68
 
@@ -55,7 +35,6 @@ private def tests : List Test.Case :=
 
 private theorem branches : Test.Checks exec .X1 textpc%L.variable textpc%L.numericPrimary tests := by
   text_chain L.numericPrimary to L.variable
-
 
 def route (b : UInt8) : Int64 :=
   if b = 11 ∨ b = 12 then textpc%L.based else
@@ -96,7 +75,6 @@ theorem other (valid : Tokens xs) (present : ¬delimiter (head xs)) :
       rw [head_cons]
       change 32 ≤ c.toNat.toUInt8.toNat
       rw [byte];exact (valid.ok c (by simp)).1
+
 end Number
-
-
 end GWBasic.Proofs.Text.Expression

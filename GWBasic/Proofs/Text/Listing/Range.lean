@@ -8,19 +8,14 @@ the same inclusive interval, including reversed and absent bounds. -/
 namespace GWBasic.Proofs.Text.Control.Listing
 
 open Core AArch64 Interactive
-open Interactive.Entry.Store.Extended (start first before after records)
-open Interactive.Entry (Frame located get_put compared splitGas)
-open Kraken.AArch64 (MachineState XReg)
-
-variable {w shadow : Spec.Workspace} {env : Runtime} {pc pc' : Int64}
-  {s t : CPU.State} {m u : MachineState} {n gas : Nat} {pre post : List Row} {r : Row} {P : Invariant}
-
-variable {loc : Option Nat} {last : Nat}
-
-open Interactive.Entry (compared_ge get_compared map_output)
-
+open Interactive.Entry.Store.Extended (first before after)
+open Interactive.Entry (Frame get_put splitGas)
+open Kraken.AArch64 (MachineState)
 open Interactive.Entry.Flow (lower upperBound range_eq)
 open Spec (LineRange)
+
+variable {w shadow : Spec.Workspace} {env : Runtime} {s t : CPU.State} {m u : MachineState}
+  {n gas : Nat} {pre post : List Row} {P : Invariant} {loc : Option Nat} {last : Nat}
 
 theorem interval (table : Table w shadow) (range : LineRange) :
     ∃ pre post, Position w shadow pre post ∧

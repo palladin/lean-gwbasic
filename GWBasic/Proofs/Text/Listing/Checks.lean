@@ -8,24 +8,15 @@ namespace GWBasic.Proofs.Text.Control.Bounds
 
 open Path
 open Core AArch64 Interactive
-open Interactive.Entry (Frame located get_put splitGas SpaceLoop leading)
-open Interactive.Entry.Flow (packed head size splitArgs begins)
-open Interactive.Entry.Reader (digit)
-open Statement (Cursor Changes Drop Fragment handler body normalized delimiter)
-open Record (unpack)
-open Interactive.Entry.Store.Extended (CodeOK)
-open Interactive.Entry.Flow (lower upperBound split_cons split_spaces)
-open Interactive.Entry.Flow.Listing (respond parser readHigh readLow readTail finish minus noDash startLow)
-open Spec (LineRange LineRef)
-open Spec.Parser (lineRange lineRef)
-open Control.Editing (boundary decision)
+open Interactive.Entry (Frame SpaceLoop)
+open Statement (Drop Fragment)
+open Interactive.Entry.Flow (lower upperBound)
+open Spec (LineRange)
+open Control.Editing (boundary)
 open Interactive.Entry.Test (Checks)
-open Spec (Code spaces)
-open Kraken.AArch64 (MachineState XReg)
+open Kraken.AArch64 (XReg)
 
-variable {w shadow : Spec.Workspace} {env : Spec.Environment} {s t : CPU.State}
-  {m u : MachineState} {loc : Option Nat} {lines : List Spec.Line} {gas stop need : Nat}
-  {r : Fragment} {xs ys : Code} {pc dst : Int64} {P : Invariant}
+variable {w : Spec.Workspace} {s t : CPU.State} {gas : Nat} {r : Fragment} {dst : Int64}
 
 verify_text L.list .. L.listArgument_36
 verify_text L.listFirst .. L.listFirst_16

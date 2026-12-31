@@ -5,20 +5,16 @@ import GWBasic.Proofs.Text.Expression.Builtin.Val.Result
 namespace GWBasic.Proofs.Text.Expression.Builtin.Val
 
 open Core AArch64 Interactive
-open Interactive.Entry (Frame located get_put splitGas compared get_compared compared_eq compared_ge get_write)
-open Interactive.Entry.Packed (Holds signWord)
-open Kraken.AArch64 (MachineState MachineData XReg)
+open Interactive.Entry (located)
+open Interactive.Entry.Packed (signWord)
+open Kraken.AArch64 (MachineState)
 open Temps (At)
 open Spec (Value)
-open Interactive.Entry.Reader (chars char_code digit)
-open Spec.Expression (valBlank)
-
-variable {s t r : CPU.State} {pc dst : Int64} {gas cost need n j k p : Nat}
-  {m u : MachineState} {rs : List XReg} {d e : MachineData} {i : Word}
-  {v : Value} {x : String} {bs out tail : List UInt8} {b : UInt8} {neg : Bool}
-
-
+open Interactive.Entry.Reader (chars digit)
 open Entry.Scan.Extended (region)
+
+variable {s t : CPU.State} {pc : Int64} {gas need n j : Nat} {m u : MachineState} {v : Value}
+  {bs tail : List UInt8} {b : UInt8} {neg : Bool}
 
 def begins (b : UInt8) := b = 46 ∨ digit b
 instance (b : UInt8) : Decidable (begins b) := by unfold begins;infer_instance

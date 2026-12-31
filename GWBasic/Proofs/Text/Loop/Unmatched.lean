@@ -6,32 +6,18 @@ import GWBasic.Proofs.Text.Frames.Restore
 namespace GWBasic.Proofs.Text.Loop
 
 open Core AArch64 Interactive
-open Control (Active Live SourceAt Tokens)
-open Entry (Frame get_put get_compared compared compared_eq compared_ge located splitGas)
-open Entry.Flow (packed head size)
-open Entry.Flow renaming address → positionOf
-open Entry.Flow.Stack (base count tagOf Parameters word)
-open Entry.Store.Extended (CodeOK)
-open Statement (Cursor Fragment delimiter)
-open Expression (Input)
-open Control.Reference (keep)
-open Control.Path (exec more reach)
-open Record (unpack)
-open Spec (Code Token spaces Value NumericType Counter)
+open Control (Live)
+open Entry (splitGas)
+open Statement (Cursor)
+open Control.Path (more reach)
+open Spec (Code NumericType Header)
 open Spec.Session (lift)
 open Kraken.AArch64 (MachineState XReg)
-variable {w shadow : Spec.Workspace} {env : Runtime} {loc : Option Nat} {lines : List Spec.Line}
-  {m u : MachineState} {s t : CPU.State} {stop gas n : Nat} {pc dst : Int64}
-  {r : Fragment} {xs ys zs : Code} {i : Fin 26} {kind : NumericType} {b : UInt8}
-  {fs : List Spec.Frame} {c : Counter} {P : Invariant}
-open Entry (Writes)
-open Entry.Flow.Loop (Data At arguments room span markRegs)
-open Entry.Flow.Loop renaming counter → makeCounter
-open Control.Stack (siteOf)
-open Spec (Header)
-open Expression (Path extendStep)
-variable {p exit : Spec.Cursor} {hdr : Header} {rs : List XReg} {pending : Spec.Pending}
+open Entry.Flow.Loop (room)
 
+variable {w shadow : Spec.Workspace} {env : Runtime} {m u : MachineState} {s t : CPU.State}
+  {gas : Nat} {dst : Int64} {zs : Code} {i : Fin 26} {kind : NumericType} {P : Invariant}
+  {p : Spec.Cursor} {hdr : Header} {rs : List XReg} {pending : Spec.Pending}
 
 verify_text L.unmatchedFor .. L.unmatchedFor_4
 

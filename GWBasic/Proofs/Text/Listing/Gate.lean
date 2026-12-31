@@ -7,15 +7,12 @@ range checks. -/
 namespace GWBasic.Proofs.Text.Control.Listing
 
 open Core AArch64 Interactive
-open Interactive.Entry.Store.Extended (start first before after records)
-open Interactive.Entry (Frame located get_put compared splitGas)
-open Kraken.AArch64 (MachineState XReg)
+open Interactive.Entry.Store.Extended (start records)
+open Interactive.Entry (Frame get_put splitGas compared_ge compared_eq get_compared)
+open Kraken.AArch64 (MachineState)
 
-variable {w shadow : Spec.Workspace} {env : Spec.Environment} {pc pc' : Int64}
-  {s t : CPU.State} {m u : MachineState} {n gas : Nat} {pre post : List Row} {r : Row} {P : Invariant}
-
-
-open Interactive.Entry (compared_ge compared_eq get_compared)
+variable {w shadow : Spec.Workspace} {env : Spec.Environment} {pc : Int64} {s t : CPU.State}
+  {m u : MachineState} {gas : Nat} {pre post : List Row} {r : Row} {P : Invariant}
 
 verify_text L.listNext .. L.listNext_24
 verify_text L.editTarget .. L.editLine_32
@@ -86,6 +83,5 @@ theorem found (live : Live w env shadow textpc%L.editLine_20 s m)
   rw [same,done]
   exact editRow (atNext.move keep rep upper) p ((all.reg _ (by decide)).trans base)
     ((all.reg _ (by decide)).trans num) ((keep.reg _ (by decide)).trans edit) (by omega)
-
 
 end GWBasic.Proofs.Text.Control.Listing

@@ -9,23 +9,16 @@ and a stored record, even when execution resumes halfway through it. -/
 namespace GWBasic.Proofs.Text.Defaults
 
 open Core AArch64 Interactive
-open Control (Active Live)
-open Interactive.Entry (Frame located get_put splitGas)
-open Kraken.AArch64 (MachineData MachineState XReg)
+open Control (Active Tail SourceAt)
+open Interactive.Entry (located)
+open Kraken.AArch64 (MachineState)
+open Interactive.Entry.Flow (packed head)
+open Statement (Fragment Cursor)
+open Spec (Code)
 
-variable {w shadow : Spec.Workspace} {env : Runtime} {pc dst : Int64}
-  {loc : Option Nat} {lines : List Spec.Line} {s t : CPU.State} {m u : MachineState}
-  {d : MachineData} {onBar : Bool} {gas : Nat}
-
-open Interactive.Entry.Flow (Shape packed head splitArgs split_spaces)
-open Statement (Fragment normalized handler body Command Cursor delimiter)
-open Control (Tail Tokens SourceAt Correction)
-open Spec (Code Token spaces)
-open Record (unpack)
-
-variable {r : Fragment} {xs ys : Code} {P : Invariant} {last : Nat}
-
-variable {i : Nat}
+variable {w shadow : Spec.Workspace} {env : Runtime} {pc dst : Int64} {loc : Option Nat}
+  {lines : List Spec.Line} {s : CPU.State} {m u : MachineState} {gas : Nat} {r : Fragment}
+  {xs : Code} {last : Nat} {i : Nat}
 
 theorem size (a : Tail r xs) : (packed xs).length ≤ (Statement.code r.origin).length := by
   obtain ⟨ds,eq⟩ := a.suffix.trans r.suffix

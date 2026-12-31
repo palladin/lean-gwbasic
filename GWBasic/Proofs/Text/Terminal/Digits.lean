@@ -6,36 +6,16 @@ import GWBasic.Proofs.Text.Screen.Page
 namespace GWBasic.Proofs.Text.Terminal
 
 open Core AArch64 Interactive
-open Control (Active Live SourceAt Tail Tokens)
-open Interactive.Entry (Frame located get_put compared compared_eq compared_ge get_compared splitGas)
-open Kraken.AArch64 (MachineData MachineState XReg)
-open ImageIndex (opcode codeSize)
-open Spec (Code Token spaces Datum)
-open Statement (Fragment Cursor)
-open Expression (Input)
-open Expression.Temps (Count)
-
-variable {w shadow : Spec.Workspace} {env : Runtime} {s t : CPU.State}
-  {m u : MachineState} {d e : MachineData} {pc dst : Int64} {loc : Option Nat}
-  {lines : List Spec.Line} {gas n i j a last : Nat} {b : UInt8} {p q : Word}
-  {xs ys : Code} {r : Fragment} {P : Invariant} {pending : Spec.Pending}
-  {bs : List UInt8} {reg : XReg}
-variable {vs : Args} {key : Setting} {v : Datum}
-open Interactive.Entry.Flow (packed head size splitArgs)
-open Expression (args rest budget)
-open Spec.Session (perform lift)
-open Interactive.Entry.Test (Case Checks)
-open Evaluation (Focus)
-open Interactive.Entry.Store.Extended (CodeOK)
-open Statement (Rest delimiter)
-open Interactive.Entry (encoded encoded_append output_match)
-variable {rs : List XReg} {newEnv : Runtime}
+open Interactive.Entry (Frame located get_put encoded)
+open Kraken.AArch64 (MachineState XReg)
+open Spec (Code)
+open Statement (Fragment)
 open Interactive.Entry.Extended.Diagnostic (Message region exec more)
-open Interactive.Entry.Display.Extended (unsignedRegs)
-open Interactive.Entry.Flow (output_append)
+open Interactive.Entry.Display.Extended (unsignedRegs digits16 measure writeDigit)
 
-
-open Interactive.Entry.Display.Extended (digits16 measure writeDigit)
+variable {w shadow : Spec.Workspace} {env : Runtime} {s t : CPU.State} {m : MachineState}
+  {pc dst : Int64} {loc : Option Nat} {lines : List Spec.Line} {gas i a last : Nat} {b : UInt8}
+  {xs : Code} {r : Fragment} {bs : List UInt8} {reg : XReg}
 
 verify_text L.unsigned .. L.unsigned_8
 

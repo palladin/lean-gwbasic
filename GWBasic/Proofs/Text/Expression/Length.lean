@@ -7,34 +7,13 @@ statement suffix. The source length also bounds temporary allocation. -/
 namespace GWBasic.Proofs.Text.Expression
 
 open Core AArch64 Interactive
-open Control (Active Live)
-open Interactive.Entry (Frame located get_put splitGas)
-open Kraken.AArch64 (MachineData MachineState XReg)
-
-variable {w shadow : Spec.Workspace} {env : Runtime} {pc dst : Int64}
-  {loc : Option Nat} {lines : List Spec.Line} {s t : CPU.State} {m u : MachineState}
-  {d : MachineData} {onBar : Bool} {gas : Nat}
-
-open Interactive.Entry.Flow (Shape packed head splitArgs split_spaces)
-open Statement (Fragment normalized handler body Cursor delimiter)
-open Control (Tail Tokens SourceAt Correction)
-open Spec (Code Token spaces)
+open Statement (Fragment body)
+open Spec (Code spaces)
 open Record (unpack)
-
-variable {r : Fragment} {xs ys : Code} {P : Invariant} {last : Nat}
-
-open Interactive.Entry.Store.Extended (CodeOK)
-open Interactive.Entry.Packed (Holds)
-open Spec (Datum)
-open Screen (Aligned)
-
-open Interactive.Entry.Flow (split_cons space_free size)
-
-variable {a n need : Nat} {c : Char}
-
-
-open Interactive.Entry.Flow (weight_le length_le_weight)
+open Interactive.Entry.Flow (size length_le_weight)
 open Interactive.Entry.Reader (chars)
+
+variable {t : CPU.State} {r : Fragment} {xs : Code}
 
 private theorem splitSize (xs : Code) (q : Bool) :
     (Spec.Parser.splitStatement.split false q xs).1.length ≤ xs.length := by
@@ -74,6 +53,5 @@ theorem Input.spaces (h : Input r xs) : spaces (args xs) = args xs := by
   | cons t xs =>
     have ne : t ≠ .char ' ' := fun e => h.trimmed xs (by rw [e])
     simp [Spec.spaces,ne]
-
 
 end GWBasic.Proofs.Text.Expression

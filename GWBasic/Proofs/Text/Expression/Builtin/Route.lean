@@ -5,63 +5,25 @@ import GWBasic.Proofs.Text.Expression.Builtin.Call
 namespace GWBasic.Proofs.Text.Expression
 
 open Core AArch64 Interactive
-open Control (Active Live)
-open Interactive.Entry (Frame located get_put splitGas)
-open Kraken.AArch64 (MachineData MachineState XReg)
+open Interactive.Entry (Frame located)
+open Kraken.AArch64 (XReg)
+open Interactive.Entry.Flow (head)
+open Spec (Code Datum)
 
-variable {w shadow : Spec.Workspace} {env : Runtime} {pc dst : Int64}
-  {loc : Option Nat} {lines : List Spec.Line} {s t : CPU.State} {m u : MachineState}
-  {d : MachineData} {onBar : Bool} {gas : Nat}
-
-open Interactive.Entry.Flow (Shape packed head splitArgs split_spaces)
-open Statement (Fragment normalized handler body Cursor delimiter)
-open Control (Tail Tokens SourceAt Correction)
-open Spec (Code Token spaces)
-open Record (unpack)
-
-variable {r : Fragment} {xs ys : Code} {P : Invariant} {last : Nat}
-
-open Interactive.Entry.Store.Extended (CodeOK)
-open Interactive.Entry.Packed (Holds)
-open Spec (Datum)
-open Screen (Aligned)
-
-open Interactive.Entry.Flow (split_cons space_free size)
-
-variable {a n need : Nat} {c : Char}
-
-
-open Temps (At Count Kept Init)
-open Spec.Session (perform lift)
-open Interactive.Entry (leading)
-open Control.Reference (keep)
-
-variable {v : Datum} {fuel : Nat} {pending : Spec.Pending} {k : Success}
-
-variable {st : Stack} {b : UInt8} {prec : Nat}
-open Spec.Expression (parse primary)
+variable {pc dst : Int64} {s t : CPU.State} {gas : Nat} {xs : Code} {a : Nat} {v : Datum}
 
 namespace Builtin
-open Screen (mark)
-open Statement (spelling)
-open Interactive.Entry.Flow (head_cons)
-variable {next : Int64} {rs : List XReg} {zs tail : Code}
-
-variable {f : Fn}
-
-open Calls (Link Space Slot SavedSlots)
-open Temps (skipCost)
-open Control.Path (nextRegs)
 
 open Control.Path (exec)
 open Control.Path renaming more → silent
 open Interactive.Entry hiding exec more
 
+variable {f : Fn}
+
 private theorem more {t : CPU.State} {pc dst : Int64} {gas : Nat} {s : CPU.State}
     (step : Block.atInstruction pc s = .ok (.internal,located dst t))
     (plain : pc ≠ ImageIndex.pollPC := by decide +kernel) : exec (gas+1) pc s = exec gas dst t :=
   silent step (by simp [Control.Path.region,plain])
-
 
 verify_text L.functionOpen_20 .. L.functionOpen_96
 
@@ -129,5 +91,4 @@ theorem route (tag : s.get .X3 = CPU.widen f.byte) (ch : s.get .X1 = CPU.widen (
   exact ⟨z,fr.cmp.trans fz,p.add endPath⟩
 
 end Builtin
-
 end GWBasic.Proofs.Text.Expression

@@ -6,13 +6,10 @@ import GWBasic.Proofs.Interactive.Packed.Scalar
 namespace GWBasic.Proofs.Text.Print
 
 open Core AArch64 Interactive
-open Entry (Frame get_put compared compared_eq compared_ge located splitGas encoded)
-open Entry.Extended.Diagnostic (Message exec more region)
-open Kraken.AArch64 (MachineState MachineData XReg)
+open Entry (Frame get_put compared compared_eq compared_ge)
+open Entry.Extended.Diagnostic (exec more region)
 
-variable {m u : MachineState} {s t : CPU.State} {gas n i j : Nat} {pc dst : Int64}
-  {bs cs : List UInt8} {b : UInt8} {rs : List XReg}
-
+variable {s t : CPU.State} {b : UInt8}
 
 verify_text L.displayByte_4 .. L.displayByte_12
 verify_text L.displayGlyph .. L.displayGlyph_4

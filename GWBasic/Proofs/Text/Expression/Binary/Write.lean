@@ -6,61 +6,22 @@ changes to low memory are confined to the operand payload. -/
 namespace GWBasic.Proofs.Text.Expression
 
 open Core AArch64 Interactive
-open Control (Active Live)
-open Interactive.Entry (Frame located get_put splitGas)
-open Kraken.AArch64 (MachineData MachineState XReg)
+open Interactive.Entry (Frame get_put)
+open Kraken.AArch64 (MachineState XReg)
+open Spec (Token Datum)
+open Temps (At)
 
-variable {w shadow : Spec.Workspace} {env : Runtime} {pc dst : Int64}
-  {loc : Option Nat} {lines : List Spec.Line} {s t : CPU.State} {m u : MachineState}
-  {d : MachineData} {onBar : Bool} {gas : Nat}
-
-open Interactive.Entry.Flow (Shape packed head splitArgs split_spaces)
-open Statement (Fragment normalized handler body Cursor delimiter)
-open Control (Tail Tokens SourceAt Correction)
-open Spec (Code Token spaces)
-open Record (unpack)
-
-variable {r : Fragment} {xs ys : Code} {P : Invariant} {last : Nat}
-
-open Interactive.Entry.Store.Extended (CodeOK)
-open Interactive.Entry.Packed (Holds)
-open Spec (Datum)
-open Screen (Aligned)
-
-open Interactive.Entry.Flow (split_cons space_free size)
-
-variable {a n need : Nat} {c : Char}
-
-
-open Temps (At Count Kept Init)
-open Spec.Session (perform lift)
-open Interactive.Entry (leading)
-open Control.Reference (keep)
-
-variable {v : Datum} {fuel : Nat} {pending : Spec.Pending} {k : Success}
-
-variable {st : Stack} {b : UInt8} {prec : Nat}
-open Spec.Expression (parse primary)
+variable {s t : CPU.State} {m u : MachineState} {gas : Nat} {last : Nat} {a n : Nat} {c : Char}
+  {v : Datum} {k : Success} {b : UInt8}
 
 namespace Binary
 
-open Spec (Op Relation)
-open Spec.Expression (infix? Infix)
-open Incoming (priority)
 open Interactive.Entry.Store (tag)
-open Interactive.Entry.Flow (head_cons size_cons)
-variable {op : Infix} {zs tail : Code} {x y : Token}
-
-open Interactive.Entry (Writes compared compared_eq get_compared get_write byte_widen)
-open Control.Path (exec nextRegs)
+open Interactive.Entry (Writes compared compared_eq)
 open Control.Path renaming more → silent
-open ImageIndex (opcode codeSize)
-variable {i : Nat} {word : Word}
+open Interactive.Entry.Packed (clobbered)
 
-open Interactive.Entry.Packed (width clobbered)
-open Interactive.Entry.Packed renaming bytes → byteCount
-variable {left right : Datum} {value : Spec.Value}
-
+variable {x y : Token} {i : Nat}
 
 verify_text L.writePacked .. L.writePacked_4
 verify_text L.writePacked_12 .. L.writePacked_16
@@ -114,5 +75,4 @@ theorem write (h : At n textpc%L.writePacked s m) (val : Returned s m.data v)
     exact ⟨g,t,u,le,wr,ptr,⟨rep,h.area.upper kept⟩,kept,same⟩
 
 end Binary
-
 end GWBasic.Proofs.Text.Expression

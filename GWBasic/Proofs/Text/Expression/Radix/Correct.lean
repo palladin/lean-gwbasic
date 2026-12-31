@@ -6,44 +6,26 @@ tokens. A failed digit update stops before the next character is read. -/
 namespace GWBasic.Proofs.Text.Expression
 
 open Core AArch64 Interactive
-open Control (Active Live)
-open Interactive.Entry (Frame located get_put splitGas)
-open Kraken.AArch64 (MachineData MachineState XReg)
-
-variable {w shadow : Spec.Workspace} {env : Runtime} {pc dst : Int64}
-  {loc : Option Nat} {lines : List Spec.Line} {s t : CPU.State} {m u : MachineState}
-  {d : MachineData} {onBar : Bool} {gas : Nat}
-
-open Interactive.Entry.Flow (Shape packed head splitArgs split_spaces)
-open Statement (Fragment normalized handler body Cursor delimiter)
-open Control (Tail Tokens SourceAt Correction)
-open Spec (Code Token spaces)
-open Record (unpack)
-
-variable {st : Stack} {r : Fragment} {xs ys : Code} {P : Invariant} {last : Nat}
-
-open Interactive.Entry.Store.Extended (CodeOK)
-open Interactive.Entry.Packed (Holds)
-open Spec (Datum)
-open Screen (Aligned)
-
-open Interactive.Entry.Flow (split_cons space_free size)
-
-variable {a n need : Nat} {c : Char}
-
-
-open Temps (At Count Kept Init)
-open Spec.Session (perform lift)
+open Kraken.AArch64 (MachineData MachineState)
+open Interactive.Entry.Flow (packed head size)
+open Statement (Fragment)
+open Control (Tail Tokens Correction)
+open Spec (Code Token spaces Datum)
+open Temps (At Kept Init)
+open Spec.Session (perform)
 open Interactive.Entry (leading)
-open Control.Reference (keep)
 
-variable {v : Datum} {fuel : Nat} {pending : Spec.Pending} {k : Success}
+variable {w shadow : Spec.Workspace} {env : Runtime} {pc dst : Int64} {loc : Option Nat}
+  {lines : List Spec.Line} {s t : CPU.State} {m u : MachineState} {d : MachineData} {gas : Nat}
+  {st : Stack} {r : Fragment} {xs ys : Code} {P : Invariant} {last : Nat} {a n : Nat} {c : Char}
+  {v : Datum} {fuel : Nat} {pending : Spec.Pending} {k : Success}
 
 namespace Radix
 
 open Interactive.Entry.Scan.Extended (exec region)
 open Interactive.Entry.Flow.Expression.Radix (Base)
 open Interactive.Entry.Flow (head_cons)
+
 variable {base : Base} {x : Token} {cs : List Char}
 
 theorem correct {value : Nat} (repair : Correction P)
@@ -156,6 +138,4 @@ theorem digits (repair : Correction P) (pending : Spec.Pending) (k : Success)
   exact plain repair pending k h d init enough cont
 
 end Radix
-
-
 end GWBasic.Proofs.Text.Expression

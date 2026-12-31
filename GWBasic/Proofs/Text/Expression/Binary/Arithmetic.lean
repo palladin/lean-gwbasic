@@ -3,27 +3,18 @@ import GWBasic.Proofs.Interactive.Expression.Arithmetic
 
 /-! All arithmetic operators use the same verified reduction with the text image addresses. -/
 
-namespace GWBasic.Proofs.Text.Expression
-
-namespace Binary
+namespace GWBasic.Proofs.Text.Expression.Binary
 
 open Core AArch64 Interactive
-open Control (Active Correction)
-open Interactive.Entry (Frame located get_put splitGas compared compared_eq compared_ge get_compared)
-open Kraken.AArch64 (MachineData MachineState XReg)
-open Control.Path (exec)
-open Control.Path renaming more → silent
-open Temps (At Count Kept)
-open Spec (Datum Op Relation Code Value)
+open Control (Correction)
+open Kraken.AArch64 (MachineState)
+open Spec (Datum Op Code Value)
 open Spec.Expression (Infix)
-open Spec.Session (perform)
 
-variable {s t : CPU.State} {m u : MachineState} {d e : MachineData} {pc dst : Int64}
-  {a n i j gas need : Nat} {b : UInt8} {x y : Value} {op : Infix} {left right : Datum}
+variable {s : CPU.State} {m : MachineState} {dst : Int64} {a n gas : Nat} {x y : Value} {op : Infix}
   {w shadow : Spec.Workspace} {env : Runtime} {loc : Option Nat} {lines : List Spec.Line}
   {last : Nat} {st : Stack} {r : Statement.Fragment} {xs : Code} {pending : Spec.Pending}
-  {P : Invariant} {k : Action.Done Datum} {rel : Relation}
-
+  {P : Invariant} {k : Action.Done Datum}
 
 theorem arithmetic (repair : Correction P) (ar : Op) (x y : Value) :
     Operation P textpc%L.numericReduce 1784 (.arithmetic ar) (.num x) (.num y) := by
@@ -37,6 +28,4 @@ theorem arithmetic (repair : Correction P) (ar : Op) (x y : Value) :
         by cases ar <;> rfl]
       exact delivery repair pending k h out cont
 
-end Binary
-
-end GWBasic.Proofs.Text.Expression
+end GWBasic.Proofs.Text.Expression.Binary

@@ -9,41 +9,20 @@ is too weak to continue. Calls to atom and nested arguments both return via X28.
 namespace GWBasic.Proofs.Text.Expression
 
 open Core AArch64 Interactive
-open Control (Active Live)
-open Interactive.Entry (Frame located get_put splitGas)
-open Kraken.AArch64 (MachineData MachineState XReg)
-
-variable {w shadow : Spec.Workspace} {env : Runtime} {pc dst : Int64}
-  {loc : Option Nat} {lines : List Spec.Line} {s t : CPU.State} {m u : MachineState}
-  {d : MachineData} {onBar : Bool} {gas : Nat}
-
-open Interactive.Entry.Flow (Shape packed head splitArgs split_spaces)
-open Statement (Fragment normalized handler body Cursor delimiter)
-open Control (Tail Tokens SourceAt Correction)
-open Spec (Code Token spaces)
-open Record (unpack)
-
-variable {r : Fragment} {xs ys : Code} {P : Invariant} {last : Nat}
-
-open Interactive.Entry.Store.Extended (CodeOK)
-open Interactive.Entry.Packed (Holds)
-open Spec (Datum)
-open Screen (Aligned)
-
-open Interactive.Entry.Flow (split_cons space_free size)
-
-variable {a n need : Nat} {c : Char}
-
-
-open Temps (At Count Kept Init)
-open Spec.Session (perform lift)
+open Kraken.AArch64 (MachineState)
+open Interactive.Entry.Flow (packed head size)
+open Statement (Fragment)
+open Control (Tokens)
+open Spec (Code spaces Datum)
+open Temps (Init)
+open Spec.Session (perform)
 open Interactive.Entry (leading)
-open Control.Reference (keep)
+open Spec.Expression (parse)
 
-variable {v : Datum} {fuel : Nat} {pending : Spec.Pending} {k : Success}
-
-variable {st : Stack} {b : UInt8} {prec : Nat}
-open Spec.Expression (parse primary)
+variable {w shadow : Spec.Workspace} {env : Runtime} {dst : Int64} {loc : Option Nat}
+  {lines : List Spec.Line} {s : CPU.State} {m : MachineState} {gas : Nat} {r : Fragment}
+  {xs ys : Code} {P : Invariant} {last : Nat} {n : Nat} {c : Char} {v : Datum} {fuel : Nat}
+  {pending : Spec.Pending} {k : Success} {st : Stack} {b : UInt8} {prec : Nat}
 
 def precedence (tag : Nat) := if tag = 31 then 9 else 39 - tag
 

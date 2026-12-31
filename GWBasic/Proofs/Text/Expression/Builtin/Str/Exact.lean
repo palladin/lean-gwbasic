@@ -6,14 +6,10 @@ import GWBasic.Proofs.Interactive.Format.Interval
 
 namespace GWBasic.Proofs.Text.Expression.Builtin.Str
 
-open Spec (Value)
 open Spec.MBF
-open Interactive.Entry.Packed (Normal)
-open Interactive.Entry.Display (Width digits16)
-
-variable {n k j : Nat} {x : Magnitude} {z : Int16}
-
 open Interactive.Entry.Packed
+
+variable {n : Nat} {x : Magnitude}
 
 /-- An exact, positive integer in a single-precision significand, including its eight guard bits. -/
 structure Exact (n : Nat) (x : Magnitude) : Prop where

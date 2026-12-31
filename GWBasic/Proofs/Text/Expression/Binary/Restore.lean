@@ -6,61 +6,23 @@ The right operand cannot overlap the saved string. -/
 namespace GWBasic.Proofs.Text.Expression
 
 open Core AArch64 Interactive
-open Control (Active Live)
-open Interactive.Entry (Frame located get_put splitGas)
-open Kraken.AArch64 (MachineData MachineState XReg)
-
-variable {w shadow : Spec.Workspace} {env : Runtime} {pc dst : Int64}
-  {loc : Option Nat} {lines : List Spec.Line} {s t : CPU.State} {m u : MachineState}
-  {d : MachineData} {onBar : Bool} {gas : Nat}
-
-open Interactive.Entry.Flow (Shape packed head splitArgs split_spaces)
-open Statement (Fragment normalized handler body Cursor delimiter)
-open Control (Tail Tokens SourceAt Correction)
-open Spec (Code Token spaces)
-open Record (unpack)
-
-variable {r : Fragment} {xs ys : Code} {P : Invariant} {last : Nat}
-
-open Interactive.Entry.Store.Extended (CodeOK)
-open Interactive.Entry.Packed (Holds)
-open Spec (Datum)
-open Screen (Aligned)
-
-open Interactive.Entry.Flow (split_cons space_free size)
-
-variable {a n need : Nat} {c : Char}
-
-
-open Temps (At Count Kept Init)
-open Spec.Session (perform lift)
-open Interactive.Entry (leading)
+open Interactive.Entry (Frame)
+open Kraken.AArch64 (MachineData MachineState)
+open Statement (Fragment)
+open Spec (Code Token Datum)
+open Temps (Kept)
 open Control.Reference (keep)
 
-variable {v : Datum} {fuel : Nat} {pending : Spec.Pending} {k : Success}
-
-variable {st : Stack} {b : UInt8} {prec : Nat}
-open Spec.Expression (parse primary)
+variable {w shadow : Spec.Workspace} {env : Runtime} {pc dst : Int64} {loc : Option Nat}
+  {lines : List Spec.Line} {s t : CPU.State} {m u : MachineState} {d : MachineData} {gas : Nat}
+  {r : Fragment} {xs : Code} {last : Nat} {a n : Nat} {c : Char} {st : Stack} {b : UInt8}
 
 namespace Binary
 
-open Spec (Op Relation)
-open Spec.Expression (infix? Infix)
-open Incoming (priority)
+open Spec.Expression (Infix)
 open Interactive.Entry.Store (tag)
-open Interactive.Entry.Flow (head_cons size_cons)
-variable {op : Infix} {zs tail : Code} {x y : Token}
 
-open Interactive.Entry (Writes compared compared_eq get_compared get_write byte_widen)
-open Control.Path (exec nextRegs)
-open Control.Path renaming more → silent
-open ImageIndex (opcode codeSize)
-variable {i : Nat} {word : Word}
-
-open Interactive.Entry.Packed (width clobbered)
-open Interactive.Entry.Packed renaming bytes → byteCount
-variable {left right : Datum} {value : Spec.Value}
-
+variable {op : Infix} {tail : Code} {x y : Token} {i : Nat} {word : Word} {left right : Datum}
 
 structure Bounds (st : Stack) (left : Datum) (word : Word) (a : Nat) : Prop where
   floor : st.floor ≤ a
@@ -118,5 +80,4 @@ theorem restore (h : Top w env shadow r loc lines last dst (save st left word a 
     (ft.reg _ (by decide)).trans oper,count,x.trans y⟩
 
 end Binary
-
 end GWBasic.Proofs.Text.Expression

@@ -7,24 +7,15 @@ import GWBasic.Proofs.Text.Control.StackTop
 namespace GWBasic.Proofs.Text.Control.Stack
 
 open Core AArch64 Interactive
-open Interactive.Entry (Frame located get_put splitGas encoded read_put compared compared_ge leading)
-open Interactive.Entry.Flow (packed head size splitArgs begins)
-open Interactive.Entry.Reader (digit)
-open Statement (Cursor Changes Drop Fragment handler body normalized delimiter)
-open Record (unpack)
-open Spec (Code spaces)
+open Interactive.Entry (Frame located Writes)
+open Interactive.Entry.Flow (size)
 open Kraken.AArch64 (MachineState XReg)
-
-variable {w shadow : Spec.Workspace} {env : Runtime} {s t : CPU.State}
-  {m u : MachineState} {loc : Option Nat} {lines : List Spec.Line} {gas stop need : Nat}
-  {xs ys : Code} {pc dst : Int64} {P : Invariant}
-
-open Interactive.Entry (Writes)
-open Interactive.Entry.Flow.Stack (base count word savedBytes Retains)
+open Interactive.Entry.Flow.Stack (base count Retains)
 open Interactive.Entry.Flow.Stack.Extended
-open Statement (Rest)
-variable {fs : List Spec.Frame} {i j n a cost : Nat} {b : UInt8} {bs : List UInt8}
-  {rs : List XReg} {p : Spec.Cursor} {r : Fragment} {v : CPU.State}
+
+variable {w shadow : Spec.Workspace} {env : Runtime} {s t : CPU.State} {m u : MachineState}
+  {pc dst : Int64} {fs : List Spec.Frame} {i j a : Nat} {bs : List UInt8} {rs : List XReg}
+  {v : CPU.State}
 
 def Room (i a : Nat) (bs : List UInt8) : Prop :=
   base i ≤ a ∧ a+bs.length ≤ 496 ∨ a = 877 ∧ bs.length = 1
@@ -74,6 +65,5 @@ theorem sizeValue (h : Frames.Represents w shadow fs s) :
     CPU.widen (s.read 877) = .ofNat 64 (24*fs.length) := by
   rw [show s.read 877 = count fs.length from h.size 0 (by simp),
     Interactive.Entry.Flow.Stack.widened h.fits]
-
 
 end GWBasic.Proofs.Text.Control.Stack

@@ -5,16 +5,10 @@ import GWBasic.Proofs.Text.Expression.Binary.Indexed
 namespace GWBasic.Proofs.Text.Expression.Calls
 
 open Core AArch64 Interactive
-open Control (Active Live)
-open Interactive.Entry (Frame located get_put splitGas)
-open Kraken.AArch64 (MachineData MachineState XReg)
-open Temps (At Area)
-open ImageIndex (opcode codeSize)
-open Machine (reg)
+open Kraken.AArch64 (MachineState)
+open Temps (At)
 
-variable {s t : CPU.State} {m u : MachineState} {d e f : MachineData}
-  {p q off n cap gas : Nat} {pc dst : Int64} {x y : Word} {r a b : XReg}
-
+variable {s : CPU.State} {m u : MachineState} {p n gas : Nat} {pc : Int64}
 
 theorem delimiter (h : At n textpc%L.argument_4 s m)
     (addr : s.get .X6 = .ofNat 64 p) (fit : p < 65536) (gas : Nat) :

@@ -1,31 +1,23 @@
 import GWBasic.Proofs.Text.Loop.Increment
-import GWBasic.Proofs.Text.Control.Invalid
+import GWBasic.Proofs.Text.Statement.Handler
 
 /-! The direct and stored forms of NEXT enter the same frame search, even on an empty stack. -/
 
 namespace GWBasic.Proofs.Text.Loop
 
 open Core AArch64 Interactive
-open Control (Active Live SourceAt Tokens)
-open Entry (Frame get_put get_compared compared compared_eq compared_ge located splitGas)
-open Entry.Flow (packed head size)
-open Entry.Flow renaming address → positionOf
-open Entry.Flow.Stack (base count tagOf Parameters word)
-open Entry.Store.Extended (CodeOK)
-open Statement (Cursor Fragment delimiter)
-open Expression (Input)
+open Control (Active SourceAt)
+open Entry.Flow (packed size)
+open Entry.Flow.Stack (base)
+open Statement (Cursor Command body handler)
 open Control.Reference (keep)
-open Control.Path (exec more reach)
 open Record (unpack)
-open Spec (Code Token spaces Value NumericType Counter)
+open Spec (Code spaces)
 open Spec.Session (lift)
-open Kraken.AArch64 (MachineState XReg)
-variable {w shadow : Spec.Workspace} {env : Runtime} {loc : Option Nat} {lines : List Spec.Line}
-  {m u : MachineState} {s t : CPU.State} {stop gas n : Nat} {pc dst : Int64}
-  {r : Fragment} {xs ys zs : Code} {i : Fin 26} {kind : NumericType} {b : UInt8}
-  {fs : List Spec.Frame} {c : Counter} {P : Invariant}
+open Kraken.AArch64 (MachineState)
 
-open Statement (Command body handler normalized)
+variable {w shadow : Spec.Workspace} {env : Runtime} {loc : Option Nat} {m u : MachineState}
+  {s t : CPU.State} {stop gas : Nat} {dst : Int64} {xs : Code} {P : Invariant}
 
 open Control.Stack in
 theorem nextCommand (cmd : Command w env) (eq : handler (body cmd.row) = .nextLoop)
@@ -66,18 +58,15 @@ theorem nextCommand (cmd : Command w env) (eq : handler (body cmd.row) = .nextLo
   exact search (matched increment) env.stack cmd.pending env.stack ready rfl (src.keep fr)
     (Expression.keyword cmd.ok start) next left
 
+private theorem handlesNext : Statement.Handler.Correct .nextLoop P :=
+  fun cmd eq src a cur _ => nextCommand cmd eq src a cur
+
 theorem directNext (cmd : Statement.Direct w env shadow)
-    (eq : handler (body cmd.row) = .nextLoop) : Matches (Related P) cmd.spec cmd.run := by
-  have here := cmd.here
-  rw [eq] at here
-  exact nextCommand cmd.command eq (.direct cmd.buffer)
-    (Active.direct cmd.saved cmd.work here) cmd.cursor cmd.enough
+    (eq : handler (body cmd.row) = .nextLoop) : Matches (Related P) cmd.spec cmd.run :=
+  cmd.handle eq handlesNext
 
 theorem storedNext (cmd : Control.Running w env shadow)
-    (eq : handler (body cmd.row) = .nextLoop) : Matches (Related P) cmd.spec cmd.run := by
-  have here := cmd.active
-  rw [eq] at here
-  exact nextCommand cmd.command eq (.stored cmd.position cmd.base cmd.mode cmd.number)
-    here cmd.cursor cmd.enough
+    (eq : handler (body cmd.row) = .nextLoop) : Matches (Related P) cmd.spec cmd.run :=
+  cmd.handle eq handlesNext
 
 end GWBasic.Proofs.Text.Loop

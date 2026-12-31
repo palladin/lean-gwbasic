@@ -7,13 +7,11 @@ namespace GWBasic.Proofs.Interactive.Entry.Scan.Extended.Listing
 
 open Core AArch64
 open Kraken.AArch64 (XReg)
-open Spec (Code Token Keyword)
-open Flow (packed size head address size_cons head_cons)
-open Text.Control (Tokens)
-open Text.Record (unpack unpackToken)
-open Store.Extended (CodeOK tag printable_byte)
+open Spec (Code Token)
+open Flow (head address head_cons)
+open Store.Extended (CodeOK printable_byte)
 
-variable {m t : CPU.State} {stop gas reserve : Nat} {xs ys : Code} {x : Token}
+variable {m t : CPU.State} {stop gas : Nat} {xs : Code} {x : Token}
 
 abbrev scanRegs : List XReg := [.X27, .X1, .X4]
 
@@ -57,7 +55,6 @@ def tokenEntry : Token → Int64
 
 def entry (xs : Code) := xs.head?.elim (textpc%L.listEol : Int64) tokenEntry
 
-
 private theorem tagPC (ok : CodeOK xs) :
     Test.select textpc%L.tryOctal_8 (CPU.widen (head xs)) tagTests = entry xs := by
   cases xs with
@@ -90,7 +87,5 @@ theorem readTag (buf : Buffer stop xs m) (pos : m.get .X4 = .ofNat 64 (address s
   rw [val, tagPC buf.tokens.ok] at test
   exact ⟨g, t, lo, read.trans test, fr.trans (keep.weaken (by decide)),
     (keep.reg _ (by decide)).trans idx, (keep.reg _ (by decide)).trans val⟩
-
-
 
 end GWBasic.Proofs.Interactive.Entry.Scan.Extended.Listing

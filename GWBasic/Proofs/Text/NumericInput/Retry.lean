@@ -6,30 +6,18 @@ import GWBasic.Proofs.Text.Prefix
 namespace GWBasic.Proofs.Text.NumericInput
 
 open Core AArch64 Interactive
-open Control (Active Live)
+open Control (Active Live SourceAt)
 open Interactive.Entry (Frame located get_put splitGas)
-open Kraken.AArch64 (MachineState XReg)
-open ImageIndex (opcode codeSize)
-open Entry.Flow.Input (Intact Keeps Filtering normalized normalLine noSpaces)
-open Answer (Resumed Parked)
-
-variable {w shadow : Spec.Workspace} {env : Runtime} {s t v : CPU.State}
-  {m u y : MachineState} {pc dst : Int64} {gas n i j reserve : Nat}
-  {line bs : List UInt8}
-open Entry.Flow (packed size head splitArgs)
-open Entry.Flow.Stack (savedBytes word)
-open Entry.Flow renaming address → positionOf
-open Control (SourceAt Tokens Tail)
-open Spec (Code Token spaces Request)
-open Statement (Fragment Cursor)
-open Expression (Input args rest)
-open Entry.Store.Extended (CodeOK)
+open Kraken.AArch64 (MachineState)
+open Spec (Code Request)
+open Statement (Fragment)
 open Spec.Session (lift)
 open Entry (encoded output_match)
-variable {xs ys zs : Code} {req : Request} {r : Fragment} {loc : Option Nat}
-  {lines : List Spec.Line} {last : Nat} {P : Invariant} {pending : Spec.Pending}
-
 open Entry.Extended.Diagnostic (Message region)
+
+variable {w shadow : Spec.Workspace} {env : Runtime} {s t : CPU.State} {m u : MachineState}
+  {dst : Int64} {gas n j : Nat} {line bs : List UInt8} {xs ys : Code} {req : Request} {r : Fragment}
+  {last : Nat} {P : Invariant}
 
 verify_text L.redoInput_144 .. L.redoInput_152
 verify_text L.answerReady_12 .. L.answerReady_20

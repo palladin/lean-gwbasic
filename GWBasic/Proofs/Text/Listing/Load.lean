@@ -8,17 +8,12 @@ namespace GWBasic.Proofs.Interactive.Entry.Scan.Extended.Listing
 
 open Core AArch64
 open Kraken.AArch64 (XReg)
-open Spec (Code Token Keyword)
-open Flow (packed size head address size_cons head_cons)
-open Text.Control (Tokens)
-open Text.Record (unpack unpackToken)
-open Store.Extended (CodeOK tag printable_byte)
-
-variable {m t : CPU.State} {stop gas reserve : Nat} {xs ys : Code} {x : Token}
-
+open Spec (Code)
+open Flow (packed size address)
+open Store.Extended (tag)
 open Display (Printable)
 
-variable {v : Spec.Value}
+variable {m t : CPU.State} {stop gas reserve : Nat} {xs : Code} {v : Spec.Value}
 
 def Written (m : CPU.State) (xs : Code) (stop reserve : Nat) (str : String) (run : Outcome) :=
   ∃ g t, reserve ≤ g ∧ run = output (encoded str) (segment g textpc%L.listBody t) ∧
@@ -85,6 +80,5 @@ theorem integer {n : Int16} (buf : Buffer stop (.numeric (.integer n) :: xs) m)
     exact out
   · rw [ft.reg _ (by decide)]
     simp [b, get_put, idx]
-
 
 end GWBasic.Proofs.Interactive.Entry.Scan.Extended.Listing

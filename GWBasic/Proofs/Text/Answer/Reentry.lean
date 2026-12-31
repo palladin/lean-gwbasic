@@ -5,26 +5,14 @@ import GWBasic.Proofs.Text.Answer.Vector
 namespace GWBasic.Proofs.Text.Answer
 
 open Core AArch64 Interactive
-open Control (Active Live SourceAt Tail Tokens)
-open Interactive.Entry (Frame located get_put compared compared_eq compared_ge get_compared splitGas)
+open Interactive.Entry (located get_put)
 open Kraken.AArch64 (MachineData MachineState XReg)
-open ImageIndex (opcode codeSize)
-open Spec (Code Token spaces Datum)
-open Statement (Fragment Cursor)
-open Expression (Input)
-open Expression.Temps (Count)
-
-variable {w shadow : Spec.Workspace} {env : Runtime} {s t : CPU.State}
-  {m u : MachineState} {d e : MachineData} {pc dst : Int64} {loc : Option Nat}
-  {lines : List Spec.Line} {gas n i j a last : Nat} {b : UInt8} {p q : Word}
-  {xs ys : Code} {r : Fragment} {P : Invariant} {pending : Spec.Pending}
-  {bs : List UInt8} {reg : XReg}
-open Interactive.Entry (Writes get_write read_put)
-open Expression.Temps (At)
-variable {line : List UInt8} {flag : UInt8} {v : CPU.State} {y : MachineState}
-open ImageIndex (code poll linked)
+open ImageIndex (codeSize)
+open Statement (Fragment)
 open Expression.Symbols
 
+variable {s : CPU.State} {m u : MachineState} {d : MachineData} {pc : Int64} {gas : Nat} {p : Word}
+  {r : Fragment} {reg : XReg} {line : List UInt8} {flag : UInt8}
 
 def loaded (s : CPU.State) (flag : UInt8) :=
   {s.put .X0 (CPU.widen flag) with equal := flag = 2, ge := flag = 2, signedLT := flag ≠ 2}

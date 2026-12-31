@@ -5,24 +5,13 @@ import GWBasic.Proofs.Text.Expression.Binary.Strings.Move
 namespace GWBasic.Proofs.Text.Expression.Binary.Strings
 
 open Core AArch64 Interactive
-open Control (Active Correction)
-open Interactive.Entry (Frame located get_put splitGas compared compared_eq compared_ge get_compared byte_widen)
-open Kraken.AArch64 (MachineData MachineState XReg)
-open ImageIndex (opcode codeSize)
-open Control.Path (exec)
+open Interactive.Entry (Frame get_put byte_widen)
+open Kraken.AArch64 (MachineState XReg)
 open Control.Path renaming more → silent
-open Temps (At Count Kept)
-open Spec (Datum Op Relation Code)
-open Spec.Expression (Infix)
-open Spec.Session (perform)
-open High (Mapped HasByte writeByte)
+open Temps (At Kept)
 
-variable {s t : CPU.State} {m u : MachineState} {d e : MachineData} {pc dst : Int64}
-  {a n i j gas need : Nat} {p q : Word} {b : UInt8} {x y : String} {op : Infix}
-  {w shadow : Spec.Workspace} {env : Runtime} {loc : Option Nat} {lines : List Spec.Line}
-  {last : Nat} {st : Stack} {r : Statement.Fragment} {xs : Code} {pending : Spec.Pending}
-  {P : Invariant} {k : Action.Done Datum} {rel : Relation}
-
+variable {s t : CPU.State} {m u : MachineState} {a n i gas : Nat} {p q : Word} {b : UInt8}
+  {x y : String} {last : Nat} {r : Statement.Fragment}
 
 verify_text L.copyOperand_12 .. L.copyOperand_16
 

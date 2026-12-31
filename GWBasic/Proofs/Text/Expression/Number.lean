@@ -8,50 +8,29 @@ double. The corresponding decoder returns to the common operand exit. -/
 namespace GWBasic.Proofs.Text.Expression
 
 open Core AArch64 Interactive
-open Control (Active Live)
-open Interactive.Entry (Frame located get_put splitGas)
-open Kraken.AArch64 (MachineData MachineState XReg)
-
-variable {w shadow : Spec.Workspace} {env : Runtime} {pc dst : Int64}
-  {loc : Option Nat} {lines : List Spec.Line} {s t : CPU.State} {m u : MachineState}
-  {d : MachineData} {onBar : Bool} {gas : Nat}
-
-open Interactive.Entry.Flow (Shape packed head splitArgs split_spaces)
-open Statement (Fragment normalized handler body Cursor delimiter)
-open Control (Tail Tokens SourceAt Correction)
-open Spec (Code Token spaces)
-open Record (unpack)
-
-variable {st : Stack} {r : Fragment} {xs ys : Code} {P : Invariant} {last : Nat}
-
-open Interactive.Entry.Store.Extended (CodeOK)
+open Interactive.Entry (Frame get_put splitGas)
+open Kraken.AArch64 (MachineState)
+open Interactive.Entry.Flow (packed)
+open Statement (Fragment Cursor)
+open Control (Tokens)
+open Spec (Code spaces)
 open Interactive.Entry.Packed (Holds)
-open Spec (Datum)
-open Screen (Aligned)
 
-open Interactive.Entry.Flow (split_cons space_free size)
-
-variable {a n need : Nat} {c : Char}
+variable {w shadow : Spec.Workspace} {env : Runtime} {dst : Int64} {loc : Option Nat}
+  {lines : List Spec.Line} {s t : CPU.State} {m u : MachineState} {gas : Nat} {st : Stack}
+  {r : Fragment} {xs : Code} {P : Invariant} {last : Nat} {n need : Nat}
 
 namespace Number
 
-open Interactive.Entry.Store (Text)
 open Spec (NumericType Value)
-open Interactive.Entry (leading afterSpaces)
+open Interactive.Entry (leading)
 open Control.Reference (keep)
-open Temps (At Count Kept Init)
+open Temps (At Init)
+open Interactive.Entry.Packed (width)
+open Interactive.Entry.Flow (size_cons)
+open Interactive.Entry.Scan.Extended (exec more region)
 
 variable {v : Value}
-
-open Interactive.Entry.Packed (width loadRegs)
-open Interactive.Entry.Packed renaming bytes → byteCount
-open Interactive.Entry.Flow (size_cons head_cons)
-open Interactive.Entry.Flow renaming address → positionOf
-open Interactive.Entry.Store (tag)
-open Interactive.Entry.Scan.Extended (exec more region)
-open Statement (Changes)
-open Control.Path (nextRegs)
-
 
 def entry : NumericType → Int64
   | .integer => textpc%L.loadNumber
@@ -116,6 +95,4 @@ theorem primary {fuel : Nat} (pending : Spec.Pending) (k : Success)
   all_goals simp
 
 end Number
-
-
 end GWBasic.Proofs.Text.Expression

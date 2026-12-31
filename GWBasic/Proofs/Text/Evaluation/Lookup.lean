@@ -5,53 +5,22 @@ import GWBasic.Proofs.Text.Evaluation.Target
 namespace GWBasic.Proofs.Text.Evaluation
 
 open Expression
-
 open Core AArch64 Interactive
-open Control (Active Live)
-open Interactive.Entry (Frame located get_put splitGas)
-open Kraken.AArch64 (MachineData MachineState XReg)
-
-variable {w shadow : Spec.Workspace} {env : Runtime} {pc dst : Int64}
-  {loc : Option Nat} {lines : List Spec.Line} {s t : CPU.State} {m u : MachineState}
-  {d : MachineData} {onBar : Bool} {gas : Nat}
-
-open Interactive.Entry.Flow (Shape packed head splitArgs split_spaces)
-open Statement (Fragment normalized handler body Command Cursor delimiter)
-open Control (Tail Tokens SourceAt Correction)
-open Spec (Code Token spaces)
-open Record (unpack)
-
-variable {r : Fragment} {xs ys : Code} {P : Invariant} {last : Nat}
-
-open Interactive.Entry.Store.Extended (CodeOK)
-open Interactive.Entry.Packed (Holds)
-open Spec (Datum)
-open Screen (Aligned)
-
-open Interactive.Entry.Flow (split_cons space_free size)
-
-variable {a n need : Nat} {c : Char}
-
-
-open Temps (At Count Kept Init)
+open Control (Live)
+open Interactive.Entry (splitGas)
+open Kraken.AArch64 (MachineState)
+open Interactive.Entry.Flow (head size)
+open Statement (Fragment)
+open Spec (Code Symbol)
 open Spec.Session (perform lift)
-open Interactive.Entry (leading)
 open Control.Reference (keep)
-
-variable {v : Datum} {fuel : Nat} {pending : Spec.Pending} {k : Success}
-
-open Control.Path (nextRegs)
-open Temps (skipCost)
-open Screen (mark)
-variable {bs : List UInt8} {b : UInt8} {raw : Code} {rs : List XReg}
-
 open Expression.Symbols
-open Spec (Symbol)
-variable {sym : Symbol} {ix : List Nat} {tail : Code} {i : Nat}
-  {letter : Fin 26} {cs : List Char} {done : Action.Done Target}
 
-variable {ret : Int64} {dim : Bool} {caller : Caller}
-
+variable {w shadow : Spec.Workspace} {env : Runtime} {pc dst : Int64} {loc : Option Nat}
+  {lines : List Spec.Line} {s t : CPU.State} {m u : MachineState} {gas : Nat} {r : Fragment}
+  {xs : Code} {P : Invariant} {last : Nat} {a n : Nat} {pending : Spec.Pending} {b : UInt8}
+  {sym : Symbol} {letter : Fin 26} {cs : List Char} {done : Action.Done Target} {ret : Int64}
+  {dim : Bool} {caller : Caller}
 
 theorem Focus.withCaller (h : Focus w env shadow r loc lines last n xs pc s m)
     (empty : s.get .X6 = 64000) (saved : caller.Live env s m.data) :

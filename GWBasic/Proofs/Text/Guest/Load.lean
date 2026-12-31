@@ -6,14 +6,10 @@ import GWBasic.Proofs.Text.Operand
 namespace GWBasic.Proofs.Text.Guest
 
 open Core AArch64 Interactive
-open Interactive.Entry (Frame located get_put compared compared_eq get_compared splitGas)
-open Kraken.AArch64 (MachineData MachineState XReg)
-open Expression (Path extendStep)
-open Expression.Temps (At)
+open Kraken.AArch64 (MachineData MachineState)
 open ImageIndex (opcode)
 
-variable {s t : CPU.State} {m u : MachineState} {d e : MachineData} {pc dst : Int64}
-  {gas n i j a k : Nat} {b : UInt8} {xs ys : Rows} {env : Runtime}
+variable {u : MachineState} {d : MachineData} {i a : Nat} {b : UInt8}
 
 set_option maxHeartbeats 1500000
 set_option maxRecDepth 8192

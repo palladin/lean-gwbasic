@@ -40,7 +40,7 @@ Type `SYSTEM` to exit. You can also run a file with
 
 ## What Lean proves
 
-The [`interpreter_correct` theorem](GWBasic/Proofs/Text/Simulation.lean#L224)
+The [`interpreter_correct` theorem](GWBasic/Proofs/Text/Simulation.lean#L219)
 proves that the Lean specification and the assembly running under Kraken
 produce the same sequence of observable events from startup, for every
 possible keyboard, interrupt, poll and file reply. This includes sessions

@@ -5,15 +5,9 @@ import GWBasic.Proofs.Text.Print.Glyph
 namespace GWBasic.Proofs.Text.Print
 
 open Core AArch64 Interactive
-open Entry (Frame get_put compared compared_eq compared_ge located splitGas encoded)
-open Entry.Extended.Diagnostic (Message exec more region)
-open Kraken.AArch64 (MachineState MachineData XReg)
-
-variable {m u : MachineState} {s t : CPU.State} {gas n i j : Nat} {pc dst : Int64}
-  {bs cs : List UInt8} {b : UInt8} {rs : List XReg}
-
-
 open Lean
+
+variable {s : CPU.State} {n i : Nat} {pc : Int64} {b : UInt8}
 
 private theorem nextLabel :
     ImageIndex.code.labels.label? "displayNext" = some textpc%L.displayNext :=

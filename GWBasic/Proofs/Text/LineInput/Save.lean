@@ -6,41 +6,24 @@ import GWBasic.Proofs.Text.Frames.Push
 namespace GWBasic.Proofs.Text.LineInput
 
 open Core AArch64 Interactive
-open Control (Active Live SourceAt Tail Tokens)
-open Interactive.Entry (Frame located get_put compared compared_eq compared_ge get_compared splitGas)
-open Kraken.AArch64 (MachineData MachineState XReg)
-open ImageIndex (opcode codeSize)
-open Spec (Code Token spaces Datum)
+open Control (Active SourceAt)
+open Interactive.Entry (Frame located get_put Writes)
+open Kraken.AArch64 (MachineState XReg)
+open Spec (Code Binding)
 open Statement (Fragment Cursor)
-open Expression (Input)
-open Expression.Temps (Count)
-
-variable {w shadow : Spec.Workspace} {env : Runtime} {s t : CPU.State}
-  {m u : MachineState} {d e : MachineData} {pc dst : Int64} {loc : Option Nat}
-  {lines : List Spec.Line} {gas n i j a last : Nat} {b : UInt8} {p q : Word}
-  {xs ys : Code} {r : Fragment} {P : Invariant} {pending : Spec.Pending}
-  {bs : List UInt8} {reg : XReg}
-open Interactive.Entry (Writes get_write read_put)
-open Expression.Temps (At)
-variable {line : List UInt8} {flag : UInt8} {v : CPU.State} {y : MachineState}
-open ImageIndex (code poll linked)
+open Expression (Input rest)
 open Expression.Symbols
-open Interactive.Entry.Flow (packed head size splitArgs split_spaces space_free)
-open Expression (args rest budget)
-open Evaluation (Focus)
-open Spec.Session (perform lift)
-open Spec (Symbol Binding)
+open Interactive.Entry.Flow (packed head size)
 open Interactive.Entry.Store.Extended (CodeOK)
-variable {sym : Symbol} {ix : List Nat} {row : Binding} {pos addr : Nat} {prompt : String}
-open Entry.Flow.Assignment (regs)
-open Entry (byte_widen)
 open Entry.Flow.Stack (savedBytes)
 open Entry.Flow renaming address → positionOf
-open Answer (Resumed Parked)
 open Entry.Flow.Stack.Extended (region saveCursor)
 open Control.Stack (siteOf siteBounds buffer origin updateOrigin Kept)
-open Entry (encoded output_match)
+open Entry (encoded)
 
+variable {w shadow : Spec.Workspace} {env : Runtime} {s t : CPU.State} {m u : MachineState}
+  {pc dst : Int64} {loc : Option Nat} {lines : List Spec.Line} {gas i j a last : Nat} {b : UInt8}
+  {p q : Word} {xs : Code} {r : Fragment} {bs : List UInt8} {reg : XReg} {row : Binding} {pos : Nat}
 
 theorem scratch {rs} (wr : Writes s t i bs rs) (lo : 880 ≤ i) (hi : i+bs.length ≤ 912) :
     Kept 0 s t := by

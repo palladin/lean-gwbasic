@@ -6,23 +6,11 @@ namespace GWBasic.Proofs.Text.Expression.Binary.Power
 
 open Spec (Value Evaluation)
 open Spec.Power
-variable {x y : Binary} {a b i j n m : Nat}
-
 open Core AArch64 Interactive
-open Control.Path (exec)
-open Control.Path renaming more → silent
-open Interactive.Entry (Frame compared get_put get_compared compared_eq compared_ge compared_lt tested_eq get_tested splitGas)
-open Kraken.AArch64 (XReg)
-variable {s t : CPU.State} {pc dst : Int64} {gas cost : Nat} {u v : Word} {rs : List XReg}
+open Interactive.Entry (Frame compared get_put get_compared compared_ge compared_lt)
+open Interactive.Entry.Packed (signWord)
 
-open Spec.MBF (Magnitude largest)
-open Interactive.Entry.Packed (Number Holds signWord Storable)
-open Interactive.Entry (widthCode)
-variable {neg : Bool}
-
-open Interactive.Entry.Arithmetic (regs)
-variable {ans : Evaluation Value}
-
+variable {x : Binary} {s t : CPU.State} {neg : Bool} {ans : Evaluation Value}
 
 theorem scale (hx : Fits (2^40+1) x) (h : Acc s x) (tag : s.get .X15 = 4)
     (sign : s.get .X23 = signWord neg) :

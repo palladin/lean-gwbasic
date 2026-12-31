@@ -1,5 +1,5 @@
 import GWBasic.Proofs.Text.Control.RunArgs
-import GWBasic.Proofs.Text.Control.SourceAt
+import GWBasic.Proofs.Text.Statement.Handler
 
 /-! Direct and stored RUN use one implementation and one proof.
 A non-reference argument enters the typed expression evaluator. -/
@@ -77,17 +77,15 @@ theorem correct (repair : Correction P) (value : Value P)
     rw [Interactive.Entry.Flow.reference_none a.rest.ascii (mt a.rest.digit_iff.mp d)]
     exact value r ok start (src.keep fr) atArg last ((upper.memory _ _ (by decide) (by decide)).trans scratch) ge none dot d pending
 
+private theorem handles (repair : Correction P) (value : Value P) : Statement.Handler.Correct .run P :=
+  fun cmd eq src a cur scratch => correct repair value cmd.ok eq src a cur scratch cmd.pending
+
 theorem direct (repair : Correction P) (value : Value P) (cmd : Statement.Direct w env shadow)
-    (h : handler (body cmd.row) = .run) : Matches (Related P) cmd.spec cmd.run := by
-  have here := cmd.here
-  rw [h] at here
-  exact correct repair value cmd.ok h (.direct cmd.buffer) (Active.direct cmd.saved cmd.work here) cmd.cursor cmd.scratch cmd.pending cmd.enough
+    (h : handler (body cmd.row) = .run) : Matches (Related P) cmd.spec cmd.run :=
+  cmd.handle h (handles repair value)
 
 theorem stored (repair : Correction P) (value : Value P) (cmd : Running w env shadow)
-    (h : handler (body cmd.row) = .run) : Matches (Related P) cmd.spec cmd.run := by
-  have here := cmd.active
-  rw [h] at here
-  exact correct repair value cmd.ok h (.stored cmd.position cmd.base cmd.mode cmd.number)
-    here cmd.cursor cmd.scratch (.statement cmd.positionAt) cmd.enough
+    (h : handler (body cmd.row) = .run) : Matches (Related P) cmd.spec cmd.run :=
+  cmd.handle h (handles repair value)
 
 end GWBasic.Proofs.Text.Control.Run

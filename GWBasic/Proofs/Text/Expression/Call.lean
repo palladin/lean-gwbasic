@@ -11,26 +11,20 @@ are observed through the same effect tree as the caller. -/
 namespace GWBasic.Proofs.Text.Expression
 
 open Core AArch64 Interactive
-open Control (Active Live)
-open Interactive.Entry (Frame located get_put splitGas)
-open Kraken.AArch64 (MachineData MachineState XReg)
-
-variable {w shadow : Spec.Workspace} {env : Runtime} {pc dst : Int64}
-  {loc : Option Nat} {lines : List Spec.Line} {s t : CPU.State} {m u : MachineState}
-  {d : MachineData} {onBar : Bool} {gas : Nat}
-
-open Interactive.Entry.Flow (Shape packed head splitArgs split_spaces)
-open Statement (Fragment normalized handler body Cursor delimiter)
-open Control (Tail Tokens SourceAt Correction)
-open Spec (Code Token spaces)
+open Control (Active Tail SourceAt)
+open Interactive.Entry (located)
+open Kraken.AArch64 (MachineData MachineState)
+open Interactive.Entry.Flow (Shape packed splitArgs)
+open Statement (Fragment normalized body Cursor)
+open Spec (Code spaces Datum)
 open Record (unpack)
-
-variable {r : Fragment} {xs ys : Code} {P : Invariant} {last : Nat}
-
 open Interactive.Entry.Store.Extended (CodeOK)
 open Interactive.Entry.Packed (Holds)
-open Spec (Datum)
 open Screen (Aligned)
+
+variable {w shadow : Spec.Workspace} {env : Runtime} {pc dst : Int64} {loc : Option Nat}
+  {lines : List Spec.Line} {s t : CPU.State} {m : MachineState} {d : MachineData} {gas : Nat}
+  {r : Fragment} {xs ys : Code} {P : Invariant} {last : Nat}
 
 def address (i : Word) : Word := 73728 + (i <<< 8)
 

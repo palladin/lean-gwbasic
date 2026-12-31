@@ -1,5 +1,5 @@
 import GWBasic.Proofs.Text.Screen.KeySteps
-import GWBasic.Proofs.Text.Control.Invalid
+import GWBasic.Proofs.Text.Statement.Handler
 
 /-! Synchronize KEY ON, KEY OFF and invalid arguments for both direct
 and stored statements, including the case that opens the line editor. -/
@@ -7,21 +7,16 @@ and stored statements, including the case that opens the line editor. -/
 namespace GWBasic.Proofs.Text.Screen
 
 open Core AArch64 Interactive
-open Control (Active Live)
-open Interactive.Entry (Frame located get_put splitGas)
-open Kraken.AArch64 (MachineData MachineState XReg)
-
-variable {w shadow : Spec.Workspace} {env : Runtime} {pc dst : Int64}
-  {loc : Option Nat} {lines : List Spec.Line} {s t : CPU.State} {m u : MachineState}
-  {d : MachineData} {onBar : Bool} {gas : Nat}
-
-open Interactive.Entry.Flow (Shape packed head splitArgs split_spaces)
-open Statement (Fragment normalized handler body Command Cursor delimiter)
-open Control (Tail Tokens SourceAt Correction)
-open Spec (Code Token spaces)
+open Control (Active Tail SourceAt Correction)
+open Kraken.AArch64 (MachineState)
+open Interactive.Entry.Flow (packed head splitArgs)
+open Statement (handler body Command Cursor)
+open Spec (Code spaces)
 open Record (unpack)
 
-variable {r : Fragment} {xs ys : Code} {P : Invariant} {last : Nat}
+variable {w shadow : Spec.Workspace} {env : Runtime} {dst : Int64} {loc : Option Nat}
+  {s t : CPU.State} {m u : MachineState} {onBar : Bool} {gas : Nat} {xs ys : Code} {P : Invariant}
+  {last : Nat}
 
 theorem valid (cmd : Command w env) (repair : Correction P)
     (src : SourceAt w shadow cmd.row s cmd.loc cmd.following last)
@@ -73,18 +68,15 @@ theorem key (cmd : Command w env) (repair : Correction P)
     (mt (mode_iff tokens.rest aligned.spaces true).mp on')]
   exact here.syntaxError repair cmd.pending (by omega)
 
+private theorem handlesKey (repair : Correction P) : Statement.Handler.Correct .key P :=
+  fun cmd eq src a cur _ => key cmd repair eq src a cur
+
 theorem direct (repair : Correction P) (cmd : Statement.Direct w env shadow)
-    (eq : handler (body cmd.row) = .key) : Matches (Related P) cmd.spec cmd.run := by
-  have here := cmd.here
-  rw [eq] at here
-  exact key cmd.command repair eq (.direct cmd.buffer)
-    (Active.direct cmd.saved cmd.work here) cmd.cursor cmd.enough
+    (eq : handler (body cmd.row) = .key) : Matches (Related P) cmd.spec cmd.run :=
+  cmd.handle eq (handlesKey repair)
 
 theorem stored (repair : Correction P) (cmd : Control.Running w env shadow)
-    (eq : handler (body cmd.row) = .key) : Matches (Related P) cmd.spec cmd.run := by
-  have here := cmd.active
-  rw [eq] at here
-  exact key cmd.command repair eq (.stored cmd.position cmd.base cmd.mode cmd.number)
-    here cmd.cursor cmd.enough
+    (eq : handler (body cmd.row) = .key) : Matches (Related P) cmd.spec cmd.run :=
+  cmd.handle eq (handlesKey repair)
 
 end GWBasic.Proofs.Text.Screen

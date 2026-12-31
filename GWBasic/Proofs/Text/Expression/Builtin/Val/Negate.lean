@@ -6,20 +6,15 @@ import GWBasic.Proofs.Interactive.Conversion.Negate
 namespace GWBasic.Proofs.Text.Expression.Builtin.Val
 
 open Core AArch64 Interactive
-open Interactive.Entry (Frame located get_put splitGas compared get_compared compared_eq compared_ge get_write)
-open Interactive.Entry.Packed (Holds signWord)
-open Kraken.AArch64 (MachineState MachineData XReg)
+open Interactive.Entry (Frame get_put)
+open Interactive.Entry.Packed (Holds)
+open Kraken.AArch64 (MachineState MachineData)
 open Temps (At)
 open Spec (Value)
-open Interactive.Entry.Reader (chars char_code digit)
-open Spec.Expression (valBlank)
-
-variable {s t r : CPU.State} {pc dst : Int64} {gas cost need n j k p : Nat}
-  {m u : MachineState} {rs : List XReg} {d e : MachineData} {i : Word}
-  {v : Value} {x : String} {bs out tail : List UInt8} {b : UInt8} {neg : Bool}
-
-
 open Entry.Scan.Extended.Conversion (flipSign isZero)
+
+variable {s t : CPU.State} {gas n k : Nat} {m u : MachineState} {d : MachineData} {v : Value}
+  {b : UInt8} {neg : Bool}
 
 verify_text L.valDone_12 .. L.valDone_24
 

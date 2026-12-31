@@ -5,27 +5,16 @@ import GWBasic.Proofs.Text.Frames.Drop
 namespace GWBasic.Proofs.Text.Control.Stack
 
 open Core AArch64 Interactive
-open Interactive.Entry (Frame located get_put splitGas encoded read_put compared compared_ge leading)
-open Interactive.Entry.Flow (packed head size splitArgs begins)
-open Interactive.Entry.Reader (digit)
-open Statement (Cursor Changes Drop Fragment handler body normalized delimiter)
-open Record (unpack)
-open Spec (Code spaces)
-open Kraken.AArch64 (MachineState XReg)
-
-variable {w shadow : Spec.Workspace} {env : Runtime} {s t : CPU.State}
-  {m u : MachineState} {loc : Option Nat} {lines : List Spec.Line} {gas stop need : Nat}
-  {xs ys : Code} {pc dst : Int64} {P : Invariant}
-
-open Interactive.Entry (Writes)
-open Interactive.Entry.Flow.Stack (base count word savedBytes Retains)
+open Interactive.Entry (Frame get_put read_put compared compared_eq)
+open Interactive.Entry.Flow (head size)
+open Statement (Cursor)
+open Kraken.AArch64 (MachineState)
+open Interactive.Entry.Flow.Stack (base)
 open Interactive.Entry.Flow.Stack.Extended
-open Statement (Rest)
-variable {fs : List Spec.Frame} {i j n a cost : Nat} {b : UInt8} {bs : List UInt8}
-  {rs : List XReg} {p : Spec.Cursor} {r : Fragment} {v : CPU.State}
-variable {f : Spec.Frame} {pending : Spec.Pending}
-open Interactive.Entry (compared_eq)
-open Interactive.Entry.Store.Extended (CodeOK)
+
+variable {w shadow : Spec.Workspace} {env : Runtime} {s t : CPU.State} {m u : MachineState}
+  {loc : Option Nat} {lines : List Spec.Line} {gas stop : Nat} {dst : Int64} {fs : List Spec.Frame}
+  {i a : Nat} {b : UInt8} {bs : List UInt8} {v : CPU.State} {f : Spec.Frame}
 
 verify_text L.findSub_12 .. L.findSub_28
 
@@ -78,6 +67,5 @@ theorem popSub (h : Active w env shadow loc lines textpc%L.findSub s m)
       (by simp;omega),(wr.reg _ (by decide)).trans before.ptr,(wr.reg _ (by decide)).trans before.head⟩
   exact ⟨t,u,last,Reference.keep cv fr,sameCell cell fr.mem,(fr.reg _ (by decide)).trans pos,
     ea.trans (ev.trans run)⟩
-
 
 end GWBasic.Proofs.Text.Control.Stack

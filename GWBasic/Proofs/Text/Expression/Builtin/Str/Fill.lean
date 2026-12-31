@@ -8,23 +8,14 @@ namespace GWBasic.Proofs.Text.Expression.Builtin.Str
 
 open Spec (Value)
 open Spec.MBF
-open Interactive.Entry.Packed (Normal)
-open Interactive.Entry.Display (Width digits16)
-
-variable {n k j : Nat} {x : Magnitude} {z : Int16}
-
 open Core AArch64 Interactive
-open Interactive.Entry (Frame located get_put splitGas compared get_compared compared_eq Scratch encoded)
-open Interactive.Entry.Packed (Holds signWord)
-open Kraken.AArch64 (MachineState MachineData XReg)
-open Temps (At Kept)
-variable {s t : CPU.State} {pc dst : Int64} {gas cost : Nat} {m u : MachineState} {rs : List XReg}
-  {d e : MachineData} {v : Value} {bs : List UInt8} {b : UInt8}
-
+open Interactive.Entry (encoded)
+open Kraken.AArch64 (MachineData)
 open Temps (ptr start position plus)
 open High (HasByte writeByte)
 open Interactive.Entry.Reader (chars char_code)
 
+variable {n k j : Nat} {z : Int16} {d e : MachineData} {v : Value} {bs : List UInt8} {b : UInt8}
 
 def prefixByte (v : Value) : UInt8 := if v.negative then 45 else 32
 

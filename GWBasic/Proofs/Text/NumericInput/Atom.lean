@@ -1,28 +1,111 @@
-import GWBasic.Proofs.Text.NumericInput.Point
-import GWBasic.Proofs.Text.NumericInput.Based
-
-/-! Dispatch raw answer tokens directly. A packed text keyword expands to letters, which cannot start an INPUT literal. -/
+import GWBasic.Proofs.Text.NumericInput.Radix
+import GWBasic.Proofs.Text.NumericInput.Reading
 
 namespace GWBasic.Proofs.Text.NumericInput
 
 open AArch64 Interactive
 open Control (Tokens)
-open Entry.Flow (packed size head)
+open Entry.Flow (packed head)
 open Spec (Code Token spaces Value)
 open Record (unpack)
-open Screen (Aligned)
-variable {xs ys zs : Code} {x : Token} {c : Char} {v : Value}
 open Core
-open Entry (Frame get_put get_compared compared compared_eq compared_ge located leading splitGas)
-open Entry.Flow.Input (passId passKeep signed atomRegs fieldRegs Field Malformed noneBad)
+open Entry (Frame get_put get_compared compared compared_eq)
+open Entry.Flow.Input (passId passKeep signed atomRegs Field noneBad)
 open Entry.Packed (Holds)
 open Statement (Cursor)
 open Control.Reference (keep)
 open Expression (Path extendStep)
-open Control.Path (exec more nextRegs)
-open Kraken.AArch64 (XReg)
-variable {s t u : CPU.State} {b : UInt8} {gas last n k : Nat} {pc dst next : Int64}
-  {neg : Bool} {rs : List XReg} {field : Field}
+open Control.Path (exec more)
+
+variable {xs ys : Code} {x : Token} {c : Char} {v : Value} {s t : CPU.State} {b : UInt8}
+  {last k : Nat} {pc dst : Int64} {neg : Bool} {field : Field}
+
+/-! The radix prefix sets the accumulator to base 8 or 16. The scanner proof tells the field reader exactly how many digits it must consume. -/
+
+section
+open Entry.Flow.Expression.Radix (Base Acc)
+open Entry.Flow.Input (literal atom)
+open Expression.Radix (seq prefixed)
+open Expression.Temps (Init)
+
+variable {cs : List Char} {base : Base}
+
+verify_text L.inputRadix .. L.inputRadix_12
+
+private theorem selectBase (cur : Cursor last (packed (x::xs)) s)
+    (init : Init s) (tag : prefixed base x) :
+    ∃ t, Path 4 textpc%L.inputRadix s textpc%L.fieldDigit t ∧
+      Frame s t [.X8] ∧ Acc base 0 t := by
+  let a := compared (s.put .X8 8) .X1 12
+  have fa : Frame s a [.X8] := (Frame.refl.put (by decide)).cmp
+  have test := steps% L.inputRadix .. L.inputRadix_8 from s
+  rcases tag with ⟨rfl,rfl⟩|⟨rfl,rfl⟩
+  · rw [ite_eq_right (by simp only [compared_eq,get_put,reduceCtorEq,ite_false,cur.head,packed,Statement.first_token];decide)] at test
+    let d := a.put .X8 16
+    have fd : Frame s d [.X8] := fa.put (by decide)
+    exact ⟨d,extendStep test (textstep%L.inputRadix_12 a),fd,fun _ => by simp [d,get_put];rfl,
+      (fd.reg _ (by decide)).trans init.width,(fd.reg _ (by decide)).trans init.sign,
+      (fd.reg _ (by decide)).trans init.mantissa⟩
+  · rw [ite_eq_left (by simp only [compared_eq,get_put,reduceCtorEq,ite_false,cur.head,packed,Statement.first_token];decide)] at test
+    exact ⟨a,test.extend (by decide),fa,fun _ => by simp [a,get_compared,get_put];rfl,
+      (fa.reg _ (by decide)).trans init.width,(fa.reg _ (by decide)).trans init.sign,
+      (fa.reg _ (by decide)).trans init.mantissa⟩
+
+theorem based (h : Normalized (x::xs)) (cur : Cursor last (packed (x::xs)) s)
+    (init : Init s) (pass : passId s) (pos : s.get .X5 = 0) (tag : prefixed base x) :
+    Reading (450 + cost (x::xs)) last textpc%L.inputRadix s (atom false (unpack (x::xs))) := by
+  obtain ⟨cs,ys,span,rfl⟩ := Expression.Radix.based tag h.aligned
+  obtain ⟨t,path,fr,acc⟩ := selectBase cur init tag
+  have eq : atom false (unpack (x::seq cs ys)) = literal base 0 (unpack (seq cs ys)) := by
+    rcases tag with ⟨rfl,rfl⟩|⟨rfl,rfl⟩ <;> rfl
+  have which : base ≠ .decimal := by rcases tag with ⟨rfl,_⟩|⟨rfl,_⟩ <;> decide
+  have ptr : Cursor last (head (x::seq cs ys)::packed (seq cs ys)) t := by
+    rcases tag with ⟨_,rfl⟩|⟨_,rfl⟩ <;> exact keep cur fr
+  rw [eq]
+  exact (digits (h.afterDigits span) span h.tokens.tail ptr acc which (by decide) (passKeep pass fr)
+    ((fr.reg _ (by decide)).trans pos)).before path fr (by have := cost_tail x (seq cs ys);omega)
+
+end
+
+/-! An omitted value is integer zero. A stand-alone decimal point is single-precision zero. -/
+
+section
+open Expression.Temps (Init)
+
+theorem blank (h : Normalized xs) (cur : Cursor last (packed xs) s)
+    (init : Init s) (pass : passId s) (flag : s.get .X5 = if neg then 1 else 0) :
+    Reading (450 + cost xs) last textpc%L.inputMagnitude s (some (.integer 0,unpack xs)) := by
+  have zero : Holds s (.integer 0) := ⟨init.sign,init.width,by rw [init.mantissa];rfl⟩
+  obtain ⟨t,path,fr,val⟩ := magnitude pass zero flag
+  rw [show signed neg (.integer 0) = .integer 0 by cases neg <;> rfl] at val
+  exact .done (by omega) path (fr.weaken (by decide)) rfl h (keep cur fr) val
+
+theorem point (h : Normalized (.char '.'::xs)) (cur : Cursor last (packed (.char '.'::xs)) s)
+    (init : Init s) (pass : passId s) (flag : s.get .X5 = if neg then 1 else 0) :
+    Reading (450 + cost (.char '.'::xs)) last textpc%L.barePoint s
+      (some (signed neg (.single ⟨0⟩), spaces (unpack xs))) := by
+  have tail := h.tail (Expression.Number.afterPoint h.aligned)
+  let a := s.put .X15 4
+  have fa : Frame s a [.X15] := Frame.refl.put (by decide)
+  have zero : Holds a (.single ⟨0⟩) := by
+    refine ⟨(fa.reg _ (by decide)).trans init.sign, ?_, (fa.reg _ (by decide)).trans init.exponent, ?_⟩
+    · simp [a,get_put]; rfl
+    · rw [fa.reg _ (by decide),init.mantissa];rfl
+  obtain ⟨b,step,fb,here⟩ := advance (dst:=textpc%L.barePoint_8) (b:=46) tail (keep cur fa)
+    (textstep%Expression.Number.L.barePoint_4 a)
+  have start := extendStep ((Path.step (textstep%Expression.Number.L.barePoint s)).add step)
+    (textstep%Expression.Number.L.barePoint_8 b)
+  have f : Frame s b atomRegs := (fa.weaken (by decide)).trans (fb.weaken (by decide))
+  obtain ⟨t,path,ft,held⟩ := endAtom (passKeep pass f) (zero.frame fb)
+    ((f.reg _ (by decide)).trans flag)
+  rw [tail.source]
+  exact .done (by have := cost_tail (.char '.') xs;omega) (start.add path)
+    ((f.weaken (by decide)).trans (ft.weaken (by decide))) rfl tail (keep here ft) held
+
+end
+
+/-! Dispatch raw answer tokens directly. A packed text keyword expands to letters, which cannot start an INPUT literal. -/
+
 open Entry.Flow.Input (atom radix)
 open Expression.Temps (Init)
 open Entry.Flow (head_cons)

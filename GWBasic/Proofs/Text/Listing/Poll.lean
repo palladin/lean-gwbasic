@@ -8,16 +8,13 @@ An interrupted listing reports the location of LIST itself. -/
 namespace GWBasic.Proofs.Text.Control.Listing
 
 open Core AArch64 Interactive
-open Interactive.Entry.Store.Extended (start first before after records)
-open Interactive.Entry (Frame located get_put compared splitGas)
-open Kraken.AArch64 (MachineState XReg)
+open Interactive.Entry.Store.Extended (first)
+open Interactive.Entry (Frame get_put compared splitGas compared_ge get_compared)
+open Kraken.AArch64 (MachineState)
 
-variable {w shadow : Spec.Workspace} {env : Runtime} {pc pc' : Int64}
-  {s t : CPU.State} {m u : MachineState} {n gas : Nat} {pre post : List Row} {r : Row} {P : Invariant}
-
-variable {loc : Option Nat} {last : Nat}
-
-open Interactive.Entry (compared_ge get_compared map_output)
+variable {w shadow : Spec.Workspace} {env : Runtime} {pc : Int64} {s t : CPU.State}
+  {m u : MachineState} {gas : Nat} {pre post : List Row} {r : Row} {P : Invariant}
+  {loc : Option Nat} {last : Nat}
 
 verify_text L.device_listing .. L.device_listing
 

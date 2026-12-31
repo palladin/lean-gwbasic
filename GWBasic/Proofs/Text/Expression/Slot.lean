@@ -6,28 +6,13 @@ The length byte and at most 255 characters stay in the same slot. -/
 namespace GWBasic.Proofs.Text.Expression
 
 open Core AArch64 Interactive
-open Control (Active Live)
-open Interactive.Entry (Frame located get_put splitGas)
+open Control (Active)
+open Interactive.Entry (Frame located get_put)
 open Kraken.AArch64 (MachineData MachineState XReg)
 
-variable {w shadow : Spec.Workspace} {env : Runtime} {pc dst : Int64}
-  {loc : Option Nat} {lines : List Spec.Line} {s t : CPU.State} {m u : MachineState}
-  {d : MachineData} {onBar : Bool} {gas : Nat}
-
-open Interactive.Entry.Flow (Shape packed head splitArgs split_spaces)
-open Statement (Fragment normalized handler body Cursor delimiter)
-open Control (Tail Tokens SourceAt Correction)
-open Spec (Code Token spaces)
-open Record (unpack)
-
-variable {r : Fragment} {xs ys : Code} {P : Invariant} {last : Nat}
-
-open Interactive.Entry.Store.Extended (CodeOK)
-open Interactive.Entry.Packed (Holds)
-open Spec (Datum)
-open Screen (Aligned)
-
-variable {i : Word} {str : String} {e : MachineData}
+variable {w shadow : Spec.Workspace} {env : Runtime} {pc dst : Int64} {loc : Option Nat}
+  {lines : List Spec.Line} {s t : CPU.State} {m u : MachineState} {d : MachineData} {gas : Nat}
+  {last : Nat} {i : Word} {str : String} {e : MachineData}
 
 theorem address_eq (h : i.toNat < 256) : (address i).toNat = 73728 + i.toNat * 256 := by
   rw [address,BitVec.toNat_add,BitVec.toNat_shiftLeft,Nat.shiftLeft_eq]

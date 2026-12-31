@@ -6,30 +6,13 @@ import GWBasic.Proofs.Interactive.Control.FrameWrite
 namespace GWBasic.Proofs.Text.Control.Stack
 
 open Core AArch64 Interactive
-open Interactive.Entry (Frame located get_put splitGas encoded read_put compared compared_ge leading)
-open Interactive.Entry.Flow (packed head size splitArgs begins)
-open Interactive.Entry.Reader (digit)
-open Statement (Cursor Changes Drop Fragment handler body normalized delimiter)
-open Record (unpack)
-open Spec (Code spaces)
+open Interactive.Entry (Frame located get_put Writes)
 open Kraken.AArch64 (MachineState XReg)
-
-variable {w shadow : Spec.Workspace} {env : Runtime} {s t : CPU.State}
-  {m u : MachineState} {loc : Option Nat} {lines : List Spec.Line} {gas stop need : Nat}
-  {xs ys : Code} {pc dst : Int64} {P : Invariant}
-
-open Interactive.Entry (Writes)
-open Interactive.Entry.Flow.Stack (base count word savedBytes Retains)
+open Interactive.Entry.Flow.Stack (base)
 open Interactive.Entry.Flow.Stack.Extended
-open Statement (Rest)
-variable {fs : List Spec.Frame} {i j n a cost : Nat} {b : UInt8} {bs : List UInt8}
-  {rs : List XReg} {p : Spec.Cursor} {r : Fragment} {v : CPU.State}
-variable {f : Spec.Frame} {pending : Spec.Pending}
-open Interactive.Entry (compared_eq)
-open Interactive.Entry.Store.Extended (CodeOK)
-open Interactive.Entry.Flow (mode)
-open Interactive.Entry.Flow renaming address → positionOf
-variable {row : Nat}
+
+variable {w shadow : Spec.Workspace} {env : Runtime} {s t : CPU.State} {m u : MachineState}
+  {loc : Option Nat} {lines : List Spec.Line} {gas : Nat} {pc dst : Int64} {i a : Nat} {b : UInt8}
 
 verify_text L.saveSub .. L.saveSub_20
 

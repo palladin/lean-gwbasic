@@ -6,16 +6,12 @@ is saved in X28, and X6 points to the empty operator stack. -/
 namespace GWBasic.Proofs.Text.Expression.Temps
 
 open Core AArch64 Interactive
-open Interactive.Entry (located)
+open Interactive.Entry (located Frame get_put)
 open Kraken.AArch64 (MachineData MachineState XReg)
-open High (Mapped HasByte writeByte)
-open ImageIndex (opcode)
-
-variable {s t : CPU.State} {m u : MachineState} {d e f : MachineData}
-  {i p q : Word} {n a gas : Nat} {b : UInt8} {pc dst : Int64}
-
-open Interactive.Entry (Frame get_put compared compared_ge)
 open ImageIndex (pollPC)
+
+variable {s t : CPU.State} {m u : MachineState} {d e f : MachineData} {p q : Word} {n a gas : Nat}
+  {b : UInt8} {pc dst : Int64}
 
 verify_text L.atom .. L.atom_20
 

@@ -8,38 +8,20 @@ any following parenthesized expression. -/
 namespace GWBasic.Proofs.Text.Expression
 
 open Core AArch64 Interactive
-open Control (Active Live)
-open Interactive.Entry (Frame located get_put splitGas)
-open Kraken.AArch64 (MachineData MachineState XReg)
-
-variable {w shadow : Spec.Workspace} {env : Runtime} {pc dst : Int64}
-  {loc : Option Nat} {lines : List Spec.Line} {s t : CPU.State} {m u : MachineState}
-  {d : MachineData} {onBar : Bool} {gas : Nat}
-
-open Interactive.Entry.Flow (Shape packed head splitArgs split_spaces)
-open Statement (Fragment normalized handler body Cursor delimiter)
-open Control (Tail Tokens SourceAt Correction)
-open Spec (Code Token spaces)
+open Kraken.AArch64 (MachineData)
+open Interactive.Entry.Flow (head splitArgs split_cons)
+open Statement (Fragment)
+open Control (Tokens)
+open Spec (Code)
 open Record (unpack)
-
-variable {r : Fragment} {xs ys : Code} {P : Invariant} {last : Nat}
-
-open Interactive.Entry.Store.Extended (CodeOK)
-open Interactive.Entry.Packed (Holds)
-open Spec (Datum)
 open Screen (Aligned)
 
-open Interactive.Entry.Flow (split_cons space_free size)
-
-variable {a n need : Nat} {c : Char}
+variable {w : Spec.Workspace} {t : CPU.State} {d : MachineData} {r : Fragment} {xs ys : Code}
+  {a n : Nat} {c : Char}
 
 namespace Number
 
-open Interactive.Entry.Store (Text)
-open Spec (NumericType Value)
-open Interactive.Entry (leading afterSpaces)
-open Control.Reference (keep)
-open Temps (At Count Kept Init)
+open Spec (Value)
 
 variable {v : Value}
 
@@ -88,7 +70,6 @@ theorem reserved (valid : Tokens (.char c :: xs)) (align : Aligned (.char c :: x
       exact uncallable n alpha id used other
     | _ => contradiction
 
-
 private theorem letter (n : Nat) (a : c.isAlpha = false) (d : c.isDigit = false)
     (point : c ≠ '.') (quote : c ≠ '"') (plus : c ≠ '+') (minus : c ≠ '-') (par : c ≠ '(') :
     Spec.Expression.primary w (n+1) (.char c :: xs) = throw (Spec.Error.basic .syntaxError) := by
@@ -132,8 +113,5 @@ theorem source (h : Input r xs) (n : Nat) (kind : Primary.kind (head xs) = .numb
     | _ => contradiction
 
 end Reject
-
 end Number
-
-
 end GWBasic.Proofs.Text.Expression

@@ -6,61 +6,24 @@ frame and continues the precedence loop with the result. -/
 namespace GWBasic.Proofs.Text.Expression
 
 open Core AArch64 Interactive
-open Control (Active Live)
-open Interactive.Entry (Frame located get_put splitGas)
-open Kraken.AArch64 (MachineData MachineState XReg)
+open Interactive.Entry (splitGas)
+open Kraken.AArch64 (MachineState)
+open Statement (Fragment)
+open Spec (Code Datum)
+open Interactive.Entry.Flow (size)
+open Spec.Session (perform)
 
-variable {w shadow : Spec.Workspace} {env : Runtime} {pc dst : Int64}
-  {loc : Option Nat} {lines : List Spec.Line} {s t : CPU.State} {m u : MachineState}
-  {d : MachineData} {onBar : Bool} {gas : Nat}
-
-open Interactive.Entry.Flow (Shape packed head splitArgs split_spaces)
-open Statement (Fragment normalized handler body Cursor delimiter)
-open Control (Tail Tokens SourceAt Correction)
-open Spec (Code Token spaces)
-open Record (unpack)
-
-variable {r : Fragment} {xs ys : Code} {P : Invariant} {last : Nat}
-
-open Interactive.Entry.Store.Extended (CodeOK)
-open Interactive.Entry.Packed (Holds)
-open Spec (Datum)
-open Screen (Aligned)
-
-open Interactive.Entry.Flow (split_cons space_free size)
-
-variable {a n need : Nat} {c : Char}
-
-
-open Temps (At Count Kept Init)
-open Spec.Session (perform lift)
-open Interactive.Entry (leading)
-open Control.Reference (keep)
-
-variable {v : Datum} {fuel : Nat} {pending : Spec.Pending} {k : Success}
-
-variable {st : Stack} {b : UInt8} {prec : Nat}
-open Spec.Expression (parse primary)
+variable {w shadow : Spec.Workspace} {env : Runtime} {dst : Int64} {loc : Option Nat}
+  {lines : List Spec.Line} {s t : CPU.State} {m u : MachineState} {gas : Nat} {r : Fragment}
+  {xs ys : Code} {P : Invariant} {last : Nat} {a n need : Nat} {v : Datum} {fuel : Nat}
+  {pending : Spec.Pending} {k : Success} {st : Stack} {prec : Nat}
 
 namespace Binary
 
-open Spec (Op Relation)
-open Spec.Expression (infix? Infix)
-open Incoming (priority)
+open Spec.Expression (Infix)
 open Interactive.Entry.Store (tag)
-open Interactive.Entry.Flow (head_cons size_cons)
-variable {op : Infix} {zs tail : Code} {x y : Token}
 
-open Interactive.Entry (Writes compared compared_eq get_compared get_write byte_widen)
-open Control.Path (exec nextRegs)
-open Control.Path renaming more → silent
-open ImageIndex (opcode codeSize)
-variable {i : Nat} {word : Word}
-
-open Interactive.Entry.Packed (width clobbered)
-open Interactive.Entry.Packed renaming bytes → byteCount
-variable {left right : Datum} {value : Spec.Value}
-
+variable {op : Infix} {zs : Code} {i : Nat} {word : Word} {left right : Datum}
 
 theorem resume (run : Apply P) (earlier : ∀ i < fuel, More P i)
     (bounds : Bounds st left word a) (scope : Scope st prec) (room : st.room zs)
@@ -100,5 +63,4 @@ theorem pushCase (run : Apply P) : PushCase P := by
 theorem infixCase (run : Apply P) : InfixCase P := enter (pushCase run)
 
 end Binary
-
 end GWBasic.Proofs.Text.Expression

@@ -5,21 +5,15 @@ import GWBasic.Proofs.Text.Assignment.Value
 namespace GWBasic.Proofs.Text.Assignment
 
 open Core AArch64 Interactive Expression Expression.Symbols
-open Spec (Datum Symbol Binding NumericType Value)
-open Variables (Unique occupied entries entry contains chars view)
-open Symbols.Heap (position start used region lengths)
-
-variable {s t : CPU.State} {env : Runtime} {w shadow : Spec.Workspace}
-  {row : Binding} {older newer rows : List Binding} {j pos lo hi : Nat}
-  {sym : Symbol} {ix : List Nat} {v : Datum} {value : Value} {ty : NumericType}
-  {letter : Fin 26} {bs : List UInt8}
-
+open Spec (Datum Symbol Binding)
+open Symbols.Heap (used)
 open Entry (Writes)
 open Entry.Flow.Assignment (name regs)
-open Kraken.AArch64 (MachineData MachineState)
+open Kraken.AArch64 (MachineState)
 
-variable {m u : MachineState} {d e : MachineData} {n i : Nat} {x : String}
-
+variable {s t : CPU.State} {env : Runtime} {w shadow : Spec.Workspace} {row : Binding}
+  {older newer rows : List Binding} {j pos lo hi : Nat} {sym : Symbol} {ix : List Nat} {v : Datum}
+  {m u : MachineState} {n : Nat}
 
 theorem named (chosen : Symbols.Selected env sym ix row j pos)
     (saved : Saved w env shadow s m) (typed : Typed sym v)

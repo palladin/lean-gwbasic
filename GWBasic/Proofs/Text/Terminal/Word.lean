@@ -7,24 +7,16 @@ import GWBasic.Proofs.Text.Expression.Calls.Access
 namespace GWBasic.Proofs.Text.Terminal
 
 open Core AArch64 Interactive
-open Control (Active Live SourceAt Tail Tokens)
-open Interactive.Entry (Frame located get_put compared compared_eq compared_ge get_compared splitGas)
+open Control (Active)
 open Kraken.AArch64 (MachineData MachineState XReg)
 open ImageIndex (opcode codeSize)
-open Spec (Code Token spaces Datum)
-open Statement (Fragment Cursor)
-open Expression (Input)
-open Expression.Temps (Count)
-
-variable {w shadow : Spec.Workspace} {env : Runtime} {s t : CPU.State}
-  {m u : MachineState} {d e : MachineData} {pc dst : Int64} {loc : Option Nat}
-  {lines : List Spec.Line} {gas n i j a last : Nat} {b : UInt8} {p q : Word}
-  {xs ys : Code} {r : Fragment} {P : Invariant} {pending : Spec.Pending}
-  {bs : List UInt8} {reg : XReg}
-
-open High (storeBytes)
+open Statement (Fragment)
 open Expression.Symbols (Heap.encode Heap.decode)
-variable {off : Nat}
+
+variable {w shadow : Spec.Workspace} {env : Runtime} {s : CPU.State} {m u : MachineState}
+  {d : MachineData} {pc : Int64} {loc : Option Nat} {lines : List Spec.Line} {gas n i : Nat}
+  {b : UInt8} {r : Fragment} {reg : XReg} {off : Nat}
+
 set_option maxHeartbeats 1500000
 set_option maxRecDepth 8192
 

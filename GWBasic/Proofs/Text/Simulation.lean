@@ -81,72 +81,67 @@ theorem Answered.execute {s c m} (active : Answered s c m) :
     have enter : NumericInput.Enter Answered := NumericInput.enter (fun a => .inr a)
     exact NumericInput.correct enter (NumericInput.pass enter NumericInput.commit) numeric
 
-open Statement in
+section
+open Statement
+
+/-- Each case covers both ways to reach the selected handler. -/
+private structure HandlerCases (op : Handler) : Prop where
+  direct : ∀ {w env packed} (cmd : Direct w env packed),
+    handler (body cmd.row) = op → Matches (Related Answered) cmd.spec cmd.run
+  stored : ∀ {w env packed} (cmd : Control.Running w env packed),
+    handler (body cmd.row) = op → Matches (Related Answered) cmd.spec cmd.run
+
+private theorem exit_cases (k : Exit) : HandlerCases k.entry :=
+  ⟨Exit.correct k, fun cmd eq => Control.Exit.correct k cmd eq Control.Repair.correction⟩
+
+private theorem handler_cases (op : Handler) : HandlerCases op := by
+  have repair : Control.Correction Answered := Control.Repair.correction
+  cases op with
+  | endLine => exact ⟨fun cmd eq => (endLine_correct cmd eq).matches, Control.endLine_correct⟩
+  | data => exact ⟨Data.correct, Control.data_correct⟩
+  | goTo => exact ⟨Control.GoTo.correct, fun cmd eq => Control.GoTo.stored cmd eq repair⟩
+  | returnSub => exact ⟨Control.Stack.directReturn, Control.Stack.storedReturn⟩
+  | goSub => exact ⟨Control.Stack.directSub, Control.Stack.storedSub⟩
+  | cls =>
+    have value : Screen.Cls.Value Answered := Screen.Cls.value repair Expression.correct
+    exact ⟨Screen.Cls.direct value, Screen.Cls.stored value⟩
+  | screen => exact ⟨Terminal.direct, Terminal.storedCommand⟩
+  | lineInput => exact ⟨LineInput.direct (fun a => .inl a), LineInput.stored (fun a => .inl a)⟩
+  | input => exact ⟨NumericInput.direct (fun a => .inr a), NumericInput.stored (fun a => .inr a)⟩
+  | key => exact ⟨Screen.direct repair, Screen.stored repair⟩
+  | dim => exact ⟨Dimension.direct, Dimension.stored⟩
+  | letVar => exact ⟨Assignment.directLet, Assignment.storedLet⟩
+  | assignment => exact ⟨Assignment.direct, Assignment.storedImplicit⟩
+  | poke => exact ⟨Poke.direct, Poke.stored⟩
+  | branch => exact ⟨Conditional.direct, Conditional.stored⟩
+  | segment => exact ⟨Segment.direct, Segment.stored⟩
+  | doubles => exact ⟨Defaults.direct repair, Defaults.stored repair⟩
+  | nextLoop => exact ⟨Loop.directNext, Loop.storedNext⟩
+  | list => exact ⟨Control.Bounds.direct, Control.Bounds.stored⟩
+  | edit => exact ⟨Control.Editing.direct, Control.Editing.stored⟩
+  | run =>
+    have value : Control.Run.Value Answered := Control.Run.value repair Expression.correct
+    exact ⟨Control.Run.direct repair value, Control.Run.stored repair value⟩
+  | syntaxError => exact ⟨syntax_correct, Control.syntax_correct repair⟩
+  | fileError => exact ⟨chain_correct, Control.chain_correct⟩
+  | finish => exact exit_cases .finish
+  | stop => exact exit_cases .stop
+  | new => exact exit_cases .new
+  | system => exact exit_cases .system
+  | forLoop => exact ⟨Loop.directFor, Loop.storedFor⟩
+  | print =>
+    exact ⟨Print.direct Print.numbers Print.Using.formatted,
+      Print.stored Print.numbers Print.Using.formatted⟩
+
 theorem direct_matches {w env packed} (cmd : Direct w env packed) :
-    Matches (Related Answered) cmd.spec cmd.run := by
-  cases eq : handler (body cmd.row) with
-  | endLine => exact (endLine_correct cmd eq).matches
-  | data => exact Data.correct cmd eq
-  | goTo => exact Control.GoTo.correct cmd eq
-  | returnSub => exact Control.Stack.directReturn cmd eq
-  | goSub => exact Control.Stack.directSub cmd eq
-  | cls => exact Screen.Cls.direct (Screen.Cls.value Control.Repair.correction Expression.correct) cmd eq
-  | screen => exact Terminal.direct cmd eq
-  | lineInput => exact LineInput.direct (fun a => .inl a) cmd eq
-  | input => exact NumericInput.direct (fun a => .inr a) cmd eq
-  | key => exact Screen.direct Control.Repair.correction cmd eq
-  | dim => exact Dimension.direct cmd eq
-  | letVar => exact Assignment.directLet cmd eq
-  | assignment => exact Assignment.direct cmd eq
-  | poke => exact Poke.direct cmd eq
-  | branch => exact Conditional.direct cmd eq
-  | segment => exact Segment.direct cmd eq
-  | doubles => exact Defaults.direct Control.Repair.correction cmd eq
-  | nextLoop => exact Loop.directNext cmd eq
-  | list => exact Control.Bounds.direct cmd eq
-  | edit => exact Control.Editing.direct cmd eq
-  | run => exact Control.Run.direct Control.Repair.correction (Control.Run.value Control.Repair.correction Expression.correct) cmd eq
-  | syntaxError => exact syntax_correct cmd eq
-  | fileError => exact chain_correct cmd eq
-  | finish => exact Exit.correct .finish cmd eq
-  | stop => exact Exit.correct .stop cmd eq
-  | new => exact Exit.correct .new cmd eq
-  | system => exact Exit.correct .system cmd eq
-  | forLoop => exact Loop.directFor cmd eq
-  | print => exact Print.direct Print.numbers Print.Using.formatted cmd eq
+    Matches (Related Answered) cmd.spec cmd.run :=
+  (handler_cases _).direct cmd rfl
 
 theorem stored_matches {w env packed} (cmd : Control.Running w env packed) :
-    Matches (Related Answered) cmd.spec cmd.run := by
-  cases eq : Statement.handler (Statement.body cmd.row) with
-  | endLine => exact Control.endLine_correct cmd eq
-  | goTo => exact Control.GoTo.stored cmd eq Control.Repair.correction
-  | returnSub => exact Control.Stack.storedReturn cmd eq
-  | goSub => exact Control.Stack.storedSub cmd eq
-  | cls => exact Screen.Cls.stored (Screen.Cls.value Control.Repair.correction Expression.correct) cmd eq
-  | screen => exact Terminal.storedCommand cmd eq
-  | lineInput => exact LineInput.stored (fun a => .inl a) cmd eq
-  | input => exact NumericInput.stored (fun a => .inr a) cmd eq
-  | key => exact Screen.stored Control.Repair.correction cmd eq
-  | dim => exact Dimension.stored cmd eq
-  | letVar => exact Assignment.storedLet cmd eq
-  | assignment => exact Assignment.storedImplicit cmd eq
-  | poke => exact Poke.stored cmd eq
-  | branch => exact Conditional.stored cmd eq
-  | segment => exact Segment.stored cmd eq
-  | doubles => exact Defaults.stored Control.Repair.correction cmd eq
-  | nextLoop => exact Loop.storedNext cmd eq
-  | list => exact Control.Bounds.stored cmd eq
-  | edit => exact Control.Editing.stored cmd eq
-  | run => exact Control.Run.stored Control.Repair.correction (Control.Run.value Control.Repair.correction Expression.correct) cmd eq
-  | fileError => exact Control.chain_correct cmd eq
-  | syntaxError => exact Control.syntax_correct Control.Repair.correction cmd eq
-  | data => exact Control.data_correct cmd eq
-  | finish => exact Control.Exit.correct .finish cmd eq Control.Repair.correction
-  | stop => exact Control.Exit.correct .stop cmd eq Control.Repair.correction
-  | new => exact Control.Exit.correct .new cmd eq Control.Repair.correction
-  | system => exact Control.Exit.correct .system cmd eq Control.Repair.correction
-  | forLoop => exact Loop.storedFor cmd eq
-  | print => exact Print.stored Print.numbers Print.Using.formatted cmd eq
+    Matches (Related Answered) cmd.spec cmd.run :=
+  (handler_cases _).stored cmd rfl
+
+end
 
 private theorem submit_matches {w env packed s m line}
     (ready : Ready packed s m) (saved : Saved w env packed s m) (ok : LineOK line) :

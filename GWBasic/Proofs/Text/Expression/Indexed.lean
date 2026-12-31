@@ -7,20 +7,13 @@ use two 64-bit registers, including offsets into the temporary area. -/
 namespace GWBasic.Proofs.Text.Expression.Temps
 
 open Core AArch64 Interactive
-open Interactive.Entry (located)
 open Kraken.AArch64 (MachineData MachineState XReg)
 open High (Mapped HasByte writeByte)
-open ImageIndex (opcode)
-
-variable {s t : CPU.State} {m u : MachineState} {d e f : MachineData}
-  {i p q : Word} {n a gas : Nat} {b : UInt8} {pc dst : Int64}
-
-open Interactive.Entry (Frame get_put compared compared_ge)
-open ImageIndex (pollPC)
-
-
-open ImageIndex (code opcode)
+open ImageIndex (opcode code opcode)
 open GWBasic.Proofs.Text.Control
+
+variable {s : CPU.State} {m u : MachineState} {d : MachineData} {p : Word} {n a gas : Nat}
+  {b : UInt8} {pc dst : Int64}
 
 def indexed (base offset : XReg) : Kraken.AArch64.AddrExpr :=
   ⟨base,.reg ⟨⟨.W64,offset⟩,⟨.UXTX,.E0⟩⟩⟩

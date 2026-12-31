@@ -10,13 +10,11 @@ the caller's mode and line number before returning to the prompt. -/
 namespace GWBasic.Proofs.Text.Control
 
 open Core AArch64 Interactive
-open Interactive.Entry (Frame located get_put compared compared_eq splitGas transfer encoded map_output)
+open Interactive.Entry (Frame get_put compared compared_eq splitGas transfer encoded map_output)
 open Interactive.Entry.Extended.Diagnostic
-open Interactive.Entry.Flow (output_append)
-open Kraken.AArch64 (MachineState XReg)
-
+open Interactive.Entry.Flow (output_append whereAt ending)
+open Kraken.AArch64 (MachineState)
 open Interactive.Entry.Display (margin start_spec)
-open Interactive.Entry.Flow (whereAt ending)
 
 structure Signal (pc : Int64) (msg : List UInt8) (valid : Word → Prop := fun _ => True) : Prop where
   run : ∀ (s : CPU.State) (gas col : Nat), col ≤ 80 → s.get .X13 = .ofNat 64 col → valid (s.get .X24) →
@@ -85,7 +83,6 @@ theorem signal_undefined : Signal textpc%L.undefinedLine (encoded "Undefined lin
 
 variable {w packed : Spec.Workspace} {env : Spec.Environment} {pc : Int64} {n gas : Nat}
   {s : CPU.State} {m : MachineState} {P : Invariant}
-
 
 variable {loc : Option Nat} {t : CPU.State}
 

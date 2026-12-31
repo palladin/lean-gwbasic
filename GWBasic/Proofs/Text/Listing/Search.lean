@@ -8,16 +8,12 @@ A missing number also becomes the current line, even with no record. -/
 namespace GWBasic.Proofs.Text.Control.Listing
 
 open Core AArch64 Interactive
-open Interactive.Entry.Store.Extended (start first before after records)
-open Interactive.Entry (Frame located get_put compared splitGas)
-open Kraken.AArch64 (MachineState XReg)
+open Interactive.Entry.Store.Extended (start first before after)
+open Interactive.Entry (Frame get_put compared splitGas Scratch)
+open Kraken.AArch64 (MachineState)
 
-variable {w shadow : Spec.Workspace} {env : Spec.Environment} {pc pc' : Int64}
-  {s t : CPU.State} {m u : MachineState} {n gas : Nat} {pre post : List Row} {r : Row} {P : Invariant}
-
-
-open Interactive.Entry.Store.Extended (findRegs)
-open Interactive.Entry (Scratch get_compared)
+variable {w shadow : Spec.Workspace} {env : Spec.Environment} {s t : CPU.State} {m u : MachineState}
+  {n gas : Nat} {pre post : List Row} {r : Row} {P : Invariant}
 
 private theorem compare (live : Live w env shadow textpc%L.editLine_12 s m) (gas : Nat) :
     let v := compared s .X7 (s.get .X5)
@@ -102,6 +98,5 @@ theorem edit {col : Nat} (live : Live w env shadow textpc%L.editLine s m)
       ((keep.reg _ (by decide)).trans (fr.reg _ (by decide)))
       ((keep.reg _ (by decide)).trans (fr.reg _ (by decide)))
       ((keep.reg _ (by decide)).trans ((fz.reg _ (by decide)).trans zero)) (by omega)
-
 
 end GWBasic.Proofs.Text.Control.Listing

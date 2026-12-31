@@ -6,20 +6,13 @@ namespace GWBasic.Proofs.Text.Assignment
 
 open Core AArch64 Interactive Expression Expression.Symbols
 open Spec (Datum Symbol Binding NumericType Value)
-open Variables (Unique occupied entries entry contains chars view)
-open Symbols.Heap (position start used region lengths)
-
-variable {s t : CPU.State} {env : Runtime} {w shadow : Spec.Workspace}
-  {row : Binding} {older newer rows : List Binding} {j pos lo hi : Nat}
-  {sym : Symbol} {ix : List Nat} {v : Datum} {value : Value} {ty : NumericType}
-  {letter : Fin 26} {bs : List UInt8}
-
 open Entry (Writes)
 open Entry.Flow.Assignment (name regs)
-open Kraken.AArch64 (MachineData MachineState)
+open Kraken.AArch64 (MachineState)
 
-variable {m u : MachineState} {d e : MachineData} {n i : Nat} {x : String}
-
+variable {s t : CPU.State} {env : Runtime} {w shadow : Spec.Workspace} {rows : List Binding}
+  {sym : Symbol} {v : Datum} {value : Value} {ty : NumericType} {letter : Fin 26}
+  {m u : MachineState} {i : Nat} {x : String}
 
 def bank (w : Spec.Workspace) (i : Fin 26) (ty : NumericType) (v : Value) :=
   {w with vars := w.vars.write (name i ty) v}

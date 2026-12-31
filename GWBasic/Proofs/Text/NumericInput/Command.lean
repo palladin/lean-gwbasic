@@ -1,6 +1,6 @@
 import GWBasic.Proofs.Text.NumericInput.Enter
 import GWBasic.Proofs.Text.NumericInput.Receive
-import GWBasic.Proofs.Text.Control.Invalid
+import GWBasic.Proofs.Text.Statement.Handler
 
 /-! The direct and stored forms of INPUT suspend the same request. -/
 
@@ -42,18 +42,15 @@ theorem command (inc : Includes P) (cmd : Command w env)
   rw [Statement.physical cmd.ok,first] at cur
   exact enter inc cmd.ok first src a cur (Nat.le_trans (by decide) enough) cmd.pending
 
+private theorem handles (inc : Includes P) : Statement.Handler.Correct .input P :=
+  fun cmd eq src a cur _ => command inc cmd eq src a cur
+
 theorem direct (inc : Includes P) (cmd : Statement.Direct w env shadow)
-    (eq : handler (body cmd.row) = .input) : Matches (Related P) cmd.spec cmd.run := by
-  have here := cmd.here
-  rw [eq] at here
-  exact command inc cmd.command eq (.direct cmd.buffer)
-    (Active.direct cmd.saved cmd.work here) cmd.cursor cmd.enough
+    (eq : handler (body cmd.row) = .input) : Matches (Related P) cmd.spec cmd.run :=
+  cmd.handle eq (handles inc)
 
 theorem stored (inc : Includes P) (cmd : Control.Running w env shadow)
-    (eq : handler (body cmd.row) = .input) : Matches (Related P) cmd.spec cmd.run := by
-  have here := cmd.active
-  rw [eq] at here
-  exact command inc cmd.command eq (.stored cmd.position cmd.base cmd.mode cmd.number)
-    here cmd.cursor cmd.enough
+    (eq : handler (body cmd.row) = .input) : Matches (Related P) cmd.spec cmd.run :=
+  cmd.handle eq (handles inc)
 
 end GWBasic.Proofs.Text.NumericInput

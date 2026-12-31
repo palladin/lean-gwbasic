@@ -2,6 +2,7 @@ import GWBasic.Proofs.Text.Listing.Read
 import GWBasic.Proofs.Text.Listing.Correction
 import GWBasic.Proofs.Text.Control.Notice
 import GWBasic.Proofs.Interactive.Listing.EditCommand
+import GWBasic.Proofs.Text.Statement.Handler
 
 /-! EDIT by number or current line in direct and stored execution. -/
 
@@ -156,16 +157,15 @@ theorem correct (ok : CodeOK r.encoded.body) (cmd : handler (body r) = .edit)
   rw [parser (p := ⟨loc,r.source.body,lines⟩) parsed,a.source]
   exact arguments last a.rest ptr pending left
 
+private theorem handles : Statement.Handler.Correct .edit P :=
+  fun cmd eq _ a cur _ => correct cmd.ok eq a cur cmd.pending
+
 theorem direct (cmd : Statement.Direct w env shadow)
-    (h : handler (body cmd.row) = .edit) : Matches (Related P) cmd.spec cmd.run := by
-  have here := cmd.here
-  rw [h] at here
-  exact correct cmd.ok h (Active.direct cmd.saved cmd.work here) cmd.cursor cmd.pending cmd.enough
+    (h : handler (body cmd.row) = .edit) : Matches (Related P) cmd.spec cmd.run :=
+  cmd.handle h handles
 
 theorem stored (cmd : Running w env shadow)
-    (h : handler (body cmd.row) = .edit) : Matches (Related P) cmd.spec cmd.run := by
-  have here := cmd.active
-  rw [h] at here
-  exact correct cmd.ok h here cmd.cursor (.statement cmd.positionAt) cmd.enough
+    (h : handler (body cmd.row) = .edit) : Matches (Related P) cmd.spec cmd.run :=
+  cmd.handle h handles
 
 end GWBasic.Proofs.Text.Control.Editing

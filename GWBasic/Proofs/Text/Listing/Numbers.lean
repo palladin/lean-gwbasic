@@ -8,15 +8,11 @@ namespace GWBasic.Proofs.Interactive.Entry.Scan.Extended.Listing
 
 open Core AArch64
 open Kraken.AArch64 (XReg)
-open Spec (Code Token Keyword)
-open Flow (packed size head address size_cons head_cons)
-open Text.Control (Tokens)
-open Store.Extended (CodeOK tag printable_byte)
-
-variable {m t : CPU.State} {stop gas reserve : Nat} {xs ys : Code} {x : Token}
-
+open Spec (Code)
+open Flow (address tokenWeight)
 open Spec.MBF (Precision unpack)
-open Flow (tokenWeight)
+
+variable {m t : CPU.State} {stop gas reserve : Nat} {xs : Code}
 
 verify_text L.listSingle .. L.listFloating_32
 
@@ -115,6 +111,5 @@ theorem numbers {mode : Flow.ContextMode} {v : Spec.Value}
       (reserve := reserve) (gas := g) (by omega)
     exact ⟨l, t, left, (internal (textstep%L.listDouble _)).trans put, (Scratch.frame fr).trans keep,
       ptr, printable⟩
-
 
 end GWBasic.Proofs.Interactive.Entry.Scan.Extended.Listing

@@ -1,6 +1,6 @@
 # Interactive agreement
 
-The [main theorem](../GWBasic/Proofs/Text/Simulation.lean#L224) has no premises.
+The [main theorem](../GWBasic/Proofs/Text/Simulation.lean#L219) has no premises.
 It compares the interactive runners behind `lake exe gwbasic` and
 `lake exe gwbasic --kraken`. Both start with an empty workspace.
 `END` returns to the prompt, so the proof continues through later edits
@@ -111,7 +111,13 @@ and DEF SEG while preserving POKEs, width and the function-key bar.
 [Direct dispatch](../GWBasic/Proofs/Text/Statement/Direct.lean) follows the
 separator loop and the [branch table](../GWBasic/Proofs/Text/Statement/Branches.lean)
 to the handler selected by the first token. The table proof checks all
-256 byte values. [End of line](../GWBasic/Proofs/Text/Statement/EndLine.lean)
+256 byte values. The [handler entry lemmas](../GWBasic/Proofs/Text/Statement/Handler.lean)
+supply the same cursor, source, machine state and budget guarantees for a
+command at the prompt and a statement in a stored program. The
+[case split](../GWBasic/Proofs/Text/Simulation.lean) checks both modes
+together for each handler.
+
+[End of line](../GWBasic/Proofs/Text/Statement/EndLine.lean)
 covers comments and skipped `ELSE` arms. The [standalone command proof](../GWBasic/Proofs/Text/Statement/Exit.lean)
 follows `END`, `NEW`, `STOP` and `SYSTEM` through the prompt or exit,
 including the syntax error for unexpected arguments. The
