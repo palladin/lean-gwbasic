@@ -11,12 +11,10 @@ open Control (Active Tail SourceAt)
 open Kraken.AArch64 (MachineState)
 open Interactive.Entry.Flow (packed)
 open Statement (Fragment body Cursor)
-open Spec (Code Token)
+open Spec (Code)
 open Interactive.Entry.Store.Extended (CodeOK)
 open Screen (Aligned)
 open Spec.Session (perform lift)
-open Interactive.Entry (leading)
-open Temps (skipCost)
 
 variable {w shadow : Spec.Workspace} {env : Runtime} {loc : Option Nat} {lines : List Spec.Line}
   {s : CPU.State} {m : MachineState} {gas : Nat} {r : Fragment} {xs : Code} {P : Invariant}
@@ -43,18 +41,5 @@ theorem finishStatement (ok : CodeOK r.encoded.body) (tail : Tail r xs) (aligned
     Matches (Related P) (finish loc lines (rest xs) env (env.state w pending) (args xs))
       (Console.cycle .terminal gas (.running none m)) :=
   Control.completeStatement Control.Repair.correction ok tail (fun _ => aligned) src active cur pending enough
-
-theorem skipLimit (tail : List.IsSuffix xs r.encoded.body) : skipCost xs ≤ 6382 := by
-  obtain ⟨pre,eq⟩ := tail.trans r.suffix
-  have fit := Statement.code_bound r.origin
-  rw [Statement.code,←eq,List.flatMap_append,List.length_append] at fit
-  have le : leading (packed xs) ≤ (xs.flatMap tokenBytes).length := Interactive.Entry.leading_le _
-  unfold skipCost
-  omega
-
-theorem skipBound (tail : Tail r xs) : skipCost xs ≤ 6382 := skipLimit tail.suffix
-
-theorem skipNext {x : Token} (tail : Tail r (x :: xs)) : skipCost xs ≤ 6382 :=
-  skipLimit ((show List.IsSuffix xs (x::xs) from ⟨[x],rfl⟩).trans tail.suffix)
 
 end GWBasic.Proofs.Text.Evaluation

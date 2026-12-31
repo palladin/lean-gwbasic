@@ -8,7 +8,7 @@ open Spec (Code Value)
 open Spec.Parser (operator?)
 open Packed
 
-variable {p : Spec.Cursor} {gas n : Nat} {xs : Code}
+variable {n : Nat} {xs : Code}
 
 private theorem moduloHead (ok : Store.CodeOK xs) (hit : head xs = 243) :
     ∃ tail, xs = .keyword .modulo :: tail := by
@@ -30,90 +30,45 @@ private theorem moduloHead (ok : Store.CodeOK xs) (hit : head xs = 243) :
     | numeric v => cases v <;> simp [Store.tag,tokenBytes,Value.kind] at hit
     | _ => contradiction
 
+/-- If the next token is an operator of level i, the parser cannot
+already have passed that level. Its machine priority is 32 + i. -/
+private theorem operatorBound {t : Spec.Token} (ready : TermReady n xs) (le : n ≤ 5)
+    (level : Nat) (start : ∃ tail, xs = t :: tail)
+    (priority : incoming (Store.tag t) = .ofNat 64 (32 + level) := by rfl)
+    (small : level ≤ 4 := by decide)
+    (present : ∀ tail, operator? (level + 1) (splitArgs (t :: tail)).1 ≠ none := by
+      intro tail
+      rw [split_cons _ (by decide) (by decide) (by decide)]
+      intro absent
+      first | contradiction
+            | simp only [operator?] at absent; split at absent <;> contradiction) :
+    BitVec.ofNat 64 (32+n) ≤ incoming (head xs) := by
+  obtain ⟨tail, rfl⟩ := start
+  have bound : n ≤ level := Nat.le_of_not_gt fun lt => present tail (ready level lt)
+  rw [head_cons, priority]
+  exact (Store.ofNat_ge (by omega) (by omega)).mpr (by omega)
+
 theorem priorityBound (ok : Store.CodeOK xs) (ready : TermReady n xs) (le : n ≤ 5) :
     BitVec.ofNat 64 (32+n) ≤ incoming (head xs) := by
-  by_cases op : head xs = 42 ∨ head xs = 47 ∨ head xs = 92 ∨ head xs = 243 ∨ head xs = 43 ∨ head xs = 45 ∨ head xs = 60 ∨ head xs = 61 ∨ head xs = 62
-  case neg =>
-    simp only [not_or] at op
-    obtain ⟨h0,h1,h2,h3,h4,h5,h6,h7,h8⟩ := op
-    simp only [incoming,h0,h1,h2,h3,h4,h5,h6,h7,h8,ite_false,or_self]
+  by_cases stop : incoming (head xs) = 37
+  · rw [stop]
     exact (Store.ofNat_ge (y := 37) (by omega) (by decide)).mpr (by omega)
-  rcases op with hit | hit | hit | hit | hit | hit | hit | hit | hit
-  · have less : n ≤ 0 := by
-      apply Nat.le_of_not_gt
-      intro hn
-      have fail := ready 0 (by omega)
-      obtain ⟨tail,rfl⟩ := (head_char (b := 42) ok (by decide) (by decide)).mp hit
-      rw [split_cons _ (by decide) (by decide) (by decide)] at fail
-      cases fail
-    rw [hit]; exact (Store.ofNat_ge (x := 32+n) (y := 32) (by omega) (by decide)).mpr (by omega)
-  · have less : n ≤ 0 := by
-      apply Nat.le_of_not_gt
-      intro hn
-      have fail := ready 0 (by omega)
-      obtain ⟨tail,rfl⟩ := (head_char (b := 47) ok (by decide) (by decide)).mp hit
-      rw [split_cons _ (by decide) (by decide) (by decide)] at fail
-      cases fail
-    rw [hit]; exact (Store.ofNat_ge (x := 32+n) (y := 32) (by omega) (by decide)).mpr (by omega)
-  · have less : n ≤ 1 := by
-      apply Nat.le_of_not_gt
-      intro hn
-      have fail := ready 1 (by omega)
-      obtain ⟨tail,rfl⟩ := (head_char (b := 92) ok (by decide) (by decide)).mp hit
-      rw [split_cons _ (by decide) (by decide) (by decide)] at fail
-      cases fail
-    rw [hit]; exact (Store.ofNat_ge (x := 32+n) (y := 33) (by omega) (by decide)).mpr (by omega)
-  · have less : n ≤ 2 := by
-      apply Nat.le_of_not_gt
-      intro hn
-      have fail := ready 2 (by omega)
-      obtain ⟨tail,rfl⟩ := moduloHead ok hit
-      rw [split_cons _ (by decide) (by decide) (by decide)] at fail
-      cases fail
-    rw [hit]; exact (Store.ofNat_ge (x := 32+n) (y := 34) (by omega) (by decide)).mpr (by omega)
-  · have less : n ≤ 3 := by
-      apply Nat.le_of_not_gt
-      intro hn
-      have fail := ready 3 (by omega)
-      obtain ⟨tail,rfl⟩ := (head_char (b := 43) ok (by decide) (by decide)).mp hit
-      rw [split_cons _ (by decide) (by decide) (by decide)] at fail
-      cases fail
-    rw [hit]; exact (Store.ofNat_ge (x := 32+n) (y := 35) (by omega) (by decide)).mpr (by omega)
-  · have less : n ≤ 3 := by
-      apply Nat.le_of_not_gt
-      intro hn
-      have fail := ready 3 (by omega)
-      obtain ⟨tail,rfl⟩ := (head_char (b := 45) ok (by decide) (by decide)).mp hit
-      rw [split_cons _ (by decide) (by decide) (by decide)] at fail
-      cases fail
-    rw [hit]; exact (Store.ofNat_ge (x := 32+n) (y := 35) (by omega) (by decide)).mpr (by omega)
-  · have less : n ≤ 4 := by
-      apply Nat.le_of_not_gt
-      intro hn
-      have fail := ready 4 (by omega)
-      obtain ⟨tail,rfl⟩ := (head_char (b := 60) ok (by decide) (by decide)).mp hit
-      rw [split_cons _ (by decide) (by decide) (by decide)] at fail
-      simp only [operator?] at fail
-      split at fail <;> contradiction
-    rw [hit]; exact (Store.ofNat_ge (x := 32+n) (y := 36) (by omega) (by decide)).mpr (by omega)
-  · have less : n ≤ 4 := by
-      apply Nat.le_of_not_gt
-      intro hn
-      have fail := ready 4 (by omega)
-      obtain ⟨tail,rfl⟩ := (head_char (b := 61) ok (by decide) (by decide)).mp hit
-      rw [split_cons _ (by decide) (by decide) (by decide)] at fail
-      simp only [operator?] at fail
-      split at fail <;> contradiction
-    rw [hit]; exact (Store.ofNat_ge (x := 32+n) (y := 36) (by omega) (by decide)).mpr (by omega)
-  · have less : n ≤ 4 := by
-      apply Nat.le_of_not_gt
-      intro hn
-      have fail := ready 4 (by omega)
-      obtain ⟨tail,rfl⟩ := (head_char (b := 62) ok (by decide) (by decide)).mp hit
-      rw [split_cons _ (by decide) (by decide) (by decide)] at fail
-      simp only [operator?] at fail
-      split at fail <;> contradiction
-    rw [hit]; exact (Store.ofNat_ge (x := 32+n) (y := 36) (by omega) (by decide)).mpr (by omega)
+  have operators : ∀ b : UInt8, incoming b ≠ 37 →
+      b = 42 ∨ b = 47 ∨ b = 92 ∨ b = 243 ∨ b = 43 ∨ b = 45 ∨ b = 60 ∨ b = 61 ∨ b = 62 :=
+    by decide +kernel
+  have char {b : UInt8} (hit : head xs = b) (lo : 32 ≤ b.toNat := by decide)
+      (hi : b.toNat ≤ 126 := by decide) : ∃ tail, xs = .char (Char.ofNat b.toNat) :: tail :=
+    (head_char ok lo hi).mp hit
+  rcases operators _ stop with hit | hit | hit | hit | hit | hit | hit | hit | hit
+  · exact operatorBound ready le 0 (char hit)
+  · exact operatorBound ready le 0 (char hit)
+  · exact operatorBound ready le 1 (char hit)
+  · exact operatorBound ready le 2 (moduloHead ok hit)
+  · exact operatorBound ready le 3 (char hit)
+  · exact operatorBound ready le 3 (char hit)
+  · exact operatorBound ready le 4 (char hit)
+  · exact operatorBound ready le 4 (char hit)
+  · exact operatorBound ready le 4 (char hit)
 
 theorem incomingBound : ∀ b : UInt8, incoming b ≤ 37 := by decide +kernel
 

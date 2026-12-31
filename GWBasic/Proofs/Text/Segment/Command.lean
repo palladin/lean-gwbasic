@@ -1,7 +1,6 @@
 import GWBasic.Proofs.Text.Segment.Source
 import GWBasic.Proofs.Text.Evaluation.Check
 import GWBasic.Proofs.Text.Control.Marker
-import GWBasic.Proofs.Text.Screen.KeySpec
 import GWBasic.Proofs.Text.Statement.Handler
 
 namespace GWBasic.Proofs.Text.Segment
@@ -9,13 +8,12 @@ namespace GWBasic.Proofs.Text.Segment
 open Evaluation
 open Expression
 open Core AArch64 Interactive
-open Control (Active Tail Tokens SourceAt)
+open Control (Active Tokens SourceAt)
 open Interactive.Entry (Frame located get_put splitGas)
 open Kraken.AArch64 (MachineData MachineState XReg)
-open Interactive.Entry.Flow (Shape packed head splitArgs split_spaces space_free)
+open Interactive.Entry.Flow (head space_free)
 open Statement (Fragment normalized handler body Command Cursor)
 open Spec (Code spaces Datum)
-open Record (unpack)
 open Temps (Count skipCost)
 open Spec.Session (perform)
 open Screen (mark)
@@ -96,30 +94,15 @@ theorem arguments (h : Focus w env shadow r loc lines last n xs textpc%L.defComm
       exact False.elim (test ((h.input.toTail.toTokens.begins 61).mpr ⟨_,eq⟩))
     · exact finish (seg:=none) hf (by simp) (by decide) (by omega)
 
-theorem marker (a : Tokens xs) (h : head xs = 158) : ∃ ys, xs = mark 158 :: ys := by
-  cases xs with
-  | nil => contradiction
-  | cons t xs =>
-    refine ⟨xs,?_⟩
-    rw [head,packed,Statement.first_token] at h
-    cases t with
-    | keyword k => cases k <;> contradiction
-    | char d =>
-      have code := Statement.char_code a.ok
-      change d.toNat.toUInt8 = 158 at h
-      rw [h] at code
-      rw [←code];rfl
-    | numeric v =>
-      cases v <;> simp [Interactive.Entry.Store.Extended.tag,tokenBytes,Spec.Value.kind] at h
-    | _ => contradiction
+theorem marker (a : Tokens xs) (h : head xs = 158) : ∃ ys, xs = mark 158 :: ys :=
+  a.character h
 
 theorem afterSeg (h : Input r (mark 158 :: xs)) :
     Input r (spaces xs) ∧ Consumed (mark 158 :: xs) (spaces xs) := by
   obtain ⟨k,target,cs,ok,start⟩ := h.aligned
   have aligned := Screen.following (target := target) (k := k) ok [] start.symm
     (by decide : 126 < (Char.ofNat 158).toNat)
-  have shape : Shape .code (Statement.spelling "SEG" ++ unpack xs) := h.shape
-  have tail : Tail r xs := h.toTail.drop shape.step.step.step
+  have tail := h.toTail.afterMarker
   have eq : args (mark 158 :: xs) = Statement.spelling "SEG" ++ args xs := rfl
   refine ⟨⟨tail.spaced,aligned.spaces,space_free _⟩,consumedChar h.toTail.toTokens ?_ rfl⟩
   change (args xs).length < (args (mark 158::xs)).length
@@ -152,22 +135,8 @@ theorem start (h : Focus w env shadow r loc lines last n xs textpc%L.defCommand_
 theorem spec (cmd : Command w env) (start : normalized cmd.row = mark 157 :: xs)
     (a : Tokens xs) : cmd.spec = run w env cmd.pending cmd.loc cmd.following
       (spaces xs) := by
-  have parsed := Statement.semantic cmd.ok
-  rw [start] at parsed
-  change Spec.Parser.skipSeparators cmd.row.source.body =
-    Statement.spelling "DEF" ++ unpack xs at parsed
-  have name := Statement.spelled (ds := "DEF".toList) (by decide)
-    (Statement.identifier_edge start (by decide)).split
-  rw [Command.spec,Spec.Session.dispatch]
-  dsimp only
-  rw [parsed]
-  have split : Spec.Parser.splitStatement (Statement.spelling "DEF" ++ unpack xs) =
-      (Statement.spelling "DEF" ++ (splitArgs (unpack xs)).1,(splitArgs (unpack xs)).2) := rfl
-  rw [split,run,args,rest,←a.source,split_spaces]
-  dsimp only
-  change Spec.identifier (Statement.spelling "DEF" ++ (splitArgs (unpack xs)).1) =
-    ("DEF",(splitArgs (unpack xs)).1) at name
-  simp only [name]
+  obtain ⟨parsed, name, trim⟩ := cmd.readName "DEF" start a
+  simp only [Command.spec, Spec.Session.dispatch, parsed, name, trim]
   rfl
 
 theorem correct (cmd : Command w env)
@@ -178,19 +147,10 @@ theorem correct (cmd : Command w env)
     Matches (Related P) cmd.spec (Console.cycle .terminal gas (.running none m)) := by
   obtain ⟨xs,first,tokens,aligned⟩ := Control.markerStart cmd.ok start 157
   rw [spec cmd first tokens]
-  rw [Statement.physical cmd.ok,first] at cur
-  have full := Tail.start cmd.ok
-  rw [first] at full
-  have shape : Shape .code (Statement.spelling "DEF" ++ unpack xs) := full.shape
-  have tail : Tail cmd.row xs := full.drop shape.step.step.step
-  have input : Input cmd.row (spaces xs) := ⟨tail.spaced,aligned.spaces,space_free _⟩
-  have cost := skipBound tail
-  unfold Statement.reserve at enough
-  obtain ⟨j,rfl⟩ := splitGas gas (skipCost xs)
-  obtain ⟨t,u,h,eq⟩ := Focus.beginArgs cmd.ok input tokens src a (b:=157) cur scratch
-    (dst:=textpc%L.defCommand_4) (textstep%L.defCommand _) j
+  obtain ⟨j, t, u, h, left, eq⟩ := Focus.beginMarker cmd first aligned src a cur scratch enough
+    (dst := textpc%L.defCommand_4) (textstep%L.defCommand _)
   rw [eq]
-  exact Segment.start h (by omega)
+  exact Segment.start h (Nat.le_trans (by decide) left)
 
 theorem direct (cmd : Statement.Direct w env shadow)
     (eq : handler (body cmd.row) = .segment) : Matches (Related P) cmd.spec cmd.run :=

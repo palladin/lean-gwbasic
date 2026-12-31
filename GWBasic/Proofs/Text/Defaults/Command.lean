@@ -11,10 +11,9 @@ open Core AArch64 Interactive
 open Control (Active Tail Tokens SourceAt Correction)
 open Interactive.Entry (Frame splitGas)
 open Kraken.AArch64 (MachineData MachineState)
-open Interactive.Entry.Flow (Shape head splitArgs split_spaces)
+open Interactive.Entry.Flow (head)
 open Statement (Fragment normalized handler body Command Cursor delimiter)
 open Spec (Code Token spaces)
-open Record (unpack)
 
 variable {w shadow : Spec.Workspace} {env : Runtime} {dst : Int64} {loc : Option Nat}
   {lines : List Spec.Line} {s t : CPU.State} {m u : MachineState} {d : MachineData} {gas : Nat}
@@ -138,22 +137,8 @@ open Screen (mark)
 theorem spec (cmd : Command w env) (start : normalized cmd.row = mark 160 :: xs)
     (a : Tokens xs) : cmd.spec = action w env cmd.pending cmd.loc cmd.following
       (args (spaces xs)).length (args (spaces xs)) (rest (spaces xs)) := by
-  have parsed := Statement.semantic cmd.ok
-  rw [start] at parsed
-  change Spec.Parser.skipSeparators cmd.row.source.body =
-    Statement.spelling "DEFDBL" ++ unpack xs at parsed
-  have name := Statement.spelled (ds := "DEFDBL".toList) (by decide)
-    (Statement.identifier_edge start (by decide)).split
-  rw [Command.spec,Spec.Session.dispatch]
-  dsimp only
-  rw [parsed]
-  have split : Spec.Parser.splitStatement (Statement.spelling "DEFDBL" ++ unpack xs) =
-      (Statement.spelling "DEFDBL" ++ (splitArgs (unpack xs)).1,(splitArgs (unpack xs)).2) := rfl
-  rw [split,args,rest,←a.source,split_spaces]
-  dsimp only
-  change Spec.identifier (Statement.spelling "DEFDBL" ++ (splitArgs (unpack xs)).1) =
-    ("DEFDBL",(splitArgs (unpack xs)).1) at name
-  simp only [name]
+  obtain ⟨parsed, name, trim⟩ := cmd.readName "DEFDBL" start a
+  simp only [Command.spec, Spec.Session.dispatch, parsed, name, trim]
   rfl
 
 theorem correct (cmd : Command w env) (repair : Correction P)
@@ -167,8 +152,7 @@ theorem correct (cmd : Command w env) (repair : Correction P)
   rw [Statement.physical cmd.ok,first] at cur
   have full := Tail.start cmd.ok
   rw [first] at full
-  have shape : Shape .code (Statement.spelling "DEFDBL" ++ unpack xs) := full.shape
-  have tail : Tail cmd.row xs := full.drop shape.step.step.step.step.step.step
+  have tail := full.afterMarker
   have h : At w env shadow cmd.row cmd.loc cmd.following last (mark 160 :: xs)
       textpc%L.defineDouble s m := ⟨a,src,cur⟩
   have fit : allowance (mark 160 :: xs) ≤ gas + 10 := by

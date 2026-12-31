@@ -1,4 +1,5 @@
 import GWBasic.Proofs.Text.Expression.KeySpec
+import GWBasic.Proofs.Text.Control.Marker
 
 /-! Classify the packed primary byte before any operand is evaluated. -/
 
@@ -6,13 +7,12 @@ namespace GWBasic.Proofs.Text.Expression.Primary
 
 open Interactive
 open Control (Tokens)
-open Interactive.Entry.Flow (head head_cons splitArgs split_cons)
-open Statement (marker nameOf spelling)
-open Spec (Code Token Keyword)
+open Interactive.Entry.Flow (head)
+open Statement (spelling)
+open Spec (Code)
 open Screen (Aligned)
-open Record (unpack)
 
-variable {xs : Code} {t : Token} {w : Spec.Workspace}
+variable {xs : Code} {w : Spec.Workspace}
 
 inductive Kind where
   | literal | variable | key | call | number | invalid
@@ -31,43 +31,13 @@ theorem key_iff (valid : Tokens xs) :
     kind (head xs) = .key ↔ ∃ ys, xs = key :: ys := by
   have table : ∀ b : UInt8, kind b = .key ↔ b = 209 := by decide +kernel
   rw [table]
-  constructor
-  · intro test
-    cases xs with
-    | nil => contradiction
-    | cons t xs =>
-      rw [head_cons] at test
-      cases t with
-      | char d =>
-        have code := Statement.char_code valid.ok
-        change d.toNat.toUInt8 = 209 at test
-        rw [test] at code
-        exact ⟨xs,by rw [←code];rfl⟩
-      | keyword k => cases k <;> contradiction
-      | numeric v => cases v <;> simp [Entry.Store.tag,tokenBytes,Spec.Value.kind] at test
-      | _ => contradiction
-  · rintro ⟨ys,rfl⟩;rfl
+  exact ⟨fun hit => valid.character hit, by rintro ⟨ys, rfl⟩; rfl⟩
 
 theorem quote_iff (valid : Tokens xs) :
     kind (head xs) = .literal ↔ ∃ ys, xs = .char '"' :: ys := by
   have table : ∀ b : UInt8, kind b = .literal ↔ b = 34 := by decide +kernel
   rw [table]
-  constructor
-  · intro test
-    cases xs with
-    | nil => contradiction
-    | cons t xs =>
-      rw [head_cons] at test
-      cases t with
-      | char d =>
-        have code := Statement.char_code valid.ok
-        change d.toNat.toUInt8 = 34 at test
-        rw [test] at code
-        exact ⟨xs,by rw [←code];rfl⟩
-      | keyword k => cases k <;> contradiction
-      | numeric v => cases v <;> simp [Entry.Store.tag,tokenBytes,Spec.Value.kind] at test
-      | _ => contradiction
-  · rintro ⟨ys,rfl⟩;rfl
+  exact ⟨fun hit => valid.character hit, by rintro ⟨ys, rfl⟩; rfl⟩
 
 theorem spc (valid : Tokens (.char (Char.ofNat 210) :: xs))
     (align : Aligned (.char (Char.ofNat 210) :: xs)) (n : Nat) :

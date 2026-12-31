@@ -2,20 +2,18 @@ import GWBasic.Proofs.Text.Dimension.Allocate
 import GWBasic.Proofs.Text.Evaluation.Lookup
 import GWBasic.Proofs.Text.Evaluation.Atom
 import GWBasic.Proofs.Text.Control.Marker
-import GWBasic.Proofs.Text.Screen.KeySpec
 import GWBasic.Proofs.Text.Statement.Handler
 
 namespace GWBasic.Proofs.Text.Dimension
 
 open Expression
 open Core AArch64 Interactive
-open Control (Active Tail Tokens SourceAt)
+open Control (Active Tokens SourceAt)
 open Interactive.Entry (Frame get_put splitGas)
 open Kraken.AArch64 (MachineData MachineState XReg)
-open Interactive.Entry.Flow (Shape head splitArgs split_spaces space_free)
+open Interactive.Entry.Flow (head)
 open Statement (Fragment normalized handler body Command Cursor)
 open Spec (Code spaces Symbol Binding)
-open Record (unpack)
 open Temps (Count skipCost)
 open Screen (mark)
 open Evaluation
@@ -158,23 +156,9 @@ end
 theorem spec (cmd : Command w env) (start : normalized cmd.row = mark 162 :: xs)
     (a : Tokens xs) : cmd.spec = run w cmd.pending cmd.loc cmd.following
       (rest (spaces xs)) (List.range' 0 (args (spaces xs)).length) env (args (spaces xs)) := by
-  have parsed := Statement.semantic cmd.ok
-  rw [start] at parsed
-  change Spec.Parser.skipSeparators cmd.row.source.body =
-    Statement.spelling "DIM" ++ unpack xs at parsed
-  have name := Statement.spelled (ds := "DIM".toList) (by decide)
-    (Statement.identifier_edge start (by decide)).split
-  rw [Command.spec,Spec.Session.dispatch]
-  dsimp only
-  rw [parsed]
-  have split : Spec.Parser.splitStatement (Statement.spelling "DIM" ++ unpack xs) =
-      (Statement.spelling "DIM" ++ (splitArgs (unpack xs)).1,(splitArgs (unpack xs)).2) := rfl
-  rw [split,run,args,rest,←a.source,split_spaces]
-  dsimp only
-  change Spec.identifier (Statement.spelling "DIM" ++ (splitArgs (unpack xs)).1) =
-    ("DIM",(splitArgs (unpack xs)).1) at name
-  simp only [name]
-  rw [←setup]
+  obtain ⟨parsed, name, trim⟩ := cmd.readName "DIM" start a
+  simp only [Command.spec, Spec.Session.dispatch, parsed, name, trim]
+  rw [run, ← setup]
   rfl
 
 theorem correct (cmd : Command w env)
@@ -185,19 +169,12 @@ theorem correct (cmd : Command w env)
     Matches (Related P) cmd.spec (Console.cycle .terminal gas (.running none m)) := by
   obtain ⟨xs,first,tokens,aligned⟩ := Control.markerStart cmd.ok start 162
   rw [spec cmd first tokens]
-  rw [Statement.physical cmd.ok,first] at cur
-  have full := Tail.start cmd.ok
-  rw [first] at full
-  have shape : Shape .code (Statement.spelling "DIM" ++ unpack xs) := full.shape
-  have tail : Tail cmd.row xs := full.drop shape.step.step.step
-  have input : Input cmd.row (spaces xs) := ⟨tail.spaced,aligned.spaces,space_free _⟩
-  have cost := skipBound tail
-  unfold Statement.reserve at enough
-  obtain ⟨j,rfl⟩ := splitGas gas (skipCost xs)
-  obtain ⟨t,u,h,eq⟩ := Focus.beginArgs cmd.ok input tokens src a (b:=162) cur scratch
-    (dst:=textpc%L.dimension_4) (textstep%L.dimension _) j
+  obtain ⟨j, t, u, h, left, eq⟩ := Focus.beginMarker cmd first aligned src a cur scratch enough
+    (dst := textpc%L.dimension_4) (textstep%L.dimension _)
   rw [eq]
-  exact correctLoop _ h (by simp) (by have := Evaluation.bound input;omega)
+  have budget := Evaluation.bound h.input
+  unfold Statement.reserve at left
+  exact correctLoop _ h (by simp) (by omega)
 
 theorem direct (cmd : Statement.Direct w env shadow)
     (eq : handler (body cmd.row) = .dim) : Matches (Related P) cmd.spec cmd.run :=

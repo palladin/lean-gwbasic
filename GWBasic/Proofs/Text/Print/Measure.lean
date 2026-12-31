@@ -11,7 +11,7 @@ open Control.Path (exec more)
 open Kraken.AArch64 (MachineState XReg)
 open Expression.Temps (At)
 open Terminal (Width)
-open Evaluation (Focus)
+open Evaluation (FocusAt)
 open Spec (Code Value)
 open Statement (Fragment)
 open Entry.Flow (head size)
@@ -141,7 +141,9 @@ theorem measure (val : Holds s v) :
     obtain ⟨t,run,ft,out,len⟩ := float (val.frame fr).2 f.bits.toNat_lt
     exact ⟨t,path.add run,(Scratch.frame fr).trans ft,out,len⟩
 
-theorem limit (h : Focus w env shadow r loc lines stop n xs pc s m) : stop < 64000 := by
+/-- Both plain PRINT and PRINT USING keep the source below the formatter's
+scratch space, independently of the active stack frame. -/
+theorem limit {sp : Nat} (h : FocusAt sp w env shadow r loc lines stop n xs pc s m) : stop < 64000 := by
   cases h.source with
   | direct =>
     unfold Fragment.stop
@@ -153,10 +155,10 @@ theorem limit (h : Focus w env shadow r loc lines stop n xs pc s m) : stop < 640
     unfold Control.stop
     omega
 
-theorem preserved (h : Focus w env shadow r loc lines stop n xs pc s m)
+theorem preserved {sp : Nat} (h : FocusAt sp w env shadow r loc lines stop n xs pc s m)
     (fr : Scratch 64000 s t Expression.Builtin.Str.fixed)
     (last : At n dst t u) (kept : CPU.PreservesUpper m.data u.data) :
-    Focus w env shadow r loc lines stop n xs dst t u := by
+    FocusAt sp w env shadow r loc lines stop n xs dst t u := by
   have low : Scratch 64000 s t Stack.statementRegs := fr.weaken (by decide) (by decide)
   refine ⟨h.ok,h.input,Stack.callerSource h.source low,
     Stack.callerActive h.active low last (Expression.Temps.Kept.upper (n:=n) kept),?_,

@@ -1,6 +1,5 @@
 import GWBasic.Proofs.Text.Expression.Token
 import GWBasic.Proofs.Text.Expression.Nested
-import GWBasic.Proofs.Text.Screen.Mode
 
 /-! Exactly the nine built-in function tokens that take parenthesized arguments. -/
 
@@ -18,7 +17,6 @@ variable {t : CPU.State} {d : MachineData} {xs ys : Code} {a : Nat} {v : Datum} 
 namespace Builtin
 
 open Screen (mark)
-open Interactive.Entry.Flow (head_cons)
 
 inductive Fn
   | chr | string | asc | val | mid | str | int | peek | len
@@ -75,25 +73,10 @@ theorem casesOf (h : Primary.kind b = .call) : ∃ f : Fn, b = f.byte := by
 theorem decode (valid : Tokens xs) (call : Primary.kind (head xs) = .call) :
     ∃ (f : Fn) (ys : Code), xs = f.token :: ys := by
   obtain ⟨f,eq⟩ := casesOf call
-  have hi := f.large
-  have big : 126 < (head xs).toNat := by rw [eq];exact hi
-  cases xs with
-  | nil => contradiction
-  | cons t xs =>
-    rw [head_cons] at big eq
-    refine ⟨f,xs,congrArg (· :: xs) ?_⟩
-    cases t with
-    | char d =>
-      have code := Statement.char_code valid.ok
-      change d.toNat.toUInt8 = f.byte at eq
-      rw [eq] at code
-      exact (congrArg Token.char code).symm
-    | keyword k =>
-      have other : ∀ k, Interactive.keywordByte k ≠ f.byte := by
-        intro kw;cases kw <;> cases f <;> decide
-      exact False.elim (other k eq)
-    | numeric v => cases v <;> simp [Entry.Store.tag,tokenBytes,Spec.Value.kind] at big
-    | _ => contradiction
+  have other : ∀ kw, keywordByte kw ≠ f.byte := by
+    intro kw
+    cases kw <;> cases f <;> decide
+  exact ⟨f, valid.character eq other (by have := f.large; omega)⟩
 
 end Fn
 

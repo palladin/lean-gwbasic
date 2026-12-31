@@ -1,24 +1,21 @@
 import GWBasic.Proofs.Text.LineInput.Closing
 import GWBasic.Proofs.Text.Conditional.Choose
 import GWBasic.Proofs.Text.Control.Marker
-import GWBasic.Proofs.Text.Screen.KeySpec
 import GWBasic.Proofs.Text.Statement.Handler
 
 namespace GWBasic.Proofs.Text.LineInput
 
 open Core AArch64 Interactive
-open Control (Active SourceAt Tail Tokens)
+open Control (Active SourceAt Tokens)
 open Interactive.Entry (Frame get_put splitGas)
 open Kraken.AArch64 (MachineState XReg)
 open Spec (Code Token spaces Binding)
 open Statement (Fragment Cursor normalized handler body Command)
-open Expression (Input args rest trimmed PointerAt)
+open Expression (args trimmed PointerAt)
 open Expression.Temps (Count At skipCost)
-open ImageIndex (code)
 open Expression.Symbols
-open Interactive.Entry.Flow (packed head size splitArgs split_spaces space_free)
-open Evaluation (Focus bound skipBound skipNext)
-open Control.Stack (buffer)
+open Interactive.Entry.Flow (packed head size splitArgs)
+open Evaluation (Focus bound skipNext)
 open Record (unpack)
 open Expression.Literal (quote Span ending)
 open Entry.Flow (begins)
@@ -188,27 +185,12 @@ theorem inputKeyword (inc : Includes P) (h : Focus w env shadow r loc lines last
 /-! The same LINE INPUT proof applies to commands typed at the prompt and commands read from a numbered program. -/
 
 open Screen (mark)
-open Entry.Flow (Shape)
 
 theorem spec (cmd : Command w env) (start : normalized cmd.row = mark 163 :: xs)
     (a : Tokens xs) : cmd.spec = run w env cmd.pending cmd.loc cmd.following
       (spaces xs) := by
-  have parsed := Statement.semantic cmd.ok
-  rw [start] at parsed
-  change Spec.Parser.skipSeparators cmd.row.source.body =
-    Statement.spelling "LINE" ++ unpack xs at parsed
-  have name := Statement.spelled (ds := "LINE".toList) (by decide)
-    (Statement.identifier_edge start (by decide)).split
-  rw [Command.spec,Spec.Session.dispatch]
-  dsimp only
-  rw [parsed]
-  have split : Spec.Parser.splitStatement (Statement.spelling "LINE" ++ unpack xs) =
-      (Statement.spelling "LINE" ++ (splitArgs (unpack xs)).1,(splitArgs (unpack xs)).2) := rfl
-  rw [split,run,args,rest,←a.source,split_spaces]
-  dsimp only
-  change Spec.identifier (Statement.spelling "LINE" ++ (splitArgs (unpack xs)).1) =
-    ("LINE",(splitArgs (unpack xs)).1) at name
-  simp only [name]
+  obtain ⟨parsed, name, trim⟩ := cmd.readName "LINE" start a
+  simp only [Command.spec, Spec.Session.dispatch, parsed, name, trim]
   rfl
 
 theorem command (inc : Includes P) (cmd : Command w env)
@@ -219,19 +201,10 @@ theorem command (inc : Includes P) (cmd : Command w env)
     Matches (Related P) cmd.spec (Console.cycle .terminal gas (.running none m)) := by
   obtain ⟨xs,first,tokens,aligned⟩ := Control.markerStart cmd.ok start 163
   rw [spec cmd first tokens]
-  rw [Statement.physical cmd.ok,first] at cur
-  have full := Tail.start cmd.ok
-  rw [first] at full
-  have shape : Shape .code (Statement.spelling "LINE" ++ unpack xs) := full.shape
-  have tail : Tail cmd.row xs := full.drop shape.step.step.step.step
-  have input : Input cmd.row (spaces xs) := ⟨tail.spaced,aligned.spaces,space_free _⟩
-  have cost := skipBound tail
-  unfold Statement.reserve at enough
-  obtain ⟨j,rfl⟩ := splitGas gas (skipCost xs)
-  obtain ⟨t,u,h,eq⟩ := Focus.beginArgs cmd.ok input tokens src a (b:=163) cur scratch
-    (dst:=textpc%L.lineCommand_4) (textstep%L.lineCommand _) j
+  obtain ⟨j, t, u, h, left, eq⟩ := Focus.beginMarker cmd first aligned src a cur scratch enough
+    (dst := textpc%L.lineCommand_4) (textstep%L.lineCommand _)
   rw [eq]
-  exact inputKeyword inc h (by omega)
+  exact inputKeyword inc h (Nat.le_trans (by decide) left)
 
 theorem direct (inc : Includes P) (cmd : Statement.Direct w env shadow)
     (eq : handler (body cmd.row) = .lineInput) : Matches (Related P) cmd.spec cmd.run :=

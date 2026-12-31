@@ -94,23 +94,8 @@ open Statement (nameOf)
 theorem marker (a : Control.Tokens xs) (hit : head xs = b)
     (other : ∀ kw, keywordByte kw ≠ b := by intro kw; cases kw <;> decide +kernel)
     (large : 126 < b.toNat := by decide) :
-    ∃ ys, xs = mark b :: ys := by
-  cases xs with
-  | nil => change 0 = b at hit;subst b;contradiction
-  | cons t xs =>
-    rw [Entry.Flow.head_cons] at hit
-    refine ⟨xs,congrArg (· :: xs) ?_⟩
-    cases t with
-    | keyword kw => exact False.elim (other kw hit)
-    | char d =>
-      have code := Statement.char_code a.ok
-      change d.toNat.toUInt8 = b at hit
-      rw [hit] at code
-      exact (congrArg Spec.Token.char code).symm
-    | numeric v =>
-      subst b
-      cases v <;> simp [Entry.Store.tag,tokenBytes,Spec.Value.kind] at large
-    | _ => subst b;contradiction
+    ∃ ys, xs = mark b :: ys :=
+  a.character hit other (by omega)
 
 theorem reserved (h : Input r xs) (word : (Spec.identifier (args xs)).1 = x)
     (used : Spec.textKeywords.contains x = true := by decide +kernel)
@@ -135,7 +120,7 @@ theorem spcSource (h : Input r (mark 210 :: xs)) :
   refine ⟨(Expression.marker_name h.toTail.toTokens h.aligned (by decide)).1,?_⟩
   obtain ⟨k,target,cs,ok,start⟩ := h.aligned
   have aligned := Screen.following (target:=target) (k:=k) ok [] start.symm (by decide)
-  have tail : Control.Tail r xs := h.toTail.drop h.shape.step.step.step
+  have tail := h.toTail.afterMarker
   refine ⟨⟨tail.spaced,aligned.spaces,Entry.Flow.space_free _⟩,
     Expression.consumedChar h.toTail.toTokens ?_ rfl⟩
   change (args xs).length < (_ :: _ :: _ :: args xs).length
@@ -147,7 +132,7 @@ theorem usingSource (h : Input r (mark 215 :: xs)) :
   refine ⟨(Expression.marker_name h.toTail.toTokens h.aligned (by decide)).1,?_⟩
   obtain ⟨k,target,cs,ok,start⟩ := h.aligned
   have aligned := Screen.following (target:=target) (k:=k) ok [] start.symm (by decide)
-  have tail : Control.Tail r xs := h.toTail.drop h.shape.step.step.step.step.step
+  have tail := h.toTail.afterMarker
   refine ⟨⟨tail.spaced,aligned.spaces,Entry.Flow.space_free _⟩,
     Expression.consumedChar h.toTail.toTokens ?_ rfl⟩
   change (args xs).length < (_ :: _ :: _ :: _ :: _ :: args xs).length

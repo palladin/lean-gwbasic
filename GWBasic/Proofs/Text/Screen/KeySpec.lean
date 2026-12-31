@@ -1,5 +1,4 @@
 import GWBasic.Proofs.Text.Screen.Mode
-import GWBasic.Proofs.Text.Control.Tail
 
 /-! KEY's effects occur before the test for trailing junk. A failure
 of that last test therefore reports an error in the new environment. -/
@@ -7,10 +6,10 @@ of that last test therefore reports an error in the new environment. -/
 namespace GWBasic.Proofs.Text.Screen
 
 open Core AArch64 Interactive
-open Interactive.Entry.Flow (Shape splitArgs split_spaces)
+open Interactive.Entry.Flow (splitArgs split_spaces)
 open Statement (Fragment normalized body Command)
 open Control (Tail Tokens)
-open Spec (Code Token spaces)
+open Spec (Code spaces)
 open Record (unpack)
 
 variable {w : Spec.Workspace} {env : Runtime} {loc : Option Nat} {onBar : Bool} {r : Fragment}
@@ -24,35 +23,17 @@ def keyAction (cmd : Command w env) (xs : Code) :=
 
 theorem keySpec (cmd : Command w env) (start : normalized cmd.row = mark 150 :: xs)
     (a : Tokens xs) : cmd.spec = keyAction cmd (spaces xs) := by
-  have parsed := Statement.semantic cmd.ok
-  rw [start] at parsed
-  change Spec.Parser.skipSeparators cmd.row.source.body =
-    Statement.spelling "KEY" ++ unpack xs at parsed
-  have name := Statement.spelled (ds := "KEY".toList) (by decide)
-    (Statement.identifier_edge start (by decide)).split
-  rw [Command.spec,Spec.Session.dispatch]
-  dsimp only
-  rw [parsed]
-  have split : Spec.Parser.splitStatement (Statement.spelling "KEY" ++ unpack xs) =
-      (Statement.spelling "KEY" ++ (splitArgs (unpack xs)).1,(splitArgs (unpack xs)).2) := rfl
-  rw [split,keyAction,←a.source,split_spaces]
-  dsimp only
-  change Spec.identifier (Statement.spelling "KEY" ++ (splitArgs (unpack xs)).1) =
-    ("KEY",(splitArgs (unpack xs)).1) at name
-  simp only [name]
+  obtain ⟨parsed, name, trim⟩ := cmd.readName "KEY" start a
+  simp only [Command.spec, Spec.Session.dispatch, parsed, name, trim]
   rfl
 
 theorem trimAgain (a : Tokens xs) :
     spaces (splitArgs (unpack (spaces xs))).1 = (splitArgs (unpack (spaces xs))).1 := by
   rw [←a.source,split_spaces]
-  dsimp only
-  have free := List.head?_dropWhile_not (fun x : Token => x == .char ' ') (splitArgs (unpack xs)).1
-  unfold spaces
-  generalize List.dropWhile _ _ = ys at *
-  cases ys with
-  | nil => rfl
-  | cons y ys =>
-    exact List.dropWhile_cons_of_neg (by simpa using free)
+  apply List.dropWhile_beq_eq_self_of_head?_ne
+  intro first
+  obtain ⟨tail, eq⟩ := List.head?_eq_some_iff.mp first
+  exact Entry.Flow.space_free _ tail eq
 
 theorem invalid (cmd : Command w env) (trim : spaces (splitArgs (unpack xs)).1 = (splitArgs (unpack xs)).1)
     (off : (named xs).1 ≠ "OFF") (on' : (named xs).1 ≠ "ON") :
@@ -88,18 +69,9 @@ theorem keyTail {r : Fragment} (ok : Interactive.Entry.Store.Extended.CodeOK r.e
     (start : normalized r = mark 150 :: xs) : Tail r (spaces xs) := by
   have h := Tail.start ok
   rw [start] at h
-  have shape : Shape .code (.char 'K' :: .char 'E' :: .char 'Y' :: unpack xs) := h.shape
-  exact (h.drop shape.step.step.step).spaced
+  exact h.afterMarker.spaced
 
-theorem modeTail (h : Tail r (mark (modeByte onBar) :: ys)) : Tail r (spaces ys) := by
-  apply Tail.spaced
-  apply h.drop
-  cases onBar with
-  | false =>
-    have shape : Shape .code (.char 'O' :: .char 'F' :: .char 'F' :: unpack ys) := h.shape
-    exact shape.step.step.step
-  | true =>
-    have shape : Shape .code (.char 'O' :: .char 'N' :: unpack ys) := h.shape
-    exact shape.step.step
+theorem modeTail (h : Tail r (mark (modeByte onBar) :: ys)) : Tail r (spaces ys) :=
+  (h.afterMarker (by cases onBar <;> rfl)).spaced
 
 end GWBasic.Proofs.Text.Screen

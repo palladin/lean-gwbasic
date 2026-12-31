@@ -2,20 +2,18 @@ import GWBasic.Proofs.Text.Poke.Select
 import GWBasic.Proofs.Text.Evaluation.Atom
 import GWBasic.Proofs.Text.Evaluation.Check
 import GWBasic.Proofs.Text.Control.Marker
-import GWBasic.Proofs.Text.Screen.KeySpec
 import GWBasic.Proofs.Text.Statement.Handler
 
 namespace GWBasic.Proofs.Text.Poke
 
 open Expression
 open Core AArch64 Interactive
-open Control (Active Tail Tokens SourceAt)
+open Control (Active Tokens SourceAt)
 open Interactive.Entry (Frame get_put splitGas)
 open Kraken.AArch64 (MachineData MachineState XReg)
-open Interactive.Entry.Flow (Shape head splitArgs split_spaces space_free)
+open Interactive.Entry.Flow (head)
 open Statement (Fragment normalized handler body Command Cursor)
 open Spec (Code spaces Datum)
-open Record (unpack)
 open Temps (Count skipCost)
 open Spec.Session (perform lift)
 open Screen (mark)
@@ -176,22 +174,8 @@ theorem read (h : Focus w env shadow r loc lines last n xs textpc%L.pokeCommand_
 theorem spec (cmd : Command w env) (start : normalized cmd.row = mark 159 :: xs)
     (a : Tokens xs) : cmd.spec = run w env cmd.pending cmd.loc cmd.following
       (spaces xs) := by
-  have parsed := Statement.semantic cmd.ok
-  rw [start] at parsed
-  change Spec.Parser.skipSeparators cmd.row.source.body =
-    Statement.spelling "POKE" ++ unpack xs at parsed
-  have name := Statement.spelled (ds := "POKE".toList) (by decide)
-    (Statement.identifier_edge start (by decide)).split
-  rw [Command.spec,Spec.Session.dispatch]
-  dsimp only
-  rw [parsed]
-  have split : Spec.Parser.splitStatement (Statement.spelling "POKE" ++ unpack xs) =
-      (Statement.spelling "POKE" ++ (splitArgs (unpack xs)).1,(splitArgs (unpack xs)).2) := rfl
-  rw [split,run,args,rest,←a.source,split_spaces]
-  dsimp only
-  change Spec.identifier (Statement.spelling "POKE" ++ (splitArgs (unpack xs)).1) =
-    ("POKE",(splitArgs (unpack xs)).1) at name
-  simp only [name]
+  obtain ⟨parsed, name, trim⟩ := cmd.readName "POKE" start a
+  simp only [Command.spec, Spec.Session.dispatch, parsed, name, trim]
   rfl
 
 theorem correct (cmd : Command w env)
@@ -202,19 +186,10 @@ theorem correct (cmd : Command w env)
     Matches (Related P) cmd.spec (Console.cycle .terminal gas (.running none m)) := by
   obtain ⟨xs,first,tokens,aligned⟩ := Control.markerStart cmd.ok start 159
   rw [spec cmd first tokens]
-  rw [Statement.physical cmd.ok,first] at cur
-  have full := Tail.start cmd.ok
-  rw [first] at full
-  have shape : Shape .code (Statement.spelling "POKE" ++ unpack xs) := full.shape
-  have tail : Tail cmd.row xs := full.drop shape.step.step.step.step
-  have input : Input cmd.row (spaces xs) := ⟨tail.spaced,aligned.spaces,space_free _⟩
-  have cost := skipBound tail
-  unfold Statement.reserve at enough
-  obtain ⟨j,rfl⟩ := splitGas gas (skipCost xs)
-  obtain ⟨t,u,h,eq⟩ := Focus.beginArgs cmd.ok input tokens src a (b:=159) cur scratch
-    (dst:=textpc%L.pokeCommand_4) (textstep%L.pokeCommand _) j
+  obtain ⟨j, t, u, h, left, eq⟩ := Focus.beginMarker cmd first aligned src a cur scratch enough
+    (dst := textpc%L.pokeCommand_4) (textstep%L.pokeCommand _)
   rw [eq]
-  exact read h (Nat.le_trans (Evaluation.bound input) (by omega))
+  exact read h (Nat.le_trans (Evaluation.bound h.input) (Nat.le_trans (by decide) left))
 
 theorem direct (cmd : Statement.Direct w env shadow)
     (eq : handler (body cmd.row) = .poke) : Matches (Related P) cmd.spec cmd.run :=

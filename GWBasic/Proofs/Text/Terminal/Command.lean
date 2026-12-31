@@ -1,5 +1,5 @@
 import GWBasic.Proofs.Text.Terminal.Loop
-import GWBasic.Proofs.Text.Screen.KeySpec
+import GWBasic.Proofs.Text.Control.Marker
 import GWBasic.Proofs.Text.Statement.Handler
 
 namespace GWBasic.Proofs.Text.Terminal
@@ -9,13 +9,12 @@ open Control (Active SourceAt Tail Tokens)
 open Interactive.Entry (Frame get_put splitGas encoded)
 open Kraken.AArch64 (MachineData MachineState)
 open Spec (Code spaces Datum)
-open Statement (Fragment Cursor normalized handler body Command Handler route spelling)
-open Expression (Input args rest)
+open Statement (Fragment Cursor normalized handler body Command Handler route)
+open Expression (Input)
 open Expression.Temps (Count skipCost)
-open Interactive.Entry.Flow (packed head splitArgs Shape split_spaces space_free)
+open Interactive.Entry.Flow (packed head space_free)
 open Interactive.Entry.Store.Extended (CodeOK)
 open Screen (mark Aligned)
-open Record (unpack)
 
 variable {w shadow : Spec.Workspace} {env : Runtime} {s t : CPU.State} {m u : MachineState}
   {d : MachineData} {loc : Option Nat} {gas j a last : Nat} {b : UInt8} {xs : Code} {r : Fragment}
@@ -30,53 +29,27 @@ private theorem names : ∀ b : UInt8, (if b = 0 ∨ b = 39 then Handler.endLine
 
 theorem start (ok : CodeOK r.encoded.body) (eq : handler (body r) = .screen) :
     ∃ key : Setting, ∃ xs, normalized r = key.marker :: xs ∧ Tail r xs ∧ Aligned xs := by
-  have tokens := Tail.start ok
   rw [Statement.physical ok] at eq
-  cases first : normalized r with
-  | nil => rw [first] at eq;contradiction
-  | cons t xs =>
-    rw [first] at tokens eq
-    simp only [handler,Statement.first_token] at eq
-    have name : ∃ key : Setting, t = key.marker := by
-      cases t with
-      | keyword kw => cases kw <;> contradiction
-      | char d =>
-        have code := Statement.char_code tokens.ok
-        rcases names d.toNat.toUInt8 eq with h|h|h|h <;> rw [h] at code <;> rw [←code]
-        · exact ⟨.screen,rfl⟩
-        · exact ⟨.color,rfl⟩
-        · exact ⟨.width,rfl⟩
-        · exact ⟨.locate,rfl⟩
-      | numeric v => cases v <;> contradiction
-      | _ => contradiction
-    obtain ⟨key,rfl⟩ := name
-    refine ⟨key,xs,rfl,tokens.drop ?_,Screen.afterMarker first (by cases key <;> decide)⟩
-    have shape : Shape .code (spelling key.name ++ unpack xs) := by cases key <;> exact tokens.shape
-    cases key with
-    | screen | locate =>
-      change Shape .code (_ :: _ :: _ :: _ :: _ :: _ :: unpack xs) at shape
-      exact shape.step.step.step.step.step.step
-    | color | width =>
-      change Shape .code (_ :: _ :: _ :: _ :: _ :: unpack xs) at shape
-      exact shape.step.step.step.step.step
+  have tag : ∃ key : Setting, head (normalized r) = key.tag.toUInt8 := by
+    rcases names _ eq with h | h | h | h
+    · exact ⟨.screen, h⟩
+    · exact ⟨.color, h⟩
+    · exact ⟨.width, h⟩
+    · exact ⟨.locate, h⟩
+  obtain ⟨key, byte⟩ := tag
+  have full := Tail.start ok
+  obtain ⟨xs, first⟩ := full.toTokens.character byte
+    (by intro kw; cases kw <;> cases key <;> decide) (by cases key <;> decide)
+  rw [first] at full
+  exact ⟨key, xs, first, full.afterMarker (by cases key <;> rfl),
+    Screen.afterMarker first (by cases key <;> decide)⟩
 
 theorem spec (cmd : Command w env) (start : normalized cmd.row = key.marker :: xs)
     (a : Tokens xs) : cmd.spec = control key w env cmd.pending cmd.loc cmd.following (spaces xs) := by
-  have parsed := Statement.semantic cmd.ok
-  rw [start] at parsed
-  have spelling' : unpack (key.marker :: xs) = spelling key.name ++ unpack xs := by cases key <;> rfl
-  rw [spelling'] at parsed
-  have name := Statement.spelled (ds:=key.name.toList) (by cases key <;> decide)
-    (Statement.identifier_edge start (by cases key <;> decide)).split
-  have read : Spec.identifier (spelling key.name ++ (splitArgs (unpack xs)).1) =
-      (key.name,(splitArgs (unpack xs)).1) := by simpa [spelling,splitArgs] using name
-  have split : Spec.Parser.splitStatement (spelling key.name ++ unpack xs) =
-      (spelling key.name ++ (splitArgs (unpack xs)).1,(splitArgs (unpack xs)).2) := by cases key <;> rfl
-  rw [Command.spec,Spec.Session.dispatch]
-  dsimp only
-  rw [parsed,split,control,args,rest,←a.source,split_spaces]
-  dsimp only
-  cases key <;> simp only [Setting.name,spelling] at read ⊢ <;> simp only [read] <;> rfl
+  obtain ⟨parsed, name, trim⟩ := cmd.readName key.name start a
+    (by cases key <;> decide) (by cases key <;> decide) (by cases key <;> intro <;> rfl)
+  simp only [Command.spec, Spec.Session.dispatch, parsed, name, trim]
+  cases key <;> rfl
 
 /-! The same field reader and effect proofs apply at the prompt and inside a stored program. -/
 

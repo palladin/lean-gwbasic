@@ -1,4 +1,4 @@
-import GWBasic.Proofs.Text.Screen.Names
+import GWBasic.Proofs.Text.Control.Marker
 import GWBasic.Proofs.Text.Control.Keyword
 
 /-! The two legal modes for KEY and their encodings. The equivalence
@@ -7,66 +7,25 @@ is for the whole argument stream, including malformed arguments. -/
 namespace GWBasic.Proofs.Text.Screen
 
 open Interactive
-open Interactive.Entry.Store (Text CodeOK)
-open Interactive.Entry.Flow (splitArgs split_cons split_spaces head packed)
-open Spec (Code Token wordChar identifier spaces)
-open Spec.Tokenizer
-open Statement (Fragment normalized spelling separated)
-open Record (unpack unit)
-
-variable {xs ys : Code} {cs : List Char} {c : Char} {target : Bool} {k : Nat}
-
+open Interactive.Entry.Flow (splitArgs head)
+open Spec (Code)
+open Statement (Fragment normalized handler body)
 open Control (Tokens)
-open Statement (handler body route Handler)
-open Interactive.Entry.Store.Extended (CodeOK)
+open Record (unpack)
+
+variable {xs ys : Code}
 
 def modeByte (onBar : Bool) : UInt8 := if onBar then 152 else 151
 def modeName (onBar : Bool) := if onBar then "ON" else "OFF"
-def mark (b : UInt8) := Token.char (Char.ofNat b.toNat)
 
 theorem keyStart {r : Fragment} (ok : Interactive.Entry.Store.Extended.CodeOK r.encoded.body)
     (start : handler (body r) = .key) :
-    ∃ xs, normalized r = mark 150 :: xs ∧ Tokens xs ∧ Aligned xs := by
-  have tokens : Tokens (normalized r) :=
-    ⟨ok.sub (List.dropWhile_subset _),((Statement.valid r.origin).sub r.suffix.subset).sub (List.dropWhile_subset _)⟩
-  rw [Statement.physical ok] at start
-  cases eq : normalized r with
-  | nil => rw [eq] at start;contradiction
-  | cons t xs =>
-    rw [eq] at start tokens
-    have same : t = mark 150 := by
-      simp only [handler,Statement.first_token] at start
-      cases t with
-      | keyword k => cases k <;> contradiction
-      | char d =>
-        have all : ∀ b : UInt8, (if b = 0 ∨ b = 39 then Handler.endLine else route b) = .key →
-            b = 150 := by decide +kernel
-        have code := Statement.char_code tokens.ok
-        rw [all d.toNat.toUInt8 start] at code
-        exact (congrArg Token.char code).symm
-      | numeric v => cases v <;> contradiction
-      | _ => contradiction
-    subst t
-    exact ⟨xs,rfl,tokens.tail,afterMarker eq (by decide)⟩
+    ∃ xs, normalized r = mark 150 :: xs ∧ Tokens xs ∧ Aligned xs :=
+  Control.markerStart ok start 150
 
 theorem modeStart (a : Tokens xs) {onBar : Bool} (h : head xs = modeByte onBar) :
-    ∃ ys, xs = mark (modeByte onBar) :: ys := by
-  cases xs with
-  | nil => cases onBar <;> contradiction
-  | cons t xs =>
-    refine ⟨xs,?_⟩
-    rw [head,packed,Statement.first_token] at h
-    cases t with
-    | keyword k => cases k <;> cases onBar <;> contradiction
-    | char d =>
-      have code := Statement.char_code a.ok
-      change d.toNat.toUInt8 = modeByte onBar at h
-      rw [h] at code
-      rw [←code];rfl
-    | numeric v =>
-      cases v <;> cases onBar <;>
-        simp [Interactive.Entry.Store.Extended.tag, modeByte,tokenBytes,Spec.Value.kind] at h
-    | _ => cases onBar <;> contradiction
+    ∃ ys, xs = mark (modeByte onBar) :: ys :=
+  a.character h (by intro kw; cases kw <;> cases onBar <;> decide) (by cases onBar <;> decide)
 
 theorem readMode {onBar : Bool} (a : Aligned (mark (modeByte onBar) :: ys)) :
     named (mark (modeByte onBar) :: ys) = (modeName onBar,(splitArgs (unpack ys)).1) := by
